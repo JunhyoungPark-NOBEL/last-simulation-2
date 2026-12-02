@@ -86,6 +86,8 @@ const REASON: Record<PurchaseBlock, string> = {
   excluded: '함께 가질 수 없는 특성을 이미 골랐습니다.',
   requires: '먼저 얻어야 하는 특성이 있습니다.',
   insight: '통찰이 모자랍니다.',
+  locked: '아직 조건이 무르익지 않았습니다.',
+  event: '먼저 지금 사건에 답해야 합니다.',
 };
 
 interface Props {

@@ -135,8 +135,9 @@ describe('판정', () => {
     const w = createWorld(content, cfg);
     const v = judge(w, content);
     expect(v.grade).toBe('D');
-    expect(v.achieved).toBe(false);
-    expect(v.score).toBe(0);
+    expect(v.outcome).toBe('contained');
+    expect(v.cleared).toBe(false);
+    expect(v.band).toBe('D');
   });
 
   it('사망 10% 이상이면 C', () => {
@@ -147,7 +148,8 @@ describe('판정', () => {
       r.deadDisease += d;
     }
     expect(judge(w, content).grade).toBe('C');
-    expect(judge(w, content).achieved).toBe(true);
+    expect(judge(w, content).cleared).toBe(true);
+    expect(judge(w, content).outcome).toBe('catastrophe');
   });
 
   it('권역 75% 이상 붕괴면 B', () => {
@@ -179,16 +181,28 @@ describe('판정', () => {
     expect(judge(w, content).grade).toBe('S');
   });
 
-  it('현실 상한을 넘긴 결과는 감점된다', () => {
+  it('점수는 다섯 항목의 합이고, 등급에는 결말 관문이 있다', () => {
     const w = createWorld(content, cfg);
+    const v0 = judge(w, content);
+    expect(v0.score).toBe(v0.parts.reduce((a, p) => a + p.value, 0));
+    // 개연성 만점·빈틈 몇 가지가 있어도 억제로 끝나면 B 를 받을 수 없다
+    w.found = { a: 1, b: 1, c: 1, d: 1, e: 1, f: 1, g: 1, h: 1, i: 1, j: 1 };
+    w.alertAt[2] = 400;
+    const v1 = judge(w, content);
+    expect(v1.outcome).toBe('contained');
+    expect(['D', 'C']).toContain(v1.band);
+    if (v1.rawBand !== v1.band) expect(v1.next?.gate).toBe('catastrophe');
+    // 멸종이면 결말 4,000 점
     for (const r of w.regions) {
       r.deadCollapse += r.S;
       r.S = 0;
     }
     for (const f of w.refuges) f.pop = 0;
-    const v = judge(w, content);
-    expect(v.grade).toBe('S');
-    expect(v.overCap).toBe(true);
-    expect(v.parts.plausibility).toBeCloseTo(0.5, 10);
+    const v2 = judge(w, content);
+    expect(v2.outcome).toBe('extinction');
+    expect(v2.parts.find((p) => p.key === 'outcome')?.value).toBe(4000);
+    // 되감기는 300 점씩 깎인다
+    w.rewinds = 2;
+    expect(judge(w, content).score).toBe(Math.max(0, v2.score - 600));
   });
 });

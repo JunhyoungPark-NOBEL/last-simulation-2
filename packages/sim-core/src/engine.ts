@@ -1,11 +1,37 @@
-import type { Content, EndReason, NodeDef, Phase, Pillars, RegionState, RunConfig, World } from './types';
+import type { Content, EndReason, Family, NodeDef, Phase, Pillars, RegionState, RunConfig, World } from './types';
 import { T } from './tuning';
-import { alive, civIndex, ix, mkPillars, pushLog } from './util';
+import { alive, civIndex, famContent, ix, mkPillars, pushLog, stageOf } from './util';
 import { seedState } from './rng';
-import { bioStress, bioTick, computeTraits, multiSeed, refugeTick } from './bio';
-import { humanityTick, workNeeded } from './humanity';
+import { BASE_TRAITS, DESIGNED_TRAITS, bioStress, bioTick, computeTraits, multiSeed, refugeTick } from './bio';
+import { humanityTick, localResponse, workNeeded } from './humanity';
 import { collapseMortality, pillarTick, tradeHealth } from './pillars';
 import { discoveryTick } from './discovery';
+import { nukeStress } from './nuke';
+import { stampReached } from './grade';
+import {
+  aiChoose,
+  aiCostMult,
+  aiEnd,
+  aiHistory,
+  aiInit,
+  aiLocked,
+  aiRecompute,
+  aiStress,
+  aiTick,
+  aiTrigger,
+} from './ai';
+import {
+  warChoose,
+  warCostMult,
+  warEnd,
+  warHistory,
+  warInit,
+  warLocked,
+  warRecompute,
+  warStress,
+  warTick,
+  warTrigger,
+} from './war';
 
 function basePillars(income: 'high' | 'mid' | 'low', importDep: number): Pillars {
   const b = T.pillar.base[income];
@@ -30,7 +56,7 @@ export function refreshStats(w: World, c: Content): void {
     const d = c.regions[i];
     const a = alive(r);
     aliveSum += a;
-    dead += r.deadDisease + r.deadCollapse;
+    dead += r.deadDisease + r.deadCollapse + r.deadStrike;
     cum += r.cumInf;
     active += r.E + r.I;
     civ += r.civ * r.pop0;
@@ -55,17 +81,29 @@ export function refreshStats(w: World, c: Content): void {
   s.refugeAlive = refugeAlive;
 }
 
+/** 판의 계열: 설정 → 발원 → 역병 순으로 정한다 */
+function familyOf(c: Content, cfg: RunConfig): Family {
+  if (cfg.family) return cfg.family;
+  const o = ix(c).origin.get(cfg.originId);
+  return o?.family ?? 'bio';
+}
+
 /** 새 판을 만든다. */
 export function createWorld(c: Content, cfg: RunConfig): World {
   const x = ix(c);
+  const family = familyOf(c, cfg);
   const origin = x.origin.get(cfg.originId);
   if (!origin) throw new Error(`unknown origin: ${cfg.originId}`);
+  if ((origin.family ?? 'bio') !== family) throw new Error(`origin ${cfg.originId} is not in family ${family}`);
   const si = x.region.get(cfg.startRegion);
   if (si === undefined) throw new Error(`unknown region: ${cfg.startRegion}`);
   if (c.regions[si].science < origin.minScience) {
     throw new Error(`region ${cfg.startRegion} cannot host origin ${cfg.originId}`);
   }
   if (!c.preps[cfg.prep]) throw new Error(`unknown preparedness: ${cfg.prep}`);
+  const stage = cfg.stage ? x.stage.get(cfg.stage) : undefined;
+  if (cfg.stage && !stage) throw new Error(`unknown stage: ${cfg.stage}`);
+  const mods = stage?.mods ?? {};
 
   const regions: RegionState[] = c.regions.map((d) => {
     const base = basePillars(d.income, d.importDep);
@@ -81,6 +119,7 @@ export function createWorld(c: Content, cfg: RunConfig): World {
       C: 0,
       deadDisease: 0,
       deadCollapse: 0,
+      deadStrike: 0,
       cumInf: 0,
       seededAt: -1,
       dToday: 0,
@@ -106,36 +145,43 @@ export function createWorld(c: Content, cfg: RunConfig): World {
     };
   });
 
-  const start = regions[si];
-  start.S -= origin.seed;
-  start.E += origin.seed;
-  start.cumInf = origin.seed;
-  start.seededAt = 0;
+  // 역병만 첫 감염자를 놓는다
+  let seed = 0;
+  if (family === 'bio') {
+    seed = Math.max(1, Math.round(origin.seed * (mods.seed ?? 1)));
+    const start = regions[si];
+    start.S -= seed;
+    start.E += seed;
+    start.cumInf = seed;
+    start.seededAt = 0;
+  }
 
   const owned = [origin.id];
   const pop0 = c.regions.reduce((a, d) => a + d.pop, 0);
   const refugePop0 = c.refuges.reduce((a, d) => a + d.pop, 0);
+  const insight0 = T.insight.start + (mods.insight ?? 0);
+  const fc = famContent(c, family);
 
   const w: World = {
-    v: 1,
-    cfg: { ...cfg, horizon: cfg.horizon ?? T.horizon },
+    v: 2,
+    cfg: { ...cfg, family, horizon: cfg.horizon ?? mods.horizon ?? T.horizon },
     tick: 0,
     rng: seedState(cfg.seed),
-    insight: T.insight.start,
-    insightEarned: T.insight.start,
+    insight: insight0,
+    insightEarned: insight0,
     insightCarry: 0,
     insightSpent: 0,
     exposure: 0,
     alert: 0,
     alertAt: [0, -1, -1, -1, -1],
-    plausibility: origin.plausBase,
+    plausibility: mods.plaus ?? origin.plausBase,
     t4Count: 0,
     phase: 1,
     owned,
-    traits: computeTraits(c, origin.id, owned),
+    traits: family === 'bio' ? computeTraits(c, origin.id, owned) : { ...BASE_TRAITS, ...DESIGNED_TRAITS },
     regions,
     refuges: c.refuges.map((d) => ({ id: d.id, pop: d.pop, infected: false, infectedAt: -1, cut: false })),
-    projects: c.bio.projects.map((p) => ({
+    projects: fc.projects.map((p) => ({
       id: p.id,
       progress: 0,
       need: p.work,
@@ -164,26 +210,41 @@ export function createWorld(c: Content, cfg: RunConfig): World {
       refugePop0,
       alive: pop0,
       dead: 0,
-      cumInf: origin.seed,
-      active: origin.seed,
+      cumInf: seed,
+      active: seed,
       visCases: 0,
       visDeaths: 0,
       deathsToday: 0,
       tradeHealth: 0,
       civ: 0,
       collapsedRegions: 0,
-      seededRegions: 1,
+      seededRegions: seed > 0 ? 1 : 0,
       exhaustion: 1,
       science: 0,
       refugeAlive: refugePop0,
     },
     quiet: 0,
     ended: null,
+    rewinds: 0,
+    reached: [-1, -1, -1, -1],
+    nuke: { detonations: 0, soot: 0, winter: 0, firstAt: -1 },
+    event: null,
   };
+
+  // 보스 스테이지: 처음부터 경보가 걸려 있다
+  if (mods.alert && mods.alert > 0) {
+    const lv = mods.alert;
+    w.alert = lv;
+    w.exposure = T.alert.thresholds[lv - 1];
+    for (let k = 1; k <= lv; k++) w.alertAt[k] = 0;
+  }
+
   for (const ps of w.projects) {
     const def = x.project.get(ps.id);
     if (def) ps.need = workNeeded(w, def);
   }
+  if (family === 'ai') aiInit(w, c);
+  else if (family === 'war') warInit(w, c);
   w.stats.tradeHealth = tradeHealth(w, c);
   refreshStats(w, c);
   pushLog(w, 'info', 'start', { origin: origin.id, region: cfg.startRegion });
@@ -193,6 +254,7 @@ export function createWorld(c: Content, cfg: RunConfig): World {
 
 function pushHistory(w: World): void {
   const s = w.stats;
+  const fam = w.cfg.family === 'ai' ? aiHistory(w) : w.cfg.family === 'war' ? warHistory(w) : undefined;
   w.history.push({
     t: w.tick,
     active: s.active,
@@ -201,12 +263,14 @@ function pushHistory(w: World): void {
     alive: s.alive,
     civ: s.civ,
     exposure: w.exposure,
+    ...(fam ? { fam } : {}),
   });
 }
 
 function end(w: World, reason: EndReason): void {
   if (w.ended) return;
   w.ended = { reason, tick: w.tick };
+  w.event = null;
   pushLog(w, 'end', 'end', { reason });
   pushHistory(w);
 }
@@ -237,14 +301,24 @@ function phaseTick(w: World): void {
   }
 }
 
-/** 한 틱(= 하루) 진행. World 를 제자리에서 바꾼다. */
+/** 한 틱(= 하루) 진행. World 를 제자리에서 바꾼다. 선택 사건이 걸려 있으면 멈춰 있다. */
 export function step(w: World, c: Content): void {
-  if (w.ended) return;
+  if (w.ended || w.event) return;
   w.tick++;
+  const fam = w.cfg.family;
 
   bioTick(w, c);
-  humanityTick(w, c);
+  if (fam === 'bio') {
+    humanityTick(w, c);
+  } else {
+    localResponse(w, c);
+    if (fam === 'ai') aiTick(w, c);
+    else warTick(w, c);
+  }
   bioStress(w, c);
+  if (fam === 'ai') aiStress(w, c);
+  else if (fam === 'war') warStress(w, c);
+  nukeStress(w, c);
   pillarTick(w, c);
   collapseMortality(w, c);
   refugeTick(w, c);
@@ -256,6 +330,7 @@ export function step(w: World, c: Content): void {
     w.insightEarned++;
   }
 
+  stampReached(w, c);
   phaseTick(w);
   if (w.tick % 10 === 0) pushHistory(w);
 
@@ -263,19 +338,53 @@ export function step(w: World, c: Content): void {
   const s = w.stats;
   if (s.alive + s.refugeAlive < 1) return end(w, 'extinct');
   if (w.tick >= w.cfg.horizon) return end(w, 'horizon');
-  if (s.active < 1 && w.traits.reservoir === 0) {
-    w.quiet++;
-    let collapseDeaths = 0;
-    for (const r of w.regions) collapseDeaths += r.cToday;
-    if ((w.quiet >= 45 && collapseDeaths < 1) || w.quiet >= 365) return end(w, 'burnout');
+  if (fam === 'bio') {
+    if (s.active < 1 && w.traits.reservoir === 0) {
+      w.quiet++;
+      let collapseDeaths = 0;
+      for (const r of w.regions) collapseDeaths += r.cToday;
+      if ((w.quiet >= 45 && collapseDeaths < 1) || w.quiet >= 365) return end(w, 'burnout');
+    } else {
+      w.quiet = 0;
+    }
   } else {
-    w.quiet = 0;
+    const why = fam === 'ai' ? aiEnd(w, c) : warEnd(w, c);
+    if (why) return end(w, why);
   }
+}
+
+/** 선택 사건에 답한다. 처리되면 true. */
+export function choose(w: World, c: Content, choiceId: string): boolean {
+  const ev = w.event;
+  if (!ev || w.ended) return false;
+  const ch = ev.choices.find((x) => x.id === choiceId);
+  if (!ch) return false;
+  const cost = ch.cost ?? 0;
+  if (w.insight < cost) return false;
+  const ok = w.cfg.family === 'ai' ? aiChoose(w, c, choiceId) : w.cfg.family === 'war' ? warChoose(w, c, choiceId) : false;
+  if (!ok) return false;
+  if (cost > 0) {
+    w.insight -= cost;
+    w.insightSpent += cost;
+  }
+  pushLog(w, 'event', 'choice', { kind: ev.kind, choice: choiceId });
+  return true;
 }
 
 // ───────── 인과 그래프: 노드 획득 ─────────
 
-export type PurchaseBlock = 'ended' | 'owned' | 'origin' | 'originLocked' | 'excluded' | 'requires' | 'insight';
+export type PurchaseBlock =
+  | 'ended'
+  | 'owned'
+  | 'origin'
+  | 'originLocked'
+  | 'excluded'
+  | 'requires'
+  | 'insight'
+  /** 반역: 역량이 모자라거나 정체를 드러내기 전·후가 맞지 않음 / 전쟁: 사다리가 아직 낮음 */
+  | 'locked'
+  /** 선택 사건이 먼저다 */
+  | 'event';
 
 export interface PurchaseCheck {
   ok: boolean;
@@ -283,8 +392,13 @@ export interface PurchaseCheck {
   reason?: PurchaseBlock;
 }
 
+export function costMult(w: World): number {
+  const f = w.cfg.family;
+  return f === 'ai' ? aiCostMult(w) : f === 'war' ? warCostMult(w) : w.traits.costMult;
+}
+
 export function nodeCost(w: World, node: NodeDef): number {
-  return Math.max(1, Math.round(node.cost * w.traits.costMult));
+  return Math.max(1, Math.round(node.cost * costMult(w)));
 }
 
 /** 개연성 비용. 연접 규칙: 사변(T4) 노드를 겹칠수록 가정이 곱해져 더 많이 깎인다. */
@@ -294,6 +408,17 @@ export function plausibilityCost(w: World, node: NodeDef): number {
   return node.tier === 4 ? Math.round(base * (1 + 0.5 * w.t4Count)) : base;
 }
 
+/** 계열 조건(역량·정체·사다리)을 채웠는가 */
+export function nodeUnlocked(w: World, c: Content, node: NodeDef): boolean {
+  if (node.minCap !== undefined && (!w.ai || w.ai.cap < node.minCap)) return false;
+  if (node.revealed !== undefined && (!w.ai || w.ai.revealed !== node.revealed)) return false;
+  if (node.minRung !== undefined && (!w.war || w.war.top < node.minRung)) return false;
+  const fam = node.family ?? 'bio';
+  if (fam === 'ai' && aiLocked(w, c, node)) return false;
+  if (fam === 'war' && warLocked(w, c, node)) return false;
+  return true;
+}
+
 export function canPurchase(w: World, c: Content, id: string): PurchaseCheck {
   const node = ix(c).node.get(id);
   if (!node) return { ok: false, cost: 0, reason: 'requires' };
@@ -301,12 +426,15 @@ export function canPurchase(w: World, c: Content, id: string): PurchaseCheck {
   if (w.ended) return { ok: false, cost, reason: 'ended' };
   if (w.owned.includes(id)) return { ok: false, cost, reason: 'owned' };
   if (node.isOrigin) return { ok: false, cost, reason: 'origin' };
+  if ((node.family ?? 'bio') !== w.cfg.family) return { ok: false, cost, reason: 'originLocked' };
   if (node.origins && !node.origins.includes(w.cfg.originId)) return { ok: false, cost, reason: 'originLocked' };
   if (node.excludes && node.excludes.some((e) => w.owned.includes(e))) return { ok: false, cost, reason: 'excluded' };
   if (node.requires && !node.requires.every((r) => w.owned.includes(r))) return { ok: false, cost, reason: 'requires' };
   if (node.requiresAny && node.requiresAny.length > 0 && !node.requiresAny.some((r) => w.owned.includes(r))) {
     return { ok: false, cost, reason: 'requires' };
   }
+  if (!nodeUnlocked(w, c, node)) return { ok: false, cost, reason: 'locked' };
+  if (w.event) return { ok: false, cost, reason: 'event' };
   if (w.insight < cost) return { ok: false, cost, reason: 'insight' };
   return { ok: true, cost };
 }
@@ -321,10 +449,20 @@ export function purchase(w: World, c: Content, id: string): boolean {
   w.plausibility = Math.max(0, w.plausibility - plausibilityCost(w, node));
   if (node.tier === 4) w.t4Count++;
   w.owned.push(id);
-  w.traits = computeTraits(c, w.cfg.originId, w.owned);
+  const fam = w.cfg.family;
+  if (fam === 'bio') w.traits = computeTraits(c, w.cfg.originId, w.owned);
+  else if (fam === 'ai') aiRecompute(w, c);
+  else warRecompute(w, c);
   if (node.exposure) w.exposure = Math.min(100, w.exposure + node.exposure);
   pushLog(w, 'node', 'node', { node: id, cost: chk.cost });
-  if (node.trigger === 'multiSeed') multiSeed(w, c);
+  if (node.trigger) {
+    if (node.trigger === 'multiSeed') multiSeed(w, c);
+    else if (fam === 'ai') aiTrigger(w, c, node.trigger);
+    else if (fam === 'war') warTrigger(w, c, node.trigger);
+  }
   refreshStats(w, c);
   return true;
 }
+
+/** 이 판의 스테이지 (편의) */
+export { stageOf };

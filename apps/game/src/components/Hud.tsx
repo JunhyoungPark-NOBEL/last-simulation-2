@@ -5,7 +5,8 @@ import type { Content, World } from '@lr/sim-core';
 import { ALERT_NAME, GRADE_NAME, LAYER_NAME, PHASE_NAME, PILLAR_NAME, formatLog } from '@lr/content';
 import { dateOf, dayOf, pct, pctFine, people } from '../fmt';
 import type { Checkpoint } from '../session';
-import { Settings, setTheme } from '../settings';
+import { LEVEL_NAME, Settings, setLevel, setTheme } from '../settings';
+import type { Level } from '../settings';
 import { nodeState } from './CausalGraph';
 import { Icon } from './Icons';
 
@@ -65,11 +66,46 @@ export function ThemeRow() {
   );
 }
 
+/** 소리 크기 고르기 (음악 · 효과음 · 카산드라 목소리) */
+export function SoundRows() {
+  const rows: { kind: 'music' | 'sfx' | 'voice'; name: string; icon: 'music' | 'sound' | 'voice' }[] = [
+    { kind: 'music', name: '음악', icon: 'music' },
+    { kind: 'sfx', name: '효과음', icon: 'sound' },
+    { kind: 'voice', name: '카산드라 목소리', icon: 'voice' },
+  ];
+  return (
+    <>
+      {rows.map((r) => (
+        <div key={r.kind} className="menu-item plain">
+          <Icon name={r.icon} />
+          <span>
+            <b>{r.name}</b>
+          </span>
+          <div className="choice" role="group" aria-label={`${r.name} 크기`}>
+            {LEVEL_NAME.map((label, lv) => (
+              <button
+                key={label}
+                className={Settings[r.kind] === lv ? 'on' : ''}
+                aria-pressed={Settings[r.kind] === lv}
+                data-sfx={lv === 0 ? 'toggle' : undefined}
+                onClick={() => setLevel(r.kind, lv as Level)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function SettingsSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="설정" side="center" onClose={onClose}>
       <div className="menu-list">
         <ThemeRow />
+        <SoundRows />
       </div>
     </Sheet>
   );

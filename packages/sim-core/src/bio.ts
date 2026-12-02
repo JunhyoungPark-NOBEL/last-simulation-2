@@ -3,9 +3,9 @@
  * 권역별 구획 모형(S·E·I·L·R·V)에 이 계열의 고유 규칙 하나 — '숙주 소진' — 을 얹는다.
  * 모든 내용은 공개 문헌의 개념 수준이며, 수치는 게임 밸런스용이다.
  */
-import type { BioTraits, Climate, Content, HumanityState, LinkDef, RegionDef, RegionState, World } from './types';
+import type { BioTraits, Climate, Content, HumanityState, LinkDef, RegionDef, RegionState, TraitKey, World } from './types';
 import { T } from './tuning';
-import { alive, clamp, ix, pushLog } from './util';
+import { alive, clamp, ix, prepOf, pushLog } from './util';
 import { nextFloat, poisson } from './rng';
 import { award } from './discovery';
 
@@ -39,21 +39,56 @@ export const BASE_TRAITS: BioTraits = {
   reservoir: 0,
 };
 
-/** 발원과 획득한 노드에서 병원체 특성을 다시 계산한다. */
+/**
+ * 반역 계열의 '설계된 역병' 이 쓰는 병원체. AI 가 설계를 도왔다는 설정의 개념 수준 값이다.
+ * (역병 계열이 아닌 판에서도 w.traits 는 이 값으로 둔다. 씨앗이 없으면 아무 일도 없다)
+ */
+export const DESIGNED_TRAITS: Partial<BioTraits> = {
+  beta: 0.3,
+  ifr: 0.03,
+  latentDays: 6,
+  asym: 0.35,
+  incubHide: 0.3,
+  aerosol: 0.3,
+  diagEvasion: 0.4,
+  mimic: 0.3,
+};
+
+function isBioTrait(k: string): k is TraitKey {
+  return k in BASE_TRAITS;
+}
+
+/** 발원과 획득한 노드에서 병원체 특성을 다시 계산한다. (역병 계열 노드만 본다) */
 export function computeTraits(c: Content, originId: string, owned: string[]): BioTraits {
   const x = ix(c);
   const origin = x.origin.get(originId);
-  const t: BioTraits = { ...BASE_TRAITS, ...(origin ? origin.traits : {}) };
+  const t: BioTraits = { ...BASE_TRAITS };
+  if (origin && (origin.family ?? 'bio') === 'bio') {
+    for (const [k, v] of Object.entries(origin.traits)) if (isBioTrait(k)) t[k] = v;
+  }
   for (const id of owned) {
     const n = x.node.get(id);
-    if (!n) continue;
+    if (!n || (n.family ?? 'bio') !== 'bio') continue;
     for (const e of n.effects) {
+      if (!isBioTrait(e.trait)) continue;
       if (e.op === 'add') t[e.trait] += e.value;
       else if (e.op === 'mul') t[e.trait] *= e.value;
       else t[e.trait] = e.value;
     }
   }
   return t;
+}
+
+/** 권역 ri 에 감염자 n 명을 놓는다 (반역 계열의 설계된 역병 등). */
+export function seedPathogen(w: World, ri: number, n: number): void {
+  const r = w.regions[ri];
+  if (!r) return;
+  const k = Math.min(n, r.S);
+  if (k <= 0) return;
+  r.S -= k;
+  r.E += k;
+  r.cumInf += k;
+  if (r.seededAt < 0) r.seededAt = w.tick;
 }
 
 export function climateFactor(cl: Climate, t: BioTraits): number {
@@ -172,7 +207,7 @@ export function multiSeed(w: World, c: Content): void {
 export function bioTick(w: World, c: Content): void {
   const t = w.traits;
   const hum = w.hum;
-  const prep = c.preps[w.cfg.prep];
+  const prep = prepOf(w, c);
   const x = ix(c);
   const doy = w.tick % 365;
   const lateRate = 1 / (t.delayed > 0 ? T.bio.lateDaysDelayed : T.bio.lateDays);

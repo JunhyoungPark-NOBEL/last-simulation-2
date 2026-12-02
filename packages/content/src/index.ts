@@ -3,7 +3,12 @@ import { links, regions } from './regions';
 import { refuges } from './refuges';
 import { preps } from './preps';
 import { nodes, origins, projects } from './bio';
+import { aiNodes, aiOrigins, aiProjects } from './ai';
+import { warBlocs, warFlashpoints, warNodes, warOrigins, warProjects } from './war';
 import { discoveries } from './discoveries';
+import { aiDiscoveries } from './aiDiscoveries';
+import { warDiscoveries } from './warDiscoveries';
+import { stages } from './stages';
 
 export const content: Content = {
   regions,
@@ -11,7 +16,10 @@ export const content: Content = {
   refuges,
   preps,
   bio: { origins, nodes, projects },
-  discoveries,
+  ai: { origins: aiOrigins, nodes: aiNodes, projects: aiProjects },
+  war: { origins: warOrigins, nodes: warNodes, projects: warProjects, blocs: warBlocs, flashpoints: warFlashpoints },
+  discoveries: [...discoveries, ...aiDiscoveries, ...warDiscoveries],
+  stages,
 };
 
 export { PREP_ORDER } from './preps';

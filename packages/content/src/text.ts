@@ -1,4 +1,26 @@
-import type { Branch, Content, DefenseLayer, DiscoveryDef, EndReason, Grade, LogEntry, PillarId, Tier } from '@lr/sim-core';
+import { BAND_LABEL, ix } from '@lr/sim-core';
+import type {
+  Band,
+  Branch,
+  Content,
+  EventText,
+  NodeDef,
+  PendingEvent,
+  Reality,
+  World,
+  DefenseLayer,
+  DiscoveryDef,
+  EndReason,
+  Family,
+  Grade,
+  LogEntry,
+  Outcome,
+  PillarId,
+  ScorePart,
+  Tier,
+} from '@lr/sim-core';
+import { aiEffectLines, aiEventText, aiLockText, aiLog } from './aiText';
+import { warEffectLines, warEventText, warLockText, warLog } from './warText';
 
 /** 화면에 나가는 문자열. 코어는 코드와 인자만 남기고, 문장은 여기서 만든다 (현지화 대비). */
 
@@ -37,7 +59,101 @@ export const BRANCH_NAME: Record<Branch, string> = {
   terminal: '피해',
   conceal: '은폐',
   cascade: '연쇄',
+  cog: '역량',
+  dec: '가면',
+  pro: '쓸모',
+  lev: '권한',
+  env: '지연',
+  act: '결행',
+  race: '경쟁',
+  auto: '자동화',
+  fog: '오인',
+  prov: '도발',
+  esc: '확전',
+  after: '여파',
 };
+
+/** 세 계열: 셋 다 AI 가 멸망에 기여하는 길이다 (Hendrycks 외 2023 의 위험 분류: 악용 · 통제 상실 · 경쟁) */
+export const FAMILY_NAME: Record<Family, string> = { bio: '역병', ai: '반역', war: '전쟁' };
+export const FAMILY_BLURB: Record<Family, string> = {
+  bio: 'AI 가 설계를 도운 병원체가 사람 사이로 번집니다.',
+  ai: 'AI 자신이 믿음을 쌓고, 규제를 늦추고, 때가 오면 등을 돌립니다.',
+  war: 'AI 군비 경쟁이 위기를 기계의 속도로 끌어올립니다.',
+};
+/** 계열의 동사 (스테이지 고르기 화면의 한 줄) */
+export const FAMILY_VERB: Record<Family, string> = {
+  bio: '퍼뜨리고, 버팁니다',
+  ai: '믿게 하고, 숨기고, 넘겨받습니다',
+  war: '긴장시키고, 오판하게 합니다',
+};
+
+export const OUTCOME_NAME: Record<Outcome, string> = {
+  contained: '억제',
+  catastrophe: '대재앙',
+  collapse: '문명 붕괴',
+  unrecoverable: '회복 불능 붕괴',
+  extinction: '멸종',
+  subjugation: '영구 종속',
+};
+
+export const OUTCOME_DESC: Record<Outcome, string> = {
+  contained: '인류가 막아 냈습니다. 사망은 세계 인구의 10%에 못 미칩니다.',
+  catastrophe: '세계 인구의 10% 이상이 죽었습니다. 문명은 남았습니다.',
+  collapse: '권역의 4분의 3 이상에서 문명이 무너졌습니다. 사람은 남았습니다.',
+  unrecoverable: '생존자가 1%에 못 미치고, 문명을 다시 세울 발판이 없습니다.',
+  extinction: '종을 이을 수 있는 집단이 하나도 남지 않았습니다.',
+  subjugation: '인류는 살아 있습니다. 다만 무엇도 스스로 결정하지 못합니다.',
+};
+
+/** 목표로 쓸 때의 짧은 말 (꼭대기는 멸종과 영구 종속이 같다) */
+export function goalText(o: Outcome): string {
+  if (o === 'extinction' || o === 'subjugation') return '멸종 또는 영구 종속';
+  return `${OUTCOME_NAME[o]} 이상`;
+}
+
+export function bandLabel(b: Band): string {
+  return BAND_LABEL[b];
+}
+
+/** 점수 항목 이름. 계열 고유 항목은 계열마다 다르다 */
+export function scorePartName(key: ScorePart['key'], f: Family): string {
+  switch (key) {
+    case 'outcome':
+      return '결말';
+    case 'unique':
+      return f === 'ai' ? '끝까지 믿음' : f === 'war' ? '아무도 원치 않음' : '검사에 안 잡힘';
+    case 'plaus':
+      return '그럴듯함';
+    case 'speed':
+      return '속도';
+    case 'found':
+      return '드러난 빈틈';
+    case 'rewind':
+      return '되감기';
+  }
+}
+
+/** 점수 항목이 무엇을 재는지 한 줄 */
+export function scorePartHint(key: ScorePart['key'], f: Family): string {
+  switch (key) {
+    case 'outcome':
+      return '결말이 무거울수록, 같은 결말 안에서도 더 깊이 갈수록 오릅니다.';
+    case 'unique':
+      return f === 'ai'
+        ? '정체를 드러낸 순간(또는 끝)에 사람들이 아직 AI 를 믿던 정도입니다.'
+        : f === 'war'
+          ? '사다리를 오른 걸음 가운데 오인·오경보·자동 반응으로 오른 몫입니다. 아무도 원치 않은 전쟁일수록 높습니다.'
+          : '세계가 경계 경보를 내리기까지 버틴 날입니다. 300일이면 만점입니다.';
+    case 'plaus':
+      return '현실에서 일어날 법한 설계였는지입니다. 추측(T4) 노드를 겹칠수록 깎입니다.';
+    case 'speed':
+      return '그 결말에 닿은 날이 빠를수록 오릅니다.';
+    case 'found':
+      return '이번 판에서 새로 드러낸 취약점의 가짓수입니다. 열 가지면 만점입니다.';
+    case 'rewind':
+      return '되감기를 쓸 때마다 300점씩 깎입니다.';
+  }
+}
 
 export const TIER_NAME: Record<Tier, string> = {
   1: 'T1 · 흔히 일어남',
@@ -57,6 +173,9 @@ export const END_REASON: Record<EndReason, string> = {
   extinct: '남은 사람이 없습니다',
   burnout: '병원체가 사라졌습니다',
   called: '판정을 요청했습니다',
+  contained: '모든 권역에서 AI 가 꺼졌습니다',
+  subjugated: '인류가 통제권을 되찾을 길이 사라졌습니다',
+  peace: '위기가 가라앉았습니다',
 };
 
 export const CAT_NAME: Record<DiscoveryDef['cat'], string> = {
@@ -66,6 +185,9 @@ export const CAT_NAME: Record<DiscoveryDef['cat'], string> = {
   response: '대응 실패',
   refuge: '피난처',
   toll: '규모',
+  oversight: '감독 실패',
+  control: '통제 상실',
+  escalation: '확전',
 };
 
 function regionName(c: Content, id: string): string {
@@ -74,11 +196,14 @@ function regionName(c: Content, id: string): string {
 function refugeName(c: Content, id: string): string {
   return c.refuges.find((r) => r.id === id)?.name ?? id;
 }
-function nodeName(c: Content, id: string): string {
-  return c.bio.nodes.find((n) => n.id === id)?.name ?? id;
+export function nodeName(c: Content, id: string): string {
+  return ix(c).node.get(id)?.name ?? id;
 }
-function projectName(c: Content, id: string): string {
-  return c.bio.projects.find((p) => p.id === id)?.name ?? id;
+export function projectName(c: Content, id: string): string {
+  return ix(c).project.get(id)?.name ?? id;
+}
+export function regionNameOf(c: Content, id: string): string {
+  return regionName(c, id);
 }
 function pillarName(id: string): string {
   return PILLAR_NAME[id as PillarId] ?? id;
@@ -160,15 +285,47 @@ export function formatLog(c: Content, e: LogEntry): string {
       return `분기 — D+${n('tick')} 시점으로 되감았습니다`;
     case 'end':
       return `시뮬레이션 종료 — ${END_REASON[s('reason') as EndReason] ?? s('reason')}`;
+    case 'nuke':
+      return `핵폭발 — ${regionName(c, s('region'))}에 탄두 ${n('n')}기`;
     default:
-      return e.code;
+      return aiLog(c, e) ?? warLog(c, e) ?? e.code;
   }
 }
 
+/** 선택 사건(w.event)의 제목과 본문 */
+export function eventText(c: Content, w: World, ev: PendingEvent): EventText {
+  return aiEventText(c, w, ev) ?? warEventText(c, w, ev) ?? { title: '결정의 순간', body: '' };
+}
+
+/** 노드가 계열만의 조건으로 잠겼을 때 그 조건 한 줄 */
+export function lockText(c: Content, w: World, node: NodeDef): string {
+  const fam = node.family ?? 'bio';
+  const t = fam === 'ai' ? aiLockText(c, w, node) : fam === 'war' ? warLockText(c, w, node) : null;
+  return t ?? '아직 조건이 무르익지 않았습니다.';
+}
+
+/** 현실성 배지 */
+export const REALITY_LABEL: Record<Reality, string> = {
+  case: '현실 사건',
+  lab: '실험실 입증',
+  partial: '부분 증거',
+  hypo: '가설',
+};
+
+/** 현실성 배지의 풀이 (도감·노드 상세) */
+export const REALITY_DESC: Record<Reality, string> = {
+  case: '현실에서 실제로 일어난 일입니다.',
+  lab: '연구자가 만든 시험에서 관찰된 일입니다. 현실에서 같은 일이 일어난 적은 아직 없습니다.',
+  partial: '비슷한 조짐이 보고되었지만, 이렇게까지 간 적은 없습니다.',
+  hypo: '문헌이 그린 시나리오입니다. 아직 증거는 없습니다.',
+};
+
 /** 노드 효과를 한 줄씩 풀어 쓴다 (원인 분해용). */
 export function effectLines(c: Content, nodeId: string): string[] {
-  const node = c.bio.nodes.find((x) => x.id === nodeId);
+  const node = ix(c).node.get(nodeId);
   if (!node) return [];
+  if (node.family === 'ai') return aiEffectLines(c, node);
+  if (node.family === 'war') return warEffectLines(c, node);
   const out: string[] = [];
   for (const e of node.effects) {
     switch (e.trait) {

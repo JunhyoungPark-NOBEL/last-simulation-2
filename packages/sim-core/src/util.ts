@@ -1,13 +1,18 @@
 import type {
+  AlertLevel,
   Content,
   DiscoveryDef,
+  Family,
+  FamilyContent,
   LogKind,
   NodeDef,
   OriginDef,
   PillarId,
   Pillars,
+  PrepDef,
   ProjectDef,
   RegionState,
+  StageDef,
   World,
 } from './types';
 import { T } from './tuning';
@@ -56,13 +61,32 @@ export function pushLog(w: World, kind: LogKind, code: string, args: Record<stri
   if (w.log.length > 400) w.log.splice(0, 100);
 }
 
+/**
+ * 경보 단계를 노출(w.exposure)에 맞춘다. 역병은 humanityTick 이 같은 일을 한다.
+ * 반역은 '의심', 전쟁은 '종말 시계'를 노출 자리에 두고 이것으로 경보를 올린다.
+ */
+export function syncAlert(w: World): void {
+  const th = T.alert.thresholds;
+  while (w.alert < 4 && w.exposure >= th[w.alert]) {
+    w.alert = (w.alert + 1) as AlertLevel;
+    if (w.alertAt[w.alert] < 0) w.alertAt[w.alert] = w.tick;
+    pushLog(w, 'alert', 'alert', { level: w.alert });
+  }
+  if (w.alert > 0 && w.exposure < th[w.alert - 1] - T.alert.hysteresis) {
+    w.alert = (w.alert - 1) as AlertLevel;
+    pushLog(w, 'alert', 'alertDown', { level: w.alert });
+  }
+}
+
 export interface Ix {
   region: Map<string, number>;
   refuge: Map<string, number>;
+  /** 세 계열의 노드 (id 는 계열을 넘어 겹치지 않는다) */
   node: Map<string, NodeDef>;
   origin: Map<string, OriginDef>;
   project: Map<string, ProjectDef>;
   discovery: Map<string, DiscoveryDef>;
+  stage: Map<string, StageDef>;
 }
 
 const cache = new WeakMap<Content, Ix>();
@@ -71,17 +95,55 @@ const cache = new WeakMap<Content, Ix>();
 export function ix(c: Content): Ix {
   let x = cache.get(c);
   if (!x) {
+    const fams = [c.bio, c.ai, c.war];
     x = {
       region: new Map(c.regions.map((r, i) => [r.id, i])),
       refuge: new Map(c.refuges.map((r, i) => [r.id, i])),
-      node: new Map(c.bio.nodes.map((n) => [n.id, n])),
-      origin: new Map(c.bio.origins.map((o) => [o.id, o])),
-      project: new Map(c.bio.projects.map((p) => [p.id, p])),
+      node: new Map(fams.flatMap((f) => f.nodes).map((n) => [n.id, n])),
+      origin: new Map(fams.flatMap((f) => f.origins).map((o) => [o.id, o])),
+      project: new Map(fams.flatMap((f) => f.projects).map((p) => [p.id, p])),
       discovery: new Map(c.discoveries.map((d) => [d.id, d])),
+      stage: new Map(c.stages.map((s) => [s.id, s])),
     };
     cache.set(c, x);
   }
   return x;
+}
+
+/** 이 판의 계열 콘텐츠 */
+export function famContent(c: Content, f: Family): FamilyContent {
+  return f === 'ai' ? c.ai : f === 'war' ? c.war : c.bio;
+}
+
+/** 이 판의 스테이지 (없으면 null) */
+export function stageOf(w: World, c: Content): StageDef | null {
+  return w.cfg.stage ? (ix(c).stage.get(w.cfg.stage) ?? null) : null;
+}
+
+const prepCache = new WeakMap<Content, Map<string, PrepDef>>();
+
+/** 이 판의 세계 준비도. 스테이지가 감시·프로젝트 속도를 조정하면 그것까지 얹는다. */
+export function prepOf(w: World, c: Content): PrepDef {
+  const base = c.preps[w.cfg.prep];
+  const st = stageOf(w, c);
+  const m = st?.mods;
+  if (!m || (m.detection === undefined && m.projectSpeed === undefined)) return base;
+  let per = prepCache.get(c);
+  if (!per) {
+    per = new Map();
+    prepCache.set(c, per);
+  }
+  const key = `${w.cfg.prep}|${st.id}`;
+  let p = per.get(key);
+  if (!p) {
+    p = {
+      ...base,
+      detection: base.detection * (m.detection ?? 1),
+      projectSpeed: base.projectSpeed * (m.projectSpeed ?? 1),
+    };
+    per.set(key, p);
+  }
+  return p;
 }
 
 export function cloneWorld(w: World): World {

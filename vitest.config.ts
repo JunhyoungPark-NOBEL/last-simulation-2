@@ -10,6 +10,7 @@ export default defineConfig({
       '@lr/content': r('./packages/content/src/index.ts'),
       '@lr/balance': r('./packages/balance/src/index.ts'),
       '@lr/survival': r('./packages/survival/src/index.ts'),
+      '@lr/defense': r('./packages/defense/src/index.ts'),
     },
   },
   test: {

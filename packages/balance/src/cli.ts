@@ -63,7 +63,7 @@ function main(): void {
   console.log(line(w));
   const v = judge(w, content);
   console.log(
-    `\n판정 ${v.grade} (${GRADE_NAME[v.grade]}) — 목표 ${v.goal} ${v.achieved ? '달성' : '미달'} · 점수 ${v.score}` +
+    `\n판정 ${v.grade} (${GRADE_NAME[v.grade]}) — 목표 ${v.goal} ${v.cleared ? '달성' : '미달'} · 점수 ${v.score}` +
       ` · 사망 ${(v.deadFrac * 100).toFixed(1)}% · 생존 ${(v.aliveFrac * 100).toFixed(2)}% · 회복 가능성 ${v.recoverability.toFixed(2)} · 존속 피난처 ${v.viableRefuges} · 붕괴 권역 ${(v.collapsedFrac * 100).toFixed(0)}% · 발견 ${Object.keys(w.found).length}건 · 통찰 누계 ${w.insightEarned}`,
   );
   const proj = w.projects.filter((p) => p.status === 'done').map((p) => `${p.id}@${p.doneAt}`);

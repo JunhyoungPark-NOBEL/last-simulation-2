@@ -85,6 +85,25 @@ const PATHS = {
       <path d="M9.300 11.500v.2M14.700 11.500v.2" />
     </>
   ),
+  music: (
+    <>
+      <path d="M9 17.500V6l10-2v11.500" />
+      <circle cx="6.800" cy="17.500" r="2.300" />
+      <circle cx="16.800" cy="15.500" r="2.300" />
+    </>
+  ),
+  sound: (
+    <>
+      <path d="M4.500 9.500h3l4.500-4v13l-4.500-4h-3z" />
+      <path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11" />
+    </>
+  ),
+  voice: (
+    <>
+      <path d="M5 6.500a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-6l-4 3.500v-3.500H7a2 2 0 0 1-2-2z" />
+      <path d="M9 9.500v1.500M12 8.500v3.500M15 9.500v1.500" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof PATHS;

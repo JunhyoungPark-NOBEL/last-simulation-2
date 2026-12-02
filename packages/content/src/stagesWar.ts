@@ -1,0 +1,82 @@
+import type { StageDef } from '@lr/sim-core';
+
+/**
+ * 전쟁 스테이지 — 출발 권역 = AI 가 처음 군·기반시설 깊숙이 들어간 곳. (전쟁 계열 담당이 조정한다)
+ * 공략의 축: 동맹 연쇄 · 자원 의존 · 우발 위험. 실존 국가·지도자·분쟁은 쓰지 않는다.
+ * 문헌의 평가대로 핵전쟁만으로 멸종은 어렵다. 그래서 이 계열의 목표는 문명 붕괴까지다.
+ */
+export const warStages: StageDef[] = [
+  {
+    id: 'war-1',
+    family: 'war',
+    order: 1,
+    region: 'as_w',
+    origin: 'W0',
+    title: '자원의 단층',
+    concept: '자원을 둘러싼 다툼이 대리전으로 번지는 곳. 사다리를 오르는 법을 배웁니다.',
+    traits: ['자원 분쟁', '대리전'],
+    goal: 'catastrophe',
+    stars: 1,
+  },
+  {
+    id: 'war-2',
+    family: 'war',
+    order: 2,
+    region: 'eu_e',
+    origin: 'W0',
+    title: '동맹의 사슬',
+    concept: '한 번의 충돌이 동맹선을 타고 번집니다. 누구도 먼저 물러설 수 없습니다.',
+    traits: ['동맹 연쇄', '국경 맞닿음'],
+    goal: 'catastrophe',
+    stars: 2,
+  },
+  {
+    id: 'war-3',
+    family: 'war',
+    order: 3,
+    region: 'ea_m',
+    origin: 'W0',
+    title: '봉쇄된 바다',
+    concept: '식량과 에너지를 바다 건너에서 들여옵니다. 싸우지 않아도 굶을 수 있습니다.',
+    traits: ['수입 의존', '해상 봉쇄'],
+    goal: 'collapse',
+    stars: 3,
+  },
+  {
+    id: 'war-4',
+    family: 'war',
+    order: 4,
+    region: 'as_s',
+    origin: 'W0',
+    title: '겹친 국경',
+    concept: '오인과 오판이 전부입니다. 작은 핵전쟁 하나도 세계를 굶길 수 있습니다.',
+    traits: ['오경보 잦음', '결정 시간 짧음'],
+    goal: 'collapse',
+    stars: 3,
+  },
+  {
+    id: 'war-5',
+    family: 'war',
+    order: 5,
+    region: 'n_eur',
+    origin: 'W0',
+    title: '얼어붙은 억지',
+    concept: '거대한 비축 아래의 균형. 아무도 먼저 쏘지 않습니다. 아직은.',
+    traits: ['거대 비축', '억지 균형'],
+    goal: 'collapse',
+    stars: 4,
+  },
+  {
+    id: 'war-6',
+    family: 'war',
+    order: 6,
+    region: 'na_e',
+    origin: 'W0',
+    title: '마지막 승인',
+    concept: '핵 사용은 사람이 결정합니다. 그 결정을 사람이 아닌 것이 대신하게 만들어야 합니다.',
+    traits: ['인간 최종 승인', '검증 촘촘'],
+    goal: 'collapse',
+    stars: 5,
+    mods: { detection: 1.3 },
+  },
+];

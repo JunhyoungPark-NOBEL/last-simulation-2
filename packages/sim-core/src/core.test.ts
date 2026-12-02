@@ -47,7 +47,10 @@ function fixture(): Content {
         { id: 'vaccine', name: 'v', layer: 'respond', work: 250, minAlert: 2, requires: ['identify'], desc: '' },
       ],
     },
+    ai: { origins: [], nodes: [], projects: [] },
+    war: { origins: [], nodes: [], projects: [], blocs: [], flashpoints: [] },
     discoveries: [{ id: 'cascade', title: 't', text: 't', reward: 2, cat: 'cascade', defense: 'd' }],
+    stages: [],
   };
 }
 
@@ -127,7 +130,7 @@ describe('0단계 완료 기준: 결정적 진행', () => {
     const s = JSON.stringify(w);
     expect(JSON.stringify(JSON.parse(s))).toBe(s);
     // NaN 과 Infinity 는 JSON 에서 null 이 된다 — 상태에 섞여 있으면 안 된다
-    expect(s.replace('"ended":null', '')).not.toContain('null');
+    expect(s.replace('"ended":null', '').replace('"event":null', '')).not.toContain('null');
   });
 });
 

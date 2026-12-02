@@ -6,7 +6,7 @@
  */
 import type { AlertLevel, Content, HumanityState, PrepDef, ProjectDef, ProjectState, RegionDef, RegionState, World } from './types';
 import { T } from './tuning';
-import { alive, clamp, ix, pushLog } from './util';
+import { alive, clamp, ix, prepOf, pushLog } from './util';
 import { award } from './discovery';
 
 /** 권역의 감시 역량: 감염자 가운데 드러나는 비율의 상한 */
@@ -146,7 +146,7 @@ function vaccinate(w: World, c: Content, prep: PrepDef): void {
 
 /** 인류 한 틱: 가시성 → 노출 → 경보 → 정책 → 프로젝트 → 접종 */
 export function humanityTick(w: World, c: Content): void {
-  const prep = c.preps[w.cfg.prep];
+  const prep = prepOf(w, c);
   const t = w.traits;
   const hum = w.hum;
 
@@ -231,4 +231,40 @@ export function humanityTick(w: World, c: Content): void {
   // 5. 프로젝트와 접종
   projectTick(w, c, prep);
   vaccinate(w, c, prep);
+}
+
+/**
+ * 역병 계열이 아닌 판에서의 방역: 세계 경보(w.alert)는 그 계열의 몫이므로 쓰지 않고,
+ * 권역마다 눈앞의 환자만 보고 거리두기·국경 통제를 건다. 백신 프로젝트는 없다.
+ * 병이 한 번도 돌지 않았다면 아무것도 하지 않는다.
+ */
+export function localResponse(w: World, c: Content): void {
+  const prep = prepOf(w, c);
+  const t = w.traits;
+  let any = false;
+  for (const r of w.regions) if (r.seededAt >= 0) any = true;
+  if (!any) return;
+  for (let i = 0; i < w.regions.length; i++) {
+    const r = w.regions[i];
+    const d = c.regions[i];
+    const N = alive(r);
+    const surv = surveillance(r, d, prep, w.hum);
+    r.visI = r.I * (1 - t.asym) * surv * (1 - t.mimic) * (1 - t.diagEvasion) * (1 - t.incubHide);
+    if (N < 1) {
+      r.distancing = 0;
+      r.mitigation = 0;
+      r.border = 0;
+      continue;
+    }
+    const vp = r.visI / N;
+    const local = vp > 2e-3 ? 3 : vp > 2e-4 ? 2 : vp > 2e-5 ? 1 : 0;
+    const strain = clamp((Math.min(r.pillars.logi, r.pillars.food) - T.alert.strainFloor) / T.alert.strainSpan, 0.25, 1);
+    r.distancing = T.alert.distancing[local] * strain;
+    if (r.distancing > 0.3) r.fatigue = Math.min(1, r.fatigue + 0.0011 * (r.distancing / 0.9));
+    else r.fatigue = Math.max(0, r.fatigue - 0.002);
+    const comp = (0.45 + 0.55 * (r.pillars.info / 100)) * Math.sqrt(r.pillars.gov / 100) * (1 - 0.75 * r.fatigue);
+    r.compliance = clamp(comp, 0, 1);
+    r.mitigation = (r.distancing / 0.9) * prep.respond[d.income] * r.compliance;
+    r.border = T.alert.border[local] * Math.sqrt(r.pillars.gov / 100) * (0.5 + 0.5 * strain);
+  }
 }

@@ -61,7 +61,7 @@ function runCell(bot: Bot, originId: string, prep: PrepId, seeds: number, skip?:
   const ranks: number[] = [];
   for (let s = 0; s < seeds; s++) {
     const { verdict, world } = runBot(content, bot, { seed: 1000 + s * 7919, prep, originId, skip });
-    if (verdict.achieved) cell.achieved++;
+    if (verdict.cleared) cell.achieved++;
     cell.grades[verdict.grade]++;
     cell.ticks.push(verdict.tick);
     cell.scores.push(verdict.score);

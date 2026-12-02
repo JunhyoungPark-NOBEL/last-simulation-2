@@ -1,7 +1,7 @@
 import { PILLAR_IDS } from './types';
 import type { Content, PillarId, Pillars, World } from './types';
 import { T } from './tuning';
-import { alive, civIndex, clamp, deficit, pushLog } from './util';
+import { alive, civIndex, clamp, deficit, prepOf, pushLog } from './util';
 import { award } from './discovery';
 
 /**
@@ -33,7 +33,7 @@ export function tradeHealth(w: World, c: Content): number {
 
 /** 기둥 한 틱: 스트레스와 의존 결손으로 목표치를 구하고, 그쪽으로 움직인다. */
 export function pillarTick(w: World, c: Content): void {
-  const prep = c.preps[w.cfg.prep];
+  const prep = prepOf(w, c);
   const trade = tradeHealth(w, c);
   w.stats.tradeHealth = trade;
   const tradeDef = deficit(trade);
