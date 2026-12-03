@@ -288,11 +288,11 @@ export function Result() {
         <section className="result-main">
           <Timeline w={w} />
           {w.researchInsight && <table className="r2-research">
-            <caption>AI 연구로 얻은 통찰</caption>
+            <caption>무늬 설계로 얻은 통찰</caption>
             <thead><tr><td /><th scope="col">이번 판</th><th scope="col">지난 역병 판</th></tr></thead>
             <tbody>
               <tr><th scope="row">구매 때 아낀 통찰</th><td>{w.researchInsight.saved}</td><td>{rr?.previousBioResearch?.saved ?? '—'}</td></tr>
-              <tr><th scope="row">연구로 추가 지급</th><td>{w.researchInsight.income}</td><td>{rr?.previousBioResearch?.income ?? '—'}</td></tr>
+              <tr><th scope="row">75일마다 받은 추가 통찰</th><td>{w.researchInsight.income}</td><td>{rr?.previousBioResearch?.income ?? '—'}</td></tr>
             </tbody>
             {!rr?.previousBioResearch && <tfoot><tr><td colSpan={3}>비교할 지난 판 기록이 없어요.</td></tr></tfoot>}
           </table>}

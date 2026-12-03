@@ -1,0 +1,61 @@
+.simulation-entry {
+  --planet-width: min(96vw, 54svh, 595px);
+  --planet-y: 38%;
+  --planet-x: 50%;
+  isolation: isolate; position: fixed; inset: 0; display: grid; place-items: center; overflow: hidden;
+  background: #070e17; color: #faf0db;
+}
+.simulation-entry .entry-window {
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(ellipse at var(--planet-x) var(--planet-y),#29434a -4%,#152a36 28%,#0b1825 55%,#060d16 84%);
+}
+.simulation-entry .entry-window::after { content: none; }
+.observatory-sky { position: absolute; inset: 0; width: 100%; height: 100%; mask-image: linear-gradient(#000 75%,transparent); }
+.observatory-globe {
+  width: var(--planet-width); aspect-ratio: 1; position: absolute; top: var(--planet-y); left: var(--planet-x);
+  transform: translate(-50%,-50%); filter: drop-shadow(0 20px 25px #02071077);
+}
+.observatory-globe .scn-art,.observatory-rim { position: absolute; inset: 0; width: 100%; height: 100%; }
+.observatory-globe .scn-art canvas { display: block; }
+.simulation-entry .entry-settings { z-index: 2; position: absolute; top: max(14px,var(--sat)); right: max(14px,var(--sar)); color: #c1ccca; background: transparent; }
+.simulation-entry .entry-copy {
+  box-sizing: border-box; align-self: center; justify-self: center; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: clamp(7px,1.25svh,13px); margin: 0; padding: 0 max(14px,var(--sal)) max(12px,var(--sab));
+  position: absolute; inset: calc(var(--planet-y) + var(--planet-width) / 2) 0 3%;
+}
+.simulation-entry .entry-mark { width: auto; height: clamp(41px,7.9svh,82px); filter: drop-shadow(0 3px 8px #0009); }
+.simulation-entry .entry-copy h1 {
+  font-family: Georgia,"Noto Serif KR","Noto Serif CJK KR","Batang",serif;
+  font-weight: 800; font-size: clamp(27px,8vw,48px); letter-spacing: -.065em; line-height: 1.2;
+  margin: 0; text-align: center; color: #f4e9d5; text-shadow: 0 2px 16px #05080c;
+}
+.simulation-entry .entry-copy h1:lang(ja) { font-size: clamp(23px,6.6vw,44px); letter-spacing: -.06em; }
+.simulation-entry .entry-launch {
+  min-height: 48px; margin-top: clamp(3px,1.6svh,18px); background: transparent; border: 0; box-shadow: none;
+  color: #e1cda7; padding: 8px 16px; font-size: clamp(14px,3.6vw,17px); display: inline-flex; align-items: center; gap: 8px;
+}
+.simulation-entry .entry-launch::after { content: ""; position: fixed; inset: 0; }
+.simulation-entry:not(.entering) .entry-launch .icon { color: #edbd76; }
+.simulation-entry .entry-launch:focus-visible { outline: 0; text-decoration: underline; text-underline-offset: 6px; }
+.simulation-entry .entry-streaks { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
+.simulation-entry .entry-streaks i {
+  position: absolute; left: var(--planet-x); top: var(--planet-y); width: min(65vw,650px); height: 1px;
+  transform-origin: 0; transform: rotate(calc(var(--ray)*19deg)) translateX(12vw);
+  background: linear-gradient(90deg,transparent 0%,#eddfb67a 68%,transparent);
+}
+.simulation-entry.entering .entry-window {
+  transform-origin: var(--planet-x) var(--planet-y); animation: observatory-dive .84s cubic-bezier(.57,.05,.85,.51) both;
+}
+.simulation-entry.entering .entry-streaks { animation: observatory-rays .84s ease both; }
+.simulation-entry.entering .entry-copy { animation: observatory-fade .84s ease both; }
+@keyframes observatory-dive { 0% { transform: scale(1); } 66% { opacity: 1; } 100% { transform: scale(3.35); opacity: .03; } }
+@keyframes observatory-rays { 18% { opacity: 0; } 65% { opacity: .86; } 100% { opacity: 0; } }
+@keyframes observatory-fade { 0%,15% { opacity: 1; } 80%,100% { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .simulation-entry.entering .entry-window,.simulation-entry.entering .entry-copy,.simulation-entry.entering .entry-streaks { animation: none; }
+}
+@media (min-aspect-ratio: 5/4) {
+  .simulation-entry { --planet-width: min(56vw, 89svh, 860px); --planet-y: 48%; --planet-x: 70%; }
+  .simulation-entry .entry-copy { inset: 0 52% 0 3%; padding-bottom: 0; }
+  .simulation-entry .entry-copy h1 { font-size: clamp(26px,3.85vw,62px); text-align: center; }
+}

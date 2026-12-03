@@ -18,11 +18,12 @@ describe('콘텐츠 스키마', () => {
     expect(validateContent(content)).toEqual([]);
   });
 
-  it('권역 24, 피난처 12, 기존 역병 노드 27 및 연구 카드 9', () => {
+  it('권역 24, 피난처 12, 역병 트리 33장 중 무늬 셋과 조합 셋', () => {
     expect(content.regions.length).toBe(24);
     expect(content.refuges.length).toBe(12);
-    expect(content.bio.nodes.filter(n => n.branch !== 'research').length).toBe(27);
-    expect(content.bio.nodes.filter(n => n.branch === 'research').length).toBe(9);
+    expect(content.bio.nodes).toHaveLength(33);
+    expect(content.bio.nodes.filter(n => n.researchStep === 'piece')).toHaveLength(3);
+    expect(content.bio.nodes.filter(n => n.researchStep === 'variant')).toHaveLength(3);
     expect(content.bio.nodes.filter((n) => n.isOrigin).length).toBe(3);
   });
 
@@ -96,7 +97,7 @@ describe('인과 그래프 규칙', () => {
     purchase(w, content, 'S1');
     expect(purchase(w, content, 'S6a')).toBe(true);
     expect(canPurchase(w, content, 'S6b').reason).toBe('excluded');
-    expect(canPurchase(w, content, 'X3').reason).toBe('originLocked');
+    expect(canPurchase(w, content, 'O5').reason).toBe('originLocked');
     expect(canPurchase(w, content, 'O2').reason).toBe('origin');
   });
 

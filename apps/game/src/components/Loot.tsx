@@ -3,6 +3,7 @@ import { withJosa } from '@lr/content';
 import { Glyph } from './Glyphs';
 import { Art } from './ItemArt';
 import { CurrencyIcon } from './ShopGoodsArt';
+import { t } from '../i18n/locale';
 
 /**
  * 보급·강화 화면의 작은 부품들.
@@ -280,11 +281,12 @@ export function PityBar({
     <div className={`pity gr-${grade}`}>
       <span className="pity-text">
         <Emph
-          text={text}
+          text={t(text)}
           marks={[
-            { word: `${gradeName} 이상` },
-            { word: `${left}회`, cls: 'pity-n' },
-            { word: '다음 보급', cls: 'pity-n' },
+            { word: t(`${gradeName} 이상`) },
+            { word: t(gradeName) },
+            { word: t(`${left}회`), cls: 'pity-n' },
+            { word: t('다음 보급'), cls: 'pity-n' },
           ]}
         />
       </span>

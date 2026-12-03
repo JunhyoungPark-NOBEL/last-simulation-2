@@ -1,12 +1,13 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { canPurchase, famContent, nodeCost, plausibilityCost } from '@lr/sim-core';
 import type { Content, NodeDef, PurchaseBlock, World } from '@lr/sim-core';
-import { BRANCH_NAME, REALITY_DESC, REALITY_LABEL, TIER_NAME, effectLines, exposureName, lockText } from '@lr/content';
+import { BRANCH_NAME, REALITY_DESC, REALITY_LABEL, TIER_NAME, exposureName, lockText } from '@lr/content';
 import { Icon } from './Icons';
 import { ScenarioSignals } from './ScenarioSignals';
 import { scenarioSignals } from '../scenarioSignals';
 import { useLocale } from '../i18n/locale';
 import { ResearchDetails, researchReceipt } from './ResearchDetails';
+import { cardEffects } from './cardEffects';
 
 const CW = 196;
 const CH = 86;
@@ -112,20 +113,13 @@ interface Props {
   onClose: () => void;
 }
 
-/**
- * 인과 그래프 (전체 화면).
- * 왼쪽에서 오른쪽으로 원인이 결과로 이어진다. 다섯 갈래 — 발원·확대·종결·은폐·연쇄 — 는
- * 인류의 방어층(예방·대응·회복력)과 맞물린다. 티어는 현실의 증거 수준이다.
- */
+/** 선택한 시나리오의 카드와 선행 조건을 한 지도에 그린다. */
 export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: Props) {
   const locale = useLocale();
   const fam = world.cfg.family;
-  const all = famContent(content, fam).nodes;
-  const byId = new Map(all.map(n => [n.id, n]));
+  const nodes = famContent(content, fam).nodes;
+  const byId = new Map(nodes.map(n => [n.id, n]));
   const sel = focus ? byId.get(focus) ?? null : null;
-  const [research, setResearch] = useState(sel?.branch === 'research');
-  const visible = all.filter(n => (n.branch === 'research') === research);
-  const nodes = research ? visible.map(n => ({ ...n, pos: [n.pos[0] - 1, n.pos[1] - 15] as [number, number] })) : visible;
   const states = new Map(nodes.map(n => [n.id, nodeState(world, content, n)]));
   const available = nodes.filter(n => states.get(n.id)?.state === 'open');
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -134,22 +128,8 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
     const index = available.findIndex(n => n.id === focus);
     const next = available[(index + 1) % available.length];
     onFocus(next.id);
-    requestAnimationFrame(() => {
-      const canvas = canvasRef.current;
-      const card = canvas?.querySelector(`[data-node="${CSS.escape(next.id)}"]`);
-      if (!canvas || !card) return;
-      const area = canvas.getBoundingClientRect();
-      const bounds = card.getBoundingClientRect();
-      canvas.scrollBy(bounds.left + bounds.width / 2 - area.left - area.width / 2,
-        bounds.top + bounds.height / 2 - area.top - area.height / 2);
-    });
   }
   const [W, H] = size(nodes);
-  function switchTree(next: boolean): void {
-    if (research === next) return;
-    setResearch(next);
-    onFocus(null);
-  }
   const selState = sel ? states.get(sel.id) ?? nodeState(world, content, sel) : null;
   const need = sel ? [...(sel.requires ?? [])] : [];
   const needAny = sel ? [...(sel.requiresAny ?? [])] : [];
@@ -157,15 +137,15 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
   // 반역: 정체를 숨긴 채 사 둔 결행(네트워크 점령 · 자율 무기)은 배신의 순간까지 '준비됨'
   const armed = world.ai?.armed ?? [];
   const isArmed = (n: NodeDef): boolean => !!n.trigger && armed.includes(n.trigger);
-  // 휴대폰에서는 설명을 접어 두고 트리를 넓게 보여 준다
+  // 효과와 가격을 먼저 보여 주고, 배경 설명은 요청할 때 편다.
   const [more, setMore] = useState(false);
   const [receipt, setReceipt] = useState<{ id: string; changes: string[] } | null>(null);
-  const branchCount = sel ? nodes.filter(n => !n.isOrigin && n.branch === sel.branch && world.owned.includes(n.id)).length : 0;
+  const effects = sel ? cardEffects(world, content, sel) : [];
   function take(node: NodeDef): void {
     const before = scenarioSignals(world, content);
-    const researchPrices = node.researchStep ? visible.map(n => nodeCost(world, n)) : [];
+    const researchPrices = node.researchStep ? nodes.map(n => nodeCost(world, n)) : [];
     if (!onBuy(node.id)) return;
-    const changes = node.researchStep ? researchReceipt(world, node, visible, researchPrices) : scenarioSignals(world, content).flatMap((s, i) =>
+    const changes = node.researchStep ? researchReceipt(world, node, nodes, researchPrices) : scenarioSignals(world, content).flatMap((s, i) =>
       s.value === before[i].value ? [] : [`${s.label} ${before[i].value} → ${s.value}`],
     );
     setReceipt({ id: node.id, changes });
@@ -173,16 +153,23 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
   // 다른 노드를 고르면 설명 창을 맨 위로 되돌린다 (앞 노드에서 내려 둔 자리에 새 이름과 꼬리표가 가려지지 않게)
   const detailRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
+    setMore(false);
     if (detailRef.current) detailRef.current.scrollTop = 0;
+    const canvas = canvasRef.current;
+    const card = focus && canvas?.querySelector(`[data-node="${CSS.escape(focus)}"]`);
+    if (!canvas || !card) return;
+    const area = canvas.getBoundingClientRect();
+    const bounds = card.getBoundingClientRect();
+    if (bounds.left < area.left || bounds.right > area.right || bounds.top < area.top || bounds.bottom > area.bottom) {
+      canvas.scrollBy(bounds.left + bounds.width / 2 - area.left - area.width / 2,
+        bounds.top + bounds.height / 2 - area.top - area.height / 2);
+    }
   }, [focus]);
 
   return (
     <div className="overlay" role="dialog" aria-label="인과 그래프">
       <header className="graph-head">
-        <nav className="graph-folders" aria-label="설계 분야">
-          <button aria-pressed={!research} onClick={() => switchTree(false)}>설계</button>
-          <button aria-pressed={research} onClick={() => switchTree(true)}>AI 연구</button>
-        </nav>
+        <div className="graph-title"><h2>설계</h2></div>
         <div className="graph-wallet">
           <span className="wallet-insight" title="새로운 현상을 관측하면 통찰이 쌓입니다">
             <small>통찰</small>
@@ -199,17 +186,13 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
       </header>
       <div className="graph-signals">
         <ScenarioSignals world={world} content={content} design />
-        {sel && !sel.isOrigin && <p className="graph-choice" aria-live="polite">
-          <b>{sel.researchStep ? 'AI 연구' : BRANCH_NAME[sel.branch] + ' 설계'}</b>{' '}
-          {receipt?.id === sel.id && selState?.state === 'owned'
-            ? <>{'획득'} · {receipt.changes.length ? receipt.changes.map((change, i) => <span key={change}>{i > 0 && ' · '}{change}</span>)
-              : '지금 수치는 같아요. 재생한 뒤 변화를 보세요.'}</>
-            : selState?.state === 'open' ? `${branchCount} → ${branchCount + 1}개` : `${branchCount}개 보유`}
+        {sel && receipt?.id === sel.id && receipt.changes.length > 0 && <p className="graph-choice" role="status">
+          {receipt.changes.map((change, i) => <span key={change}>{i > 0 && ' · '}{change}</span>)}
         </p>}
       </div>
       <div className="graph-body">
         <div className="graph-map">
-          <div className="graph-canvas" ref={canvasRef} key={research ? 'research' : 'scenario'}>
+          <div className="graph-canvas" ref={canvasRef}>
             <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMin meet" style={{ minWidth: W * 0.72, minHeight: H * 0.72 }}>
               {edgesOf(nodes).map((e) => {
                 const lit = world.owned.includes(e.from.id);
@@ -235,6 +218,10 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
                     className={`g-node b-${n.branch} s-${state}${sel && sel.id === n.id ? ' sel' : ''}`}
                     transform={`translate(${x},${y})`}
                     onClick={() => onFocus(n.id)}
+                    tabIndex={0}
+                    onKeyDown={event => {
+                      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onFocus(n.id); }
+                    }}
                     role="button"
                     aria-label={`${n.name} — ${said}`}
                   >
@@ -290,42 +277,35 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
           )}
           {sel && selState && (
             <div className={`detail b-${sel.branch}`}>
-              <div className="detail-tags">
-                <span className="tag branch">{BRANCH_NAME[sel.branch]}</span>
-                {sel.reality ? (
-                  <span className={`reality r-${sel.reality}`} title={REALITY_DESC[sel.reality]}>
-                    {REALITY_LABEL[sel.reality]}
-                  </span>
-                ) : (
-                  <span className="tag">{TIER_NAME[sel.tier]}</span>
-                )}
-              </div>
               <div className="detail-head">
                 <h3>{sel.name}</h3>
                 <button className="detail-more" onClick={() => setMore(!more)} aria-expanded={more}>
                   {more ? '접기' : '자세히'}
                 </button>
               </div>
-              <p className="detail-causal">{sel.causal}</p>
-              {sel.researchStep && <ResearchDetails node={sel} nodes={visible} owned={world.owned} select={onFocus} />}
-              <p className="detail-desc">{sel.desc}</p>
-              <ul className="detail-fx">
-                {effectLines(content, sel.id).map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
+              <div className="card-effect" data-guide="card-effect">
+                <strong>{sel.isOrigin ? '시작 효과' : selState.state === 'owned' ? '카드 효과' : '이 카드를 얻으면'}</strong>
+                <ul className="detail-fx">{effects.slice(0, 2).map(line => <li key={line}>{line}</li>)}
                 {(sel.exposure ?? 0) > 0 && (
-                  <li>
-                    얻는 즉시: {exposureName(fam)} +{sel.exposure}
-                  </li>
+                  <li>{exposureName(fam)} +{sel.exposure}</li>
                 )}
-                {plaus > 0 && (
-                  <li className="minus">
-                    개연성 −{plaus}
-                    {sel.tier === 4 && world.t4Count > 0 ? ' (가설을 겹쳐 더 깎임)' : ''}
-                  </li>
-                )}
-              </ul>
-              {(need.length > 0 || needAny.length > 0) && (
+                {plaus > 0 && selState.state !== 'owned' && <li className="minus">개연성 −{plaus}</li>}
+                </ul>
+              </div>
+              {sel.researchStep && <ResearchDetails node={sel} nodes={nodes} owned={world.owned} select={onFocus} />}
+              {more && <>
+                <div className="detail-tags">
+                  <span className="tag branch">{BRANCH_NAME[sel.branch]}</span>
+                  {sel.reality ? <span className={`reality r-${sel.reality}`} title={REALITY_DESC[sel.reality]}>{REALITY_LABEL[sel.reality]}</span>
+                    : <span className="tag">{TIER_NAME[sel.tier]}</span>}
+                </div>
+                {effects.length > 2 && <ul className="detail-fx extra">{effects.slice(2).map(line => <li key={line}>{line}</li>)}</ul>}
+                {sel.causal !== effects[0] && <p className="detail-causal">{sel.causal}</p>}
+                <p className="detail-desc">{sel.desc}</p>
+                <div className="detail-counter"><small>인류의 대비</small>{sel.counter}</div>
+                {sel.basis && <p className="basis">근거 · {sel.basis}</p>}
+              </>}
+              {(more || selState.state === 'locked') && (need.length > 0 || needAny.length > 0) && (
                 <div className="detail-req">
                   <small>{need.length > 0 ? '먼저 필요' : '다음 중 하나'}</small>
                   {[...need, ...needAny].map((id) => (
@@ -336,11 +316,6 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
                   ))}
                 </div>
               )}
-              <div className="detail-counter">
-                <small>인류의 대비</small>
-                {sel.counter}
-              </div>
-              {sel.basis && <p className="basis">근거 · {sel.basis}</p>}
               <div className="detail-buy">
                 {selState.state === 'owned' ? (
                   <div className="detail-owned">

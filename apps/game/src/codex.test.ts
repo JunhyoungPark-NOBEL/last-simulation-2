@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { content, PREP_ORDER } from '@lr/content';
 import { createDefense } from '@lr/defense';
-import { createWorld, judge } from '@lr/sim-core';
+import { canPurchase, createWorld, judge } from '@lr/sim-core';
 import type { PrepId } from '@lr/sim-core';
 
 let storage: Map<string, string>;
@@ -22,6 +22,27 @@ function play(stage: string, prep: PrepId, discoveries: string[] = []) {
 }
 
 describe('멸망 설계 난이도와 방어 지식', () => {
+  it('실전 튜토리얼은 실제 판정에서만 경험치를 지급하고 건너뛰기·재판정·포기에는 지급하지 않는다', async () => {
+    const { getMeta } = await import('./metaStore');
+    const { S, selectStage, buy, advance, again, requestVerdict } = await import('./session');
+    const { startTutorial, endTutorial } = await import('./tutorial');
+    selectStage('bio-1');
+    expect(startTutorial()).toBe(true);
+    endTutorial();
+    expect(getMeta().playerXp).toBe(0);
+    const firstCard = content.bio.nodes.find(n => !n.isOrigin && canPurchase(S.world!, content, n.id).ok)!;
+    expect(buy(firstCard.id)).toBe(true);
+    S.world!.cfg.horizon = 12;
+    advance(12);
+    expect(S.verdict?.reason).toBe('horizon');
+    expect(S.rewards?.find(line => line.kind === 'experience')?.amount).toBe(2);
+    requestVerdict();
+    again();
+    requestVerdict();
+    expect(getMeta().playerXp).toBe(2);
+    expect(JSON.parse(storage.get('ls2.meta')!).playerXp).toBe(2);
+  });
+
   it('같은 스테이지와 준비도는 새 판과 재도전의 시작 자원이 같다', async () => {
     const { recordRun } = await import('./codex');
     const { S, again, startRun } = await import('./session');
@@ -127,24 +148,29 @@ describe('멸망 설계 난이도와 방어 지식', () => {
     expect(S.record?.previousBioResearch).toBeNull();
     expect(loadCodex().lastBioResearch).toEqual({ saved: 0, income: 0 });
     again();
-    expect(buy('bio-tech-benchmark')).toBe(true);
-    expect(buy('bio-tech-physical')).toBe(true);
+    function completeIncomePattern() {
+      S.world!.insight = 40;
+      for (const id of ['X3', 'bio-tech-pattern-0', 'bio-tech-pattern-1', 'bio-tech-variant-0']) expect(buy(id)).toBe(true);
+    }
+    completeIncomePattern();
     S.world!.tick = 74;
     advance(1);
-    expect(S.world!.researchInsight?.income).toBe(1);
+    expect(S.world!.researchInsight?.income).toBe(3);
     rewind(0);
     expect(S.world!.researchInsight).toEqual({ saved: 0, income: 0 });
-    expect(buy('bio-tech-benchmark')).toBe(true);
-    expect(buy('bio-tech-physical')).toBe(true);
+    completeIncomePattern();
     S.world!.tick = 74;
     S.world!.cfg.horizon = 75;
     advance(1);
     expect(S.verdict?.reason).toBe('horizon');
     expect(S.record?.previousBioResearch).toEqual({ saved: 0, income: 0 });
+    const earned = { ...S.world!.researchInsight! };
+    expect(earned.income).toBe(3);
+    expect(earned.saved).toBeGreaterThan(0);
     const verdictRecord = S.record;
     requestVerdict();
     expect(S.record).toBe(verdictRecord);
-    expect(loadCodex().lastBioResearch).toEqual({ saved: 0, income: 1 });
+    expect(loadCodex().lastBioResearch).toEqual(earned);
     selectStage('war-1');
     startRun();
     requestVerdict();
@@ -153,7 +179,7 @@ describe('멸망 설계 난이도와 방어 지식', () => {
     toSetup();
     startRun();
     requestVerdict();
-    expect(S.record?.previousBioResearch).toEqual({ saved: 0, income: 1 });
+    expect(S.record?.previousBioResearch).toEqual(earned);
     expect(loadCodex().lastBioResearch).toEqual({ saved: 0, income: 0 });
   });
 });

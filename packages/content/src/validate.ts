@@ -121,7 +121,8 @@ export function validateContent(c: Content): string[] {
         if (!range || n.cost < range[0] || n.cost > range[1]) {
           err.push(`노드 ${n.id}: 비용 ${n.cost} 이 T${n.tier} 범위 밖`);
         }
-        if (n.effects.length === 0 && !n.trigger) err.push(`노드 ${n.id}: 효과가 없다`);
+        const unlocksVariant = n.researchStep === 'piece' && fc.nodes.some(card => card.researchStep === 'variant' && card.requires?.includes(n.id));
+        if (n.effects.length === 0 && !n.trigger && !unlocksVariant) err.push(`노드 ${n.id}: 효과가 없다`);
       }
       for (const x of n.excludes ?? []) {
         const other = byId.get(x);

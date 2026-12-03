@@ -264,6 +264,7 @@ export function defenseRewards(w: DefWorld, v: DefVerdict): RewardLine[] | null 
     stars: v.stars,
     hard: v.hard,
     win: v.win,
+    defended: v.spent > 0 || v.kills > 0,
     progress: v.waves > 0 ? v.cleared / v.waves : 0,
     chapterLevels: CHAPTERS[lv.chapter - 1]?.levels.length ?? 10,
     runId: runIdOf(w, 'def'),

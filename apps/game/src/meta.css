@@ -2303,6 +2303,8 @@
   flex: none;
   color: var(--gold);
 }
+.rwd-xp { color: #a8e8d2; }
+.rwd-level { display: inline-flex; gap: 4px; align-items: baseline; color: #f5d58b; }
 .rwd-chip.graded .glyph,
 .rwd-g {
   color: var(--gr);

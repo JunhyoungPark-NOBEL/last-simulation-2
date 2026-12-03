@@ -188,7 +188,6 @@ export type Grade = 'D' | 'C' | 'B' | 'A' | 'S';
 export const GRADE_RANK: Record<Grade, number> = { D: 0, C: 1, B: 2, A: 3, S: 4 };
 
 export type Branch =
-  | 'research'
   // 역병
   | 'origin'
   | 'spread'
@@ -233,7 +232,7 @@ export type Trigger =
 export type Reality = 'case' | 'lab' | 'partial' | 'hypo';
 
 export interface NodeDef {
-  researchStep?: 'benchmark' | 'adoption' | 'piece' | 'variant';
+  researchStep?: 'source' | 'piece' | 'variant';
   id: string;
   /** 계열 (생략하면 역병) */
   family?: Family;

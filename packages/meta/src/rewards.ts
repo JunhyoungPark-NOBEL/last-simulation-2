@@ -21,6 +21,7 @@ import {
 } from './data';
 import { addShards, charFamily, charName, grantChar, grantGear, label } from './grant';
 import { nextInt } from './rng';
+import { awardPlayerXp, defenseXp, designXp } from './player';
 import { add, clone, fail } from './state';
 import { gradeName } from './text';
 import type { CharId, Cmd, CurrencyId, DefenseResult, DestroyResult, GradeIndex, MetaState, RewardLine } from './types';
@@ -121,7 +122,6 @@ const clampInt = (x: unknown, lo: number, hi: number, d: number): number =>
 function rememberRun(s: MetaState, runId?: string): void {
   if (!runId) return;
   s.runs.push(runId);
-  if (s.runs.length > 64) s.runs.splice(0, s.runs.length - 64);
 }
 
 // ───────── 살아남기 (방어선) ─────────
@@ -246,10 +246,10 @@ export function grantDefenseResult(state: MetaState, r: DefenseResult): Cmd<Defe
 
   const s = clone(state);
   const out: RewardLine[] = [];
+  const prog = typeof r.progress === 'number' && Number.isFinite(r.progress) ? Math.min(1, Math.max(0, r.progress)) : 0;
   if (win) {
     for (const sp of defenseWinSpecs(c, i, stars, hard)) realize(s, sp, '승리 보상', false, out);
   } else {
-    const prog = typeof r.progress === 'number' && Number.isFinite(r.progress) ? Math.min(1, Math.max(0, r.progress)) : 0;
     const full = DEF_REWARD.funds * chapterMult(c) * (1 + DEF_REWARD.idx * (i - 1)) * (hard ? DEF_REWARD.hard : 1);
     realize(s, { t: 'cur', id: 'funds', n: Math.max(DEF_REWARD.lossMin, round10(full * DEF_REWARD.loss * prog)) }, '참가 보상', false, out);
   }
@@ -268,6 +268,7 @@ export function grantDefenseResult(state: MetaState, r: DefenseResult): Cmd<Defe
     s.stats.wins += 1;
   }
 
+  if (win || r.defended !== false) awardPlayerXp(s, defenseXp(win, hard, newStars.includes(1), prog), out);
   const total = chapterStars(s, c, hard);
   chestThresholds(lv).forEach((th, t) => {
     const ck = `defch:${hard ? 'h' : 'n'}:${c}:${t + 1}`;
@@ -379,6 +380,9 @@ export function grantDestroyResult(state: MetaState, r: DestroyResult): Cmd<{ re
     realize(s, { t: 'cur', id: 'ticket', n: 2 }, '첫 클리어', true, out);
   }
   const clearKey = `des:${r.stageId}:${r.prep}:clear`;
+  const days = clampInt(r.elapsedDays, 0, 1800, 0);
+  const cards = clampInt(r.cardsChosen, 0, 10, 0);
+  awardPlayerXp(s, designXp(days, cards, r.cleared, r.cleared && !s.claimed[clearKey]), out);
   if (r.cleared && !s.claimed[clearKey]) {
     s.claimed[clearKey] = 1;
     realize(s, { t: 'cur', id: 'notes', n: PREP_RESEARCH[r.prep].firstClearNotes }, `${PREP_NAME[r.prep]} 첫 클리어`, true, out);

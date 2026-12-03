@@ -284,6 +284,7 @@ export interface ShopState {
 
 export interface MetaState {
   v: number;
+  playerXp: number;
   seed: number;
   rng: number;
   nextUid: number;
@@ -306,7 +307,7 @@ export interface MetaState {
   stars: Record<string, { c: number; i: number; s: number }>;
   /** 멸망 설계의 최고 등급: 키 'bio-1:current' → BANDS 의 순번 */
   bands: Record<string, number>;
-  /** 이미 보상을 준 판 (runId, 최근 64개) */
+  /** 이미 보상을 준 판 (runId) */
   runs: string[];
   /** 보급 기록 (최근 100회, 오래된 것부터) */
   history: PullRecord[];
@@ -429,7 +430,8 @@ export interface PullResult {
 }
 
 export interface RewardLine {
-  kind: 'currency' | 'item' | 'shard' | 'box';
+  kind: 'currency' | 'item' | 'shard' | 'box' | 'experience';
+  levelUp?: { from: number; to: number };
   /** 재화 id · 물건 id · 인물 id · 상자 id */
   id: string;
   amount: number;
@@ -449,6 +451,9 @@ export interface RewardLine {
 // ───────── 판 결과 (보상의 입력) ─────────
 
 export interface DestroyResult {
+  /** 판정을 받은 시간선의 마지막 날과 직접 고른 설계 카드 수 (출발 카드는 제외). */
+  elapsedDays?: number;
+  cardsChosen?: number;
   /** 'bio-1' … 'war-6' */
   stageId: string;
   prep: PrepId;
@@ -464,6 +469,8 @@ export interface DestroyResult {
 }
 
 export interface DefenseResult {
+  /** 방어 시설을 짓거나 적을 막았는가. 아무 행동 없이 진 판은 활동 경험치가 없다. */
+  defended?: boolean;
   /** 'c1-03' */
   levelId: string;
   chapter: number;

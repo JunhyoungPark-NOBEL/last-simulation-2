@@ -46,6 +46,8 @@ import {
   mergeAll,
   mergeCandidates,
   pityStatus,
+  PLAYER_MAX_XP,
+  playerProgress,
   powerScore,
   previewDismantle,
   previewLevelUp,
@@ -686,6 +688,62 @@ const lv = (id: string, stars: number, extra: Partial<{ hard: boolean; win: bool
   return { levelId: id, chapter: Number(m[1]), index: Number(m[2]), stars, hard: false, win: true, ...extra };
 };
 
+describe('플레이어 레벨', () => {
+  it('첫 보통 승리로 2레벨에 오르고, 다시 깨면 첫 승리 몫만 빠진다', () => {
+    const run = lv('c1-01', 1, { runId: 'd1' });
+    const first = ok(grantDefenseResult(fresh(), run));
+    expect(first.rewards[0]).toMatchObject({ kind: 'experience', amount: 60, levelUp: { from: 1, to: 2 } });
+    expect(playerProgress(first.state)).toMatchObject({ level: 2, xp: 0, needed: 70 });
+    const repeat = ok(grantDefenseResult(first.state, { ...run, runId: 'd2' }));
+    expect(repeat.rewards[0]).toMatchObject({ kind: 'experience', amount: 50 });
+    const idle = ok(grantDefenseResult(repeat.state, { ...run, runId: 'idle', win: false, defended: false, progress: 0.3 }));
+    expect(idle.state.playerXp).toBe(110);
+    expect(idle.rewards.some(line => line.kind === 'experience')).toBe(false);
+  });
+
+  it('멸망 설계는 실제 선택과 경과일을 반영하고, 난이도 첫 목표 보상은 한 번이다', () => {
+    const run = { stageId: 'ai-1', prep: 'complacent' as const, band: 'B' as const, cleared: true, elapsedDays: 900, cardsChosen: 4 };
+    const first = ok(grantDestroyResult(fresh(), run));
+    expect(first.state.playerXp).toBe(180);
+    const second = ok(grantDestroyResult(first.state, { ...run, elapsedDays: 60 }));
+    expect(second.state.playerXp - first.state.playerXp).toBe(45);
+    const next = ok(grantDestroyResult(second.state, { ...run, prep: 'current', elapsedDays: 60 }));
+    expect(next.state.playerXp - second.state.playerXp).toBe(70);
+    const idle = ok(grantDestroyResult(fresh(), { ...run, band: 'D', cleared: false, cardsChosen: 0 }));
+    expect(idle.state.playerXp).toBe(0);
+    const long = ok(grantDestroyResult(fresh(), { ...run, elapsedDays: 99999, cardsChosen: 99 }));
+    expect(long.state.playerXp).toBe(360);
+  });
+
+  it('기존 저장의 승리와 첫 달성을 소급하고 여러 번 읽어도 중복 지급하지 않는다', () => {
+    const { playerXp: _missing, ...old } = fresh();
+    old.stats.wins = 4;
+    old.stars = { 'n:c1-01': { c: 1, i: 1, s: 3 }, 'h:c1-01': { c: 1, i: 1, s: 1 } };
+    old.claimed = { 'des:ai-1:first': 1, 'des:ai-1:complacent:clear': 1, 'des:ai-1:current:clear': 1, 'des:war-1:first': 1 };
+    const migrated = loadMeta(old);
+    expect(migrated.playerXp).toBe(4 * 50 + 2 * 10 + 10 + 3 * 60);
+    expect(loadMeta(migrated).playerXp).toBe(migrated.playerXp);
+    expect(loadMeta({ ...old, playerXp: 0 }).playerXp).toBe(0);
+    expect(loadMeta({ ...old, playerXp: -5 }).playerXp).toBe(0);
+    expect(loadMeta({ ...old, playerXp: 9999999 }).playerXp).toBe(PLAYER_MAX_XP);
+  });
+
+  it('마지막 레벨에는 남은 만큼만 지급하며 오래된 판을 다시 불러도 한 번만 지급한다', () => {
+    const run = lv('c1-01', 3);
+    let state = fresh();
+    for (let i = 0; i < 66; i++) state = ok(grantDefenseResult(state, { ...run, runId: 'r-' + i })).state;
+    const replay = ok(grantDefenseResult(loadMeta(state), { ...run, runId: 'r-0' }));
+    expect(replay.rewards).toEqual([]);
+    expect(replay.state.playerXp).toBe(state.playerXp);
+    const last = ok(grantDefenseResult({ ...fresh(), playerXp: PLAYER_MAX_XP - 1 }, run));
+    expect(last.rewards[0]).toMatchObject({ amount: 1, levelUp: { from: 49, to: 50 } });
+    expect(playerProgress(last.state)).toEqual({ level: 50, xp: 0, needed: 0, maxLevel: 50, total: 11700 });
+    const capped = ok(grantDefenseResult(loadMeta(last.state), run));
+    expect(capped.rewards.some(line => line.kind === 'experience')).toBe(false);
+    expect(capped.rewards.some(line => line.kind === 'currency')).toBe(true);
+  });
+});
+
 describe('보상: 방어선', () => {
   it('승리와 별 보상은 연구비와 설계도를 주고 노트는 주지 않는다', () => {
     for (const hard of [false, true]) {
@@ -732,8 +790,11 @@ describe('보상: 방어선', () => {
 
   it('진 판도 조금은 받고, 별은 오르지 않는다', () => {
     const r = ok(grantDefenseResult(fresh(), { ...lv('c2-04', 0), win: false, progress: 0.5 }));
-    expect(r.rewards).toHaveLength(1);
-    expect(r.rewards[0]).toMatchObject({ id: 'funds', reason: '참가 보상' });
+    expect(r.rewards).toHaveLength(2);
+    expect(r.rewards).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'funds', reason: '참가 보상' }),
+      expect.objectContaining({ id: 'playerXp', amount: 20 }),
+    ]));
     expect(r.newStars).toEqual([]);
     expect(r.state.stars).toEqual({});
   });
@@ -800,7 +861,7 @@ describe('보상: 멸망 설계 · 도감 · 모음', () => {
     const s = fresh();
     s.claimed['des:bio-6:fortress:B'] = 1;
     const result = ok(grantDestroyResult(s, { stageId: 'bio-6', prep: 'fortress', band: 'SP', cleared: true, found: 100 }));
-    expect(result.rewards.every((r) => ['notes', 'ticket', 'special'].includes(r.id))).toBe(true);
+    expect(result.rewards.every((r) => ['playerXp', 'notes', 'ticket', 'special'].includes(r.id))).toBe(true);
     expect(result.rewards.find((r) => r.reason === '판 보상')).toMatchObject({ id: 'notes', amount: 20 });
     expect(result.rewards.find((r) => r.reason === '첫 클리어')).toMatchObject({ id: 'ticket', amount: 2 });
     expect(result.rewards.some((r) => r.reason === 'B 등급 달성')).toBe(false);

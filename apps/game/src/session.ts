@@ -293,6 +293,8 @@ function finish(): void {
     ? grantDestroy(
         {
           stageId: stage,
+          elapsedDays: S.world.tick,
+          cardsChosen: S.world.owned.length - 1,
           prep: S.world.cfg.prep,
           band: S.verdict.band,
           cleared: S.verdict.cleared,

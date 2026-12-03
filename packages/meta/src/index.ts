@@ -9,6 +9,7 @@
  */
 
 export * from './types';
+export { playerProgress, PLAYER_MAX_LEVEL, PLAYER_MAX_XP } from './player';
 export {
   GRADES,
   GRADE_NAME,

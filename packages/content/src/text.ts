@@ -65,7 +65,6 @@ export const GRADE_DESC: Record<Grade, string> = {
 };
 
 export const BRANCH_NAME: Record<Branch, string> = {
-  research: 'AI 연구',
   origin: '발원',
   spread: '전파',
   terminal: '피해',

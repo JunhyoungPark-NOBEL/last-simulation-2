@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { geoDistance, geoGraticule10, geoInterpolate, geoOrthographic, geoPath } from 'd3-geo';
-import { feature } from 'topojson-client';
-import landTopo from 'world-atlas/land-110m.json';
+import { atlasLand } from './atlasLand';
 import type { Family } from '@lr/sim-core';
 import { content } from '@lr/content';
 import { Settings } from '../settings';
@@ -17,7 +16,6 @@ import { Settings } from '../settings';
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
-const LAND: any = feature(landTopo as any, (landTopo as any).objects.land);
 const GRID = geoGraticule10();
 
 type LonLat = [number, number];
@@ -118,7 +116,12 @@ const MIXED_VIEW = { lon0: 40, lat0: 26 };
 let GUARD_SPOTS: LonLat[] | null = null;
 const guardSpots = (): LonLat[] => (GUARD_SPOTS ??= [...content.regions].sort((a, b) => b.hub - a.hub).slice(0, 9).map((r) => [r.lon, r.lat] as LonLat));
 
-export function ScenarioArt({ family, still = false, guard = false }: { family: ArtKind; still?: boolean; guard?: boolean }) {
+export function ScenarioArt({ family, still = false, guard = false, observatory = false }: {
+  family: ArtKind;
+  still?: boolean;
+  guard?: boolean;
+  observatory?: boolean;
+}) {
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
 
@@ -131,44 +134,46 @@ export function ScenarioArt({ family, still = false, guard = false }: { family: 
     const mixed = family === 'mixed';
     const layers: Family[] = mixed ? ['bio', 'ai', 'war'] : [family];
     const view = mixed ? MIXED_VIEW : scene(family);
-    const reduce = still || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
     let w = 0;
     let h = 0;
     let raf = 0;
     let visible = true;
     let lastDraw = 0;
-    const t0 = performance.now();
+    let clock = 0;
+    let lastTime = 0;
 
     const draw = (now: number): void => {
       if (w < 10 || h < 10) return;
-      const t = reduce ? 4 : (now - t0) / 1000;
-      const theme = Settings.theme;
+      const t = still || motion.matches ? 4 : now / 1000;
+      const theme = observatory ? 'dark' : Settings.theme;
       const T = THEME[theme];
       const A0 = ACCENT[family][theme];
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
       const R = Math.min(w * 0.43, h * 0.46) * (guard ? 0.92 : 1);
       const cx = w / 2;
-      const cy = h * 0.52;
-      const lon = view.lon0 + t * 5;
-      const proj = geoOrthographic().scale(R).translate([cx, cy]).rotate([-lon, -view.lat0]).clipAngle(90).precision(0.6);
+      const cy = h * (observatory ? 0.5 : 0.52);
+      const lon = observatory ? 64 + t * 3.5 : view.lon0 + t * 5;
+      const proj = geoOrthographic().scale(R).translate([cx, cy]).rotate([-lon, -view.lat0, observatory ? -12 : 0]).clipAngle(90).precision(0.6);
       const path = geoPath(proj, ctx);
       const center: LonLat = [lon, view.lat0];
       const front = (p: LonLat, m = 0.02): boolean => geoDistance(p, center) < Math.PI / 2 - m;
 
       // 갈래 색의 옅은 대기
-      const halo = ctx.createRadialGradient(cx, cy, R * 0.92, cx, cy, R * 1.32);
-      halo.addColorStop(0, `rgba(${A0},${theme === 'dark' ? 0.26 : 0.18})`);
+      const haloEdge = observatory ? Math.min(cx, cy, w - cx, h - cy) : R * 1.32;
+      const halo = ctx.createRadialGradient(cx, cy, R * 0.92, cx, cy, haloEdge);
+      halo.addColorStop(0, observatory ? 'rgba(124,193,199,.3)' : `rgba(${A0},${theme === 'dark' ? 0.26 : 0.18})`);
       halo.addColorStop(1, `rgba(${A0},0)`);
       ctx.fillStyle = halo;
       ctx.fillRect(0, 0, w, h);
 
       // 바다
       const sea = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R);
-      sea.addColorStop(0, T.sea[0]);
-      sea.addColorStop(0.6, T.sea[1]);
-      sea.addColorStop(1, T.sea[2]);
+      sea.addColorStop(0, observatory ? '#365f69' : T.sea[0]);
+      sea.addColorStop(0.6, observatory ? '#183b47' : T.sea[1]);
+      sea.addColorStop(1, observatory ? '#091d2b' : T.sea[2]);
       ctx.beginPath();
       path({ type: 'Sphere' } as any);
       ctx.fillStyle = sea;
@@ -183,12 +188,40 @@ export function ScenarioArt({ family, still = false, guard = false }: { family: 
 
       // 땅
       ctx.beginPath();
-      path(LAND);
-      ctx.fillStyle = T.land;
+      path(atlasLand);
+      if (observatory) {
+        const terrain = ctx.createLinearGradient(cx - R * .8, cy - R, cx + R * .83, cy + R * .83);
+        terrain.addColorStop(0, '#dfd2a4');
+        terrain.addColorStop(.37, '#aaa781');
+        terrain.addColorStop(.65, '#657c6a');
+        terrain.addColorStop(1, '#253e42');
+        ctx.fillStyle = terrain;
+      } else {
+        ctx.fillStyle = T.land;
+      }
       ctx.fill();
-      ctx.strokeStyle = T.coast;
+      ctx.strokeStyle = observatory ? '#ede0b699' : T.coast;
       ctx.lineWidth = 0.6;
       ctx.stroke();
+      if (observatory) {
+        ctx.save();
+        ctx.clip();
+        // Parallel cuts and the second shadow hatch give the coast an engraved edge.
+        const spacing = Math.max(3, R / 52);
+        ctx.beginPath();
+        for (let x = cx - R * 3; x < cx + R; x += spacing) {
+          ctx.moveTo(x, cy + R);
+          ctx.lineTo(x + R * 2, cy - R);
+        }
+        ctx.strokeStyle = 'rgba(16,40,42,.26)';
+        ctx.lineWidth = .65;
+        ctx.stroke();
+        ctx.beginPath();
+        path(GRID);
+        ctx.strokeStyle = 'rgba(36,60,62,.32)';
+        ctx.stroke();
+        ctx.restore();
+      }
 
       ctx.save();
       ctx.beginPath();
@@ -258,6 +291,18 @@ export function ScenarioArt({ family, still = false, guard = false }: { family: 
       }
       ctx.restore();
 
+      if (observatory) {
+        const dusk = ctx.createRadialGradient(cx - R * .38, cy - R * .46, R * .2, cx - R * .32, cy - R * .4, R * 1.65);
+        dusk.addColorStop(0, 'rgba(255,227,161,.06)');
+        dusk.addColorStop(.48, 'rgba(5,17,30,.02)');
+        dusk.addColorStop(.77, 'rgba(4,13,24,.56)');
+        dusk.addColorStop(1, 'rgba(1,6,15,.78)');
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.fillStyle = dusk;
+        ctx.fill();
+      }
+
       if (layers.includes('war')) {
         // 탄도 궤적: 지표에서 떠올랐다 내려앉는 호 + 앞머리 + 착탄 고리
         const A = ACCENT.war[theme];
@@ -316,7 +361,7 @@ export function ScenarioArt({ family, still = false, guard = false }: { family: 
       // 둥근 빛 테두리
       ctx.beginPath();
       path({ type: 'Sphere' } as any);
-      ctx.strokeStyle = `rgba(${A0},${theme === 'dark' ? 0.45 : 0.35})`;
+      ctx.strokeStyle = observatory ? '#c9dfcc9c' : `rgba(${A0},${theme === 'dark' ? 0.45 : 0.35})`;
       ctx.lineWidth = 1;
       ctx.stroke();
 
@@ -352,24 +397,32 @@ export function ScenarioArt({ family, still = false, guard = false }: { family: 
     };
 
     const loop = (now: number): void => {
+      clock += lastTime ? now - lastTime : 0;
+      lastTime = now;
       raf = requestAnimationFrame(loop);
-      if (!visible || document.hidden) return;
       // 초당 30장이면 충분하다 (전지·발열)
       if (now - lastDraw < 32) return;
       lastDraw = now;
-      draw(now);
+      draw(clock);
+    };
+
+    const updateMotion = (): void => {
+      cancelAnimationFrame(raf);
+      lastTime = 0;
+      if (!visible || document.hidden) return;
+      draw(clock);
+      if (!still && !motion.matches) raf = requestAnimationFrame(loop);
     };
 
     const size = (): void => {
-      const r = el.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      w = Math.max(1, Math.round(r.width));
-      h = Math.max(1, Math.round(r.height));
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      w = Math.max(1, el.clientWidth);
+      h = Math.max(1, el.clientHeight);
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
-      draw(performance.now());
+      draw(clock);
     };
     const ro = new ResizeObserver(size);
     ro.observe(el);
@@ -377,17 +430,22 @@ export function ScenarioArt({ family, still = false, guard = false }: { family: 
     let io: IntersectionObserver | null = null;
     if (typeof IntersectionObserver === 'function') {
       io = new IntersectionObserver((es) => {
-        visible = es.some((e) => e.isIntersecting);
-      });
+        visible = es.some((e) => e.isIntersecting && e.intersectionRatio >= .45);
+        updateMotion();
+      }, { threshold: [.45] });
       io.observe(el);
     }
-    if (!reduce) raf = requestAnimationFrame(loop);
+    document.addEventListener('visibilitychange', updateMotion);
+    motion.addEventListener('change', updateMotion);
+    updateMotion();
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
       io?.disconnect();
+      document.removeEventListener('visibilitychange', updateMotion);
+      motion.removeEventListener('change', updateMotion);
     };
-  }, [family, still, guard]);
+  }, [family, still, guard, observatory]);
 
   return (
     <div ref={wrap} className="scn-art" aria-hidden="true">

@@ -25,7 +25,7 @@ export function PackCard({ product, unlocked, owned, onBuy, onOdds }: {
   product: CashProduct; unlocked: boolean; owned: boolean; onBuy: () => void; onOdds: () => void;
 }) {
   const value = packValue(product.id);
-  return <article id={`shop-${product.id}`} className={`shop-card pack-card ${product.id}`}>
+  return <article tabIndex={-1} id={`shop-${product.id}`} aria-label={product.name} className={`shop-card pack-card ${product.id}`}>
     <div className="pack-display">
       <header><h3>{product.name}</h3>
         <span className="pack-multiplier" aria-label={`같은 값의 일반 기금 구매 대비 ${product.claim}배`}>
@@ -55,7 +55,7 @@ export function PackCard({ product, unlocked, owned, onBuy, onOdds }: {
 export function FundCard({ product, onBuy }: { product: CashProduct; onBuy: () => void }) {
   const total = fundTotal(product);
   const bonus = product.grants.filter(g => g.bonus).reduce((sum, g) => sum + g.amount, 0);
-  return <article className="shop-card fund-card">
+  return <article tabIndex={-1} id={`shop-${product.id}`} aria-label={product.name} className="shop-card fund-card">
     <div className="goods-display"><FundArt amount={total} /></div>
     <h3>{num(total)} <small>기금</small></h3>
     {bonus > 0 && <p>기본 {num(total - bonus)} + 덤 {num(bonus)}</p>}
@@ -67,7 +67,7 @@ export function ResourceCard({ item, remaining, onBuy, onOdds }: {
   item: PremiumItem; remaining: number; onBuy: () => void; onOdds: () => void;
 }) {
   const [grant] = item.grants;
-  return <article className="shop-card resource-card">
+  return <article tabIndex={-1} id={`shop-${item.id}`} aria-label={item.name} className="shop-card resource-card">
     <div className={`goods-display goods-${grant.id}`}><ShopGoodsArt id={grant.id} large={grant.amount > 1} /></div>
     <h3>{item.name}</h3>
     {item.perDay

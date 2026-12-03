@@ -127,12 +127,12 @@ function BagTile({ it, benched, onOpen }: { it: ItemView; benched: boolean; onOp
   );
 }
 
-export function Armory() {
+export function Armory({ showCollection = false }: { showCollection?: boolean }) {
   useSession();
   const port = metaPort();
   const lo = port.loadout();
   const al = port.alerts();
-  const [fam, setFam] = useState<BagTab>('gear');
+  const [fam, setFam] = useState<BagTab>(showCollection ? 'vulnerabilities' : 'gear');
   const collectionTab = useRef<HTMLButtonElement>(null);
   const [collection, setCollection] = useState(() => vulnerabilityCollection());
   useEffect(() => {
@@ -684,7 +684,7 @@ function ItemSheet({ uid, onClose, onToast }: { uid: string; onClose: () => void
                     <CostLine key={c.currency} glyph={c.icon} name={c.name} need={c.need} have={c.have} />
                   ))}
                   {pv.cost.some(c => c.currency === 'notes' && c.have < c.need) && <small>연구 노트는 멸망 설계에서 받습니다.</small>}
-                  {shopEnabled && pv.cost.some(c => c.have < c.need) && <button className="shop-link" onClick={() => openShop('materials')}>재료 사기</button>}
+                  {shopEnabled && pv.cost.some(c => c.have < c.need) && <button className="shop-link" onClick={() => openShop('materials', undefined, 'dialog')}>재료 사기</button>}
                 </div>
               )}
               <p className={`arm-msg${msg?.bad ? ' bad' : ''}`} aria-live="polite">

@@ -433,7 +433,7 @@ const priceAt = (base: number, factor: number): number => Math.max(1, Math.round
 
 function withoutResearch(w: World, c: Content) {
   const nodes = ix(c).node;
-  return computeTraits(c, w.cfg.originId, w.owned.filter(id => nodes.get(id)?.branch !== 'research'));
+  return computeTraits(c, w.cfg.originId, w.owned.filter(id => !nodes.get(id)?.researchStep));
 }
 
 export function nodeCost(w: World, node: NodeDef): number {
@@ -468,6 +468,8 @@ export function canPurchase(w: World, c: Content, id: string): PurchaseCheck {
   if ((node.family ?? 'bio') !== w.cfg.family) return { ok: false, cost, reason: 'originLocked' };
   if (node.origins && !node.origins.includes(w.cfg.originId)) return { ok: false, cost, reason: 'originLocked' };
   if (node.excludes && node.excludes.some((e) => w.owned.includes(e))) return { ok: false, cost, reason: 'excluded' };
+  if (node.researchStep === 'piece' && w.owned.some(key => ix(c).node.get(key)?.researchStep === 'variant'))
+    return { ok: false, cost, reason: 'excluded' };
   if (node.requires && !node.requires.every((r) => w.owned.includes(r))) return { ok: false, cost, reason: 'requires' };
   if (node.requiresAny && node.requiresAny.length > 0 && !node.requiresAny.some((r) => w.owned.includes(r))) {
     return { ok: false, cost, reason: 'requires' };

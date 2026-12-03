@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   BOX, BOX_IDS, CASH_PRODUCTS, CURRENCY, PREMIUM_ITEMS, boxOdds, num, shopView,
@@ -6,6 +6,8 @@ import {
 import type { BoxId, CashProduct, PremiumItem, RewardLine } from '@lr/meta';
 import { Glyph } from '../components/Glyphs';
 import { FundArt } from '../components/FundArt';
+import { ShopPackArt } from '../components/ShopPackArt';
+import { Icon } from '../components/Icons';
 import { getLocale } from '../i18n/locale';
 import { CurrencyIcon, ShopGoodsArt } from '../components/ShopGoodsArt';
 import { FundCard, PackCard, PackContents, ResourceCard, fundTotal, priceLabel } from '../components/ShopProductCards';
@@ -14,7 +16,8 @@ import { buyWithPremium, getMeta, localDay, newPackUnlocks, seenShop } from '../
 import { purchaseProduct, restorePurchases, shopEnabled, subscribePayments } from '../pay';
 import { OpenShop, SHOP_SECTIONS } from '../shopNavigation';
 import type { ShopSection } from '../shopNavigation';
-import { OddsSheet } from './Supply';
+import { S, setTab } from '../session';
+import { OddsSheet, Supply } from './Supply';
 
 type Contents = readonly { id: string; amount: number; bonus?: boolean }[];
 type Overlay =
@@ -43,25 +46,37 @@ function BillingNotice() {
   </div>;
 }
 
-function rememberedSection(): ShopSection {
-  try {
-    const saved = localStorage.getItem('ls2.shop.section');
-    if (saved && Object.hasOwn(SHOP_SECTIONS, saved)) return saved as ShopSection;
-  } catch { /* 저장할 수 없는 환경은 첫 구역에서 연다. */ }
-  return 'packs';
-}
+type MarketTarget = { section: ShopSection; product?: string };
+const MarketFocus = createContext<{ target: MarketTarget | null; clear: () => void }>({ target: null, clear: () => {} });
 
 export function ShopHost({ children }: { children: ReactNode }) {
-  const [entry, setEntry] = useState<{ section: ShopSection; product?: string } | null>(null);
-  const open = (section = rememberedSection(), product?: string) => {
+  const [target, setTarget] = useState<MarketTarget | null>(null);
+  const [dialog, setDialog] = useState<MarketTarget | null>(null);
+  const open = (section: ShopSection = 'funds', product?: string, presentation: 'page' | 'dialog' = 'page') => {
     if (!shopEnabled) return;
     seenShop();
-    setEntry({ section, product });
+    if (S.screen === 'setup' && presentation === 'page') {
+      setTarget({ section, product });
+      setTab('supply');
+    } else {
+      setDialog({ section, product });
+    }
   };
   return <OpenShop.Provider value={open}>
-    {children}
-    {entry && <ShopSheet section={entry.section} product={entry.product} onClose={() => setEntry(null)} />}
+    <MarketFocus.Provider value={{ target, clear: () => setTarget(null) }}>{children}</MarketFocus.Provider>
+    {dialog && <ShopDialog title="상점" onClose={() => setDialog(null)} wide>
+      <MarketCatalogue target={dialog} />
+    </ShopDialog>}
   </OpenShop.Provider>;
+}
+
+/** 홈의 보급 페이지. 뽑기와 진열대를 같은 스크롤 영역에 둔다. */
+export function Market() {
+  const { target, clear } = useContext(MarketFocus);
+  useEffect(() => {
+    if (shopEnabled && getMeta().shop.fresh.length) seenShop();
+  }, []);
+  return <MarketCatalogue supply target={target} onJump={clear} />;
 }
 
 export function PackUnlockLine({ rewards }: { rewards: RewardLine[] | null }) {
@@ -72,8 +87,8 @@ export function PackUnlockLine({ rewards }: { rewards: RewardLine[] | null }) {
   </button>)}</>;
 }
 
-function ShopSheet({ section: initial, product, onClose }: { section: ShopSection; product?: string; onClose: () => void }) {
-  const [section, setSection] = useState(initial);
+function MarketCatalogue({ supply, target, onJump }: { supply?: boolean; target: MarketTarget | null; onJump?: () => void }) {
+  const page = useRef<HTMLDivElement>(null);
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [odds, setOdds] = useState<BoxId | null>(null);
   const [busy, setBusy] = useState(false);
@@ -92,9 +107,20 @@ function ShopSheet({ section: initial, product, onClose }: { section: ShopSectio
     window.addEventListener('focus', refresh);
     return () => { window.clearTimeout(timer); window.removeEventListener('focus', refresh); };
   }, []);
-  useEffect(() => {
-    if (product) document.getElementById(`shop-${product}`)?.scrollIntoView({ block: 'nearest' });
-  }, [product]);
+  function jump({ section, product }: MarketTarget) {
+    const container = page.current;
+    if (!container) return;
+    const card = product && container.querySelector<HTMLElement>(`#shop-${CSS.escape(product)}`);
+    const dest = card || container.querySelector<HTMLElement>(`[data-market-section="${section}"]`);
+    if (!dest) return;
+    container.scrollTop += dest.getBoundingClientRect().top - container.getBoundingClientRect().top - 8;
+    dest.focus({ preventScroll: true });
+  }
+  useLayoutEffect(() => {
+    if (!target) return;
+    jump(target);
+    onJump?.();
+  }, [target]);
   useEffect(() => subscribePayments(result => {
     setOverlay(prev => prev?.kind === 'message' && prev.pendingToken !== undefined && prev.pendingToken === result.token
       ? { kind: 'message', message: result.message, grants: result.status === 'granted' ? CASH_PRODUCTS.find(p => p.id === result.productId)?.grants : undefined }
@@ -102,10 +128,7 @@ function ShopSheet({ section: initial, product, onClose }: { section: ShopSectio
   }), []);
 
   const view = shopView(getMeta(), day);
-  const choose = (next: ShopSection) => {
-    setSection(next);
-    try { localStorage.setItem('ls2.shop.section', next); } catch { /* 구역 선택은 이번 실행에 적용한다. */ }
-  };
+  const featured = CASH_PRODUCTS.filter(p => p.kind === 'once' && view.unlocked.includes(p.id) && !view.owned[p.id]);
   const closeOverlay = () => { if (!lock.current) setOverlay(null); };
   const perform = async (fn: () => Promise<void>) => {
     if (lock.current) return;
@@ -118,28 +141,40 @@ function ShopSheet({ section: initial, product, onClose }: { section: ShopSectio
   const oddsLink = (box: BoxId) => <button className="shop-link" onClick={() => setOdds(box)}>보급 확률 보기</button>;
 
   return <>
-    <ShopDialog title="상점" onClose={onClose} wide>
-      <p className="shop-test-banner">지금은 시험 구매입니다. 돈은 나가지 않고, 받은 기금과 물건은 시험용입니다.</p>
-      <div className="shop-balance"><span><Glyph name="token" size={20} /> <b>{num(view.premium.total)}</b> 기금</span>
-        <button className="shop-link" onClick={() => setOverlay({ kind: 'balance' })}>자세히</button>
-      </div>
-      <div className="shop-layout">
-        <nav className="shop-nav" aria-label="상점 구역">{(Object.keys(SHOP_SECTIONS) as ShopSection[]).map(key =>
-          <button key={key} aria-pressed={section === key} onClick={() => choose(key)}>{SHOP_SECTIONS[key]}</button>)}</nav>
-        <div className={`shop-list shop-list-${section}`} key={section}>
-          {section === 'packs' && CASH_PRODUCTS.filter(p => p.kind === 'once').map(p =>
-            <PackCard key={p.id} product={p} unlocked={view.unlocked.includes(p.id)} owned={!!view.owned[p.id]}
-              onOdds={() => setOdds(defaultBox(p.grants))} onBuy={() => setOverlay({ kind: 'cash', item: p })} />)}
-          {section === 'funds' && CASH_PRODUCTS.filter(p => p.kind === 'consumable').map(p =>
-            <FundCard key={p.id} product={p} onBuy={() => setOverlay({ kind: 'cash', item: p })} />)}
-          {(section === 'tickets' || section === 'materials') && PREMIUM_ITEMS.filter(p => section === 'tickets' ? !p.perDay : !!p.perDay).map(p =>
-            <ResourceCard key={p.id} item={p} remaining={view.remaining[p.id]}
-              onOdds={() => setOdds(defaultBox(p.grants))} onBuy={() => setOverlay({ kind: 'spend', item: p })} />)}
-        </div>
-      </div>
+    <div className="market-page" ref={page}><div className="market-shelves">
+      {supply && <>
+        {shopEnabled && featured.length > 0 && <div className="market-featured">
+          {featured.map(p => <button key={p.id} onClick={() => jump({ section: 'packs', product: p.id })}>
+            <ShopPackArt id={p.id} /><strong>{p.name}</strong><b>×{p.claim}</b><Icon name="chevron" size={16} />
+          </button>)}
+        </div>}
+        <section className="market-supply" aria-labelledby="market-supply-title">
+          <h2 id="market-supply-title">보급 상자</h2><Supply />
+        </section>
+      </>}
+      {shopEnabled && <>
+        {(Object.keys(SHOP_SECTIONS) as ShopSection[]).map(section =>
+          <section key={section} data-market-section={section} tabIndex={-1} aria-labelledby={`market-${section}-title`}>
+            <header className="market-heading"><h2 id={`market-${section}-title`}>{SHOP_SECTIONS[section]}</h2>
+              {section === 'packs' && <button className="market-billing" onClick={() => setOverlay({ kind: 'notice' })}>시험 구매 <Icon name="help" size={14} /></button>}
+              {section === 'funds' && <button className="market-wallet" onClick={() => setOverlay({ kind: 'balance' })} aria-label="기금 잔액">
+                <Glyph name="token" size={16} />{num(view.premium.total)}<Icon name="chevron" size={13} /></button>}
+            </header>
+            <div className={`shop-list shop-list-${section}`}>
+              {section === 'packs' && CASH_PRODUCTS.filter(p => p.kind === 'once').map(p =>
+                <PackCard key={p.id} product={p} unlocked={view.unlocked.includes(p.id)} owned={!!view.owned[p.id]}
+                  onOdds={() => setOdds(defaultBox(p.grants))} onBuy={() => setOverlay({ kind: 'cash', item: p })} />)}
+              {section === 'funds' && CASH_PRODUCTS.filter(p => p.kind === 'consumable').map(p =>
+                <FundCard key={p.id} product={p} onBuy={() => setOverlay({ kind: 'cash', item: p })} />)}
+              {(section === 'tickets' || section === 'materials') && PREMIUM_ITEMS.filter(p => section === 'tickets' ? !p.perDay : !!p.perDay).map(p =>
+                <ResourceCard key={p.id} item={p} remaining={view.remaining[p.id]}
+                  onOdds={() => setOdds(defaultBox(p.grants))} onBuy={() => setOverlay({ kind: 'spend', item: p })} />)}
+            </div>
+          </section>)}
       <footer className="shop-foot">{oddsLink('gear')}<button onClick={() => setOverlay({ kind: 'history' })}>기록</button>
         <button onClick={() => setOverlay({ kind: 'notice' })}>실제 결제 때 보일 안내</button></footer>
-    </ShopDialog>
+      </>}
+    </div></div>
     {overlay && <ShopDialog title={overlay.kind === 'cash' ? '시험 구매' : overlay.kind === 'spend' ? '기금으로 사기'
       : overlay.kind === 'history' ? '시험 지급 · 사용 기록' : overlay.kind === 'balance' ? '기금 잔액' : overlay.kind === 'notice' ? '실제 결제 때 보일 안내' : '처리 결과'} onClose={closeOverlay}>
       <div className="sheet-body shop-detail">
@@ -165,7 +200,7 @@ function ShopSheet({ section: initial, product, onClose }: { section: ShopSectio
             : `${num(overlay.item.price)} 기금을 씁니다. 사고 나면 ${num(view.premium.total - overlay.item.price)} 기금이 남습니다.`}</p>
           {hasTickets(overlay.item.grants) && oddsLink(defaultBox(overlay.item.grants))}
           <div className="shop-actions"><button className="btn" disabled={busy} onClick={closeOverlay}>취소</button>
-            {overlay.item.price > view.premium.total ? <button className="btn" onClick={() => { setOverlay(null); choose('funds'); }}>기금 사기</button> :
+            {overlay.item.price > view.premium.total ? <button className="btn" onClick={() => { setOverlay(null); jump({ section: 'funds' }); }}>기금 사기</button> :
               <button className="btn" disabled={busy} onClick={() => void perform(async () => {
                 const result = await buyWithPremium(overlay.item.id);
                 setOverlay({ kind: 'message', message: result.ok ? `${num(result.spent)} 기금을 썼습니다.` : result.reason, grants: result.ok ? overlay.item.grants : undefined });

@@ -10,51 +10,59 @@ function world(family: Family) {
   return w;
 }
 
-describe('AI 연구와 결과 기록', () => {
-  it.each(['bio', 'ai', 'war'] as const)('%s에서 연구와 현장 도입이 실제로 연결된다', family => {
-    const w = world(family);
-    expect(purchase(w, content, family + '-tech-physical')).toBe(false);
-    expect(purchase(w, content, family + '-tech-benchmark')).toBe(true);
-    expect(purchase(w, content, family + '-tech-physical')).toBe(true);
-    expect(purchase(w, content, family + '-tech-general')).toBe(true);
-    if (w.ai) expect(w.ai.traits.useful).toBeGreaterThan(1);
-    if (w.war) expect(w.war.traits.auto).toBeGreaterThan(0);
-    if (family === 'bio') expect(w.traits.studyBonus).toBe(1);
+describe('역병의 무늬와 결과 기록', () => {
+  it('역병의 기존 X3에서만 무늬가 갈라지고 어느 출발점에서도 들어갈 수 있다', () => {
+    for (const fc of [content.ai!, content.war!]) expect(fc.nodes.every(n => !n.researchStep)).toBe(true);
+    for (const fc of [content.bio, content.ai!, content.war!]) {
+      expect(fc.nodes.some(n => /-tech-(benchmark|physical|general)$/.test(n.id))).toBe(false);
+      expect(new Set(fc.nodes.map(n => n.pos.join(','))).size).toBe(fc.nodes.length);
+    }
+    for (const origin of content.bio.origins) {
+      const stage = content.stages.find(s => s.family === 'bio' && s.origin === origin.id)!;
+      const w = createWorld(content, { originId: origin.id, startRegion: stage.region, prep: 'current', seed: 2 });
+      w.insight = 100;
+      expect(canPurchase(w, content, 'bio-tech-pattern-0').reason).toBe('requires');
+      expect(purchase(w, content, 'X3')).toBe(true);
+      expect(purchase(w, content, 'bio-tech-pattern-0')).toBe(true);
+    }
   });
 
   it('두 조각이 갖춰지면 한 변이를 합성하고 그 판의 통찰 보너스를 받는다', () => {
     const w = world('bio');
-    for (const id of ['benchmark', 'physical', 'pattern-0']) expect(purchase(w, content, 'bio-tech-' + id)).toBe(true);
+    expect(purchase(w, content, 'X3')).toBe(true);
+    expect(purchase(w, content, 'bio-tech-pattern-0')).toBe(true);
     expect(canPurchase(w, content, 'bio-tech-variant-0').reason).toBe('requires');
-    for (const id of ['pattern-1', 'variant-0', 'pattern-2']) expect(purchase(w, content, 'bio-tech-' + id)).toBe(true);
+    for (const id of ['pattern-1', 'variant-0']) expect(purchase(w, content, 'bio-tech-' + id)).toBe(true);
+    expect(canPurchase(w, content, 'bio-tech-pattern-2').reason).toBe('excluded');
     expect(canPurchase(w, content, 'bio-tech-variant-2').reason).toBe('excluded');
     w.tick = 74;
     const before = w.insight;
     step(w, content);
-    expect(w.insight - before).toBeGreaterThanOrEqual(5);
+    expect(w.insight - before).toBeGreaterThanOrEqual(4);
+    expect(w.researchInsight?.income).toBe(3);
   });
 
   it('연구 절약액은 구매 전에 보유한 연구 할인만, 추가 수입은 실제 지급분만 센다', () => {
     const w = world('bio');
-    const benchmark = content.bio.nodes.find(n => n.id === 'bio-tech-benchmark')!;
-    const ordinary: NodeDef = { ...benchmark, id: 'ordinary-discount', branch: 'cascade', cost: 1,
+    const source = content.bio.nodes.find(n => n.id === 'X3')!;
+    const ordinary: NodeDef = { ...source, id: 'ordinary-discount', researchStep: undefined, cost: 1,
       effects: [{ trait: 'costMult', op: 'mul', value: .75 }, { trait: 'studyBonus', op: 'add', value: 2 }] };
     const item: NodeDef = { ...ordinary, id: 'full-price-20', cost: 20, effects: [] };
     const c = { ...content, bio: { ...content.bio, nodes: [...content.bio.nodes, ordinary, item] } };
     expect(purchase(w, c, ordinary.id)).toBe(true);
-    expect(purchase(w, c, benchmark.id)).toBe(true);
+    expect(purchase(w, c, source.id)).toBe(true);
     expect(w.researchInsight).toEqual({ saved: 0, income: 0 });
-    expect(canPurchase(w, c, item.id).cost).toBe(14);
+    expect(canPurchase(w, c, item.id).cost).toBe(11);
     expect(purchase(w, c, item.id)).toBe(true);
     expect(purchase(w, c, item.id)).toBe(false);
-    expect(w.researchInsight?.saved).toBe(1); // 일반 할인을 포함한 15점과 실제 구매가 14점의 차이
-    expect(purchase(w, c, 'bio-tech-physical')).toBe(true);
+    expect(w.researchInsight?.saved).toBe(4);
+    for (const id of ['pattern-0', 'pattern-1', 'variant-0']) expect(purchase(w, c, 'bio-tech-' + id)).toBe(true);
     expect(w.researchInsight?.income).toBe(0);
     w.tick = 73;
     step(w, c);
     expect(w.researchInsight?.income).toBe(0);
     step(w, c);
-    expect(w.researchInsight?.income).toBe(1);
+    expect(w.researchInsight?.income).toBe(3);
     expect(world('ai').researchInsight).toBeUndefined();
   });
 
@@ -93,13 +101,13 @@ describe('AI 연구와 결과 기록', () => {
     const w = world('war');
     const average = () => (w.war!.blocs.reduce((sum, bloc) => sum + bloc.dep, 0) / w.war!.blocs.length).toFixed(2);
     const initial = average();
-    for (const id of ['benchmark', 'physical', 'general']) expect(purchase(w, content, 'war-tech-' + id)).toBe(true);
+    for (const id of ['WR1', 'WR3']) expect(purchase(w, content, id)).toBe(true);
     for (let day = 0; day < 29; day++) step(w, content);
     expect(w.log.some(l => l.code === 'warAdoptionReview')).toBe(false);
     step(w, content);
     const entries = w.log.filter(l => l.code === 'warAdoptionReview');
     expect(entries).toHaveLength(1);
-    expect(entries[0].args).toEqual({ node: 'war-tech-general', days: 30, initial, current: average() });
-    expect(formatLog(content, entries[0], 'war')).toContain('‘범용 AI 등장’ 선택 후 30일');
+    expect(entries[0].args).toEqual({ node: 'WR3', days: 30, initial, current: average() });
+    expect(formatLog(content, entries[0], 'war')).toContain('‘실전 배치 서두르기’ 선택 후 30일');
   });
 });

@@ -5,6 +5,7 @@ import { AGENCY_LOST, AI_TUNE } from '@lr/sim-core';
 import { content, FAMILY_NAME, OUTCOME_NAME } from '@lr/content';
 import { CHAPTERS } from '@lr/defense';
 import { designLessons } from '../designLessons';
+import { cardLesson } from '../cardGuide';
 import { stageUnlocked } from '../codex';
 import { defenseGuidePages } from '../defenseGuide';
 import { isOpen, selectedLevel } from '../defenseStore';
@@ -56,6 +57,8 @@ function designPages(guide: Family, goal: Outcome): Page[] {
     { label: '목표', picture: guide + '-goal' + (goal === 'catastrophe' ? '' : '-' + goal), alt: FAMILY_NAME[guide] + ' 지도 위에 표시된 목표 ' + OUTCOME_NAME[goal],
       title: '이번 판의 목표는 ‘' + OUTCOME_NAME[goal] + '’', text: (guide === 'ai' ? '이 판에서는 AI로 플레이해요. ' : '') + guideGoal(goal) },
     ...signals,
+    { label: '카드 효과', picture: guide + '-effect', alt: '설계 화면에서 고른 카드의 이름과 효과',
+      title: guide === 'bio' ? '이 두 조각을 모으면 뭘 얻을까요?' : '이 카드를 사면 뭐가 달라질까요?', text: cardLesson[guide] },
     { label: '판정', picture: autoEnd ? 'result' : 'finish', alt: autoEnd ? '목표 달성이 찍힌 실제 결과 화면 예시' : '목표를 이루었을 때 나오는 판정 받기와 계속 버튼',
       title: goal === 'subjugation' ? '언제 ‘영구 종속’으로 이길까요?' : autoEnd ? '목표에 닿으면 판이 끝나요' : '목표 달성이 뜨면 ‘판정 받기’를 눌러요',
       text: guide !== 'ai' ? guideGoal(goal) + ' ' + finishText : finishText },
@@ -92,7 +95,7 @@ function GuideSheet({ guide, close }: { guide: Guide; close: () => void }) {
         {pages.map((p, index) => <button key={p.label} aria-pressed={index === i} onClick={() => setIndex(index)}>{p.label}</button>)}
       </div>
       <div className="mode-guide-body" key={page.label} aria-live="polite">
-        <figure><img className="guide-picture" src={source} alt={page.alt} width="390" height="178" />
+        <figure><img className={'guide-picture' + (page.picture.endsWith('-effect') ? ' effect-picture' : '')} src={source} alt={page.alt} width="390" height="178" />
           {page.caption && <figcaption>{page.caption}</figcaption>}
         </figure>
         <h3>{page.title}</h3><p>{page.text}</p>

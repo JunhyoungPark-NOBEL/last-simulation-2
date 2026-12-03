@@ -1590,9 +1590,6 @@ small {
     var(--bg-deep);
   animation: fade 0.15s ease;
 }
-.graph-folders { display: flex; align-items: center; gap: 3px; }
-.graph-folders button { min-height: 36px; border-radius: 7px; padding: 5px 9px; color: var(--ink-70); font-weight: 650; }
-.graph-folders button[aria-pressed='true'] { color: var(--ink); background: var(--ink-15); }
 .graph-head {
   flex: none;
   height: 56px;
@@ -1747,6 +1744,8 @@ small {
   stroke: var(--ink);
   stroke-width: 2.4;
 }
+.g-node:focus-visible { outline: none; }
+.g-node:focus-visible .g-box { stroke: var(--ink); stroke-width: 3; }
 
 .graph-detail {
   padding: 20px 20px calc(20px + var(--sab));
@@ -1863,6 +1862,17 @@ small {
 .detail-fx li.minus::before {
   background: var(--sig);
 }
+.card-effect {
+  display: grid;
+  gap: 5px;
+  border-inline-start: 3px solid var(--bc);
+  padding: 3px 0 3px 11px;
+}
+.card-effect > strong { color: var(--ink-70); font-size: 12px; }
+.card-effect .detail-fx { padding: 0; gap: 4px; background: none; color: var(--ink); line-height: 1.45; }
+.card-effect .detail-fx li { padding: 0; }
+.card-effect .detail-fx li::before { display: none; }
+.card-effect .detail-fx .minus { color: var(--sig); }
 .detail-req {
   display: flex;
   flex-wrap: wrap;
@@ -2676,21 +2686,14 @@ small {
   .graph-detail.more {
     max-height: 68vh;
   }
+  .graph-detail:has(.card-effect):not(.more) {
+    max-height: min(52dvh, 340px);
+  }
   .detail {
     gap: 8px;
   }
   .detail h3 {
     font-size: 18px;
-  }
-  /* 바탕 규칙(.detail-more { display: none })이 파일 뒤쪽에 있어 한 단계 더 좁혀 이긴다 */
-  .detail-head .detail-more {
-    display: inline-flex;
-  }
-  .graph-detail:not(.more) .detail-tags,
-  .graph-detail:not(.more) .detail-desc,
-  .graph-detail:not(.more) .detail-req,
-  .graph-detail:not(.more) .detail-counter {
-    display: none;
   }
   .detail-fx {
     padding: 9px 12px;
@@ -3099,10 +3102,10 @@ body {
   gap: 10px;
 }
 .detail-more {
-  display: none;
+  display: inline-flex;
   flex: none;
   align-items: center;
-  min-height: 32px;
+  min-height: 44px;
   padding: 0 12px;
   border-radius: 16px;
   background: var(--ink-08);

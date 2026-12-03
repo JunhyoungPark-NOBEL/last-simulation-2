@@ -103,6 +103,12 @@ function ConvChip({ c, grade }: { c: Converted; grade?: number }) {
 
 /** 보상 하나: 그림 + 이름 + 수 */
 export function RewardChip({ l }: { l: RewardLine }) {
+  if (l.kind === 'experience') return (
+    <span className="rwd-chip rwd-xp" aria-label={l.name}>
+      <Icon name="star" size={15} /><b>+{num(l.amount)} XP</b>
+      {l.levelUp && <span className="rwd-level"><span>레벨 상승</span> <b>Lv.{l.levelUp.from} → {l.levelUp.to}</b></span>}
+    </span>
+  );
   const conv = l.converted ?? null;
   // 이미 있는 인물 카드는 실제로 받은 것(조각 등)만 적는다
   if (conv && l.kind === 'item') return <ConvChip c={conv} grade={l.grade} />;

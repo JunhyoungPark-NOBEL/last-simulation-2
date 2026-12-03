@@ -9,16 +9,16 @@ import { discoveries } from './discoveries';
 import { aiDiscoveries } from './aiDiscoveries';
 import { warDiscoveries } from './warDiscoveries';
 import { stages } from './stages';
-import { technology } from './technology';
+import { bioPatterns } from './technology';
 
 export const content: Content = {
   regions,
   links,
   refuges,
   preps,
-  bio: { origins, nodes: [...nodes, ...technology('bio')], projects },
-  ai: { origins: aiOrigins, nodes: [...aiNodes, ...technology('ai')], projects: aiProjects },
-  war: { origins: warOrigins, nodes: [...warNodes, ...technology('war')], projects: warProjects, blocs: warBlocs, flashpoints: warFlashpoints },
+  bio: { origins, nodes: [...nodes, ...bioPatterns], projects },
+  ai: { origins: aiOrigins, nodes: aiNodes, projects: aiProjects },
+  war: { origins: warOrigins, nodes: warNodes, projects: warProjects, blocs: warBlocs, flashpoints: warFlashpoints },
   discoveries: [...discoveries, ...aiDiscoveries, ...warDiscoveries],
   stages,
 };

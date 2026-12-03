@@ -10,7 +10,7 @@ export function useDialogKeys<T extends HTMLElement>(onClose: () => void) {
   useEffect(() => {
     const previous = document.activeElement;
     const el = dialog.current!;
-    el.focus();
+    el.focus({ preventScroll: true });
     const key = (event: KeyboardEvent) => {
       const layers = document.querySelectorAll('.scrim');
       if (layers[layers.length - 1] !== el.parentElement) return;
@@ -31,7 +31,9 @@ export function useDialogKeys<T extends HTMLElement>(onClose: () => void) {
     window.addEventListener('keydown', key, true);
     return () => {
       window.removeEventListener('keydown', key, true);
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+      if (previous instanceof HTMLElement && previous.isConnected && (el.contains(document.activeElement) || document.activeElement === document.body)) {
+        previous.focus({ preventScroll: true });
+      }
     };
   }, []);
   return dialog;

@@ -11,6 +11,7 @@ import {
   isScientist,
 } from './data';
 import { seedState } from './rng';
+import { legacyPlayerXp, PLAYER_MAX_XP } from './player';
 import { emptyShop, markUnlocks, readShop } from './shopState';
 import type {
   BoxId,
@@ -41,6 +42,7 @@ export function createMeta(seed: number): MetaState {
   for (const id of STARTERS) sci[id] = { owned: true, stars: 1, level: 1, shards: 0 };
   return {
     v: META_VERSION,
+    playerXp: 0,
     seed: seed | 0,
     rng: seedState(seed | 0),
     nextUid: 1,
@@ -122,7 +124,7 @@ export function loadMeta(raw: unknown, seed = 1): MetaState {
   if (isObj(raw.stars))
     for (const [k, v] of Object.entries(raw.stars)) if (isObj(v)) s.stars[k] = { c: int(v.c, 1, 1), i: int(v.i, 1, 1), s: int(v.s, 0, 0, 3) };
   if (isObj(raw.bands)) for (const [k, v] of Object.entries(raw.bands)) s.bands[k] = int(v, 0, 0, 5);
-  if (Array.isArray(raw.runs)) s.runs = raw.runs.filter((x): x is string => typeof x === 'string').slice(-64);
+  if (Array.isArray(raw.runs)) s.runs = [...new Set(raw.runs.filter((x): x is string => typeof x === 'string'))];
   if (Array.isArray(raw.history))
     s.history = raw.history
       .filter(isObj)
@@ -137,6 +139,7 @@ export function loadMeta(raw: unknown, seed = 1): MetaState {
       }))
       .slice(-100);
   if (isObj(raw.stats)) for (const k of Object.keys(s.stats) as (keyof MetaState['stats'])[]) s.stats[k] = int(raw.stats[k], 0);
+  s.playerXp = raw.playerXp === undefined ? legacyPlayerXp(s) : int(raw.playerXp, 0, 0, PLAYER_MAX_XP);
   return markUnlocks(s);
 }
 

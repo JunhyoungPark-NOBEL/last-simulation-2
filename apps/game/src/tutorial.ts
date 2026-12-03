@@ -7,6 +7,7 @@ import { hardOn, isOpen, selectedLevel } from './defenseStore';
 import { S, startRun, touch, watch } from './session';
 import type { Session } from './session';
 import { designLessons } from './designLessons';
+import { cardLesson } from './cardGuide';
 
 export interface TutStep {
   id: string;
@@ -39,7 +40,7 @@ function walkthrough(w: World): TutStep[] {
   const family = w.cfg.family ?? 'bio';
   const goal = goalOf(w, content);
   const initialCards = w.owned.length;
-  const hasChoice = famContent(content, family).nodes.some(n => n.branch !== 'research' && canPurchase(w, content, n.id).ok);
+  const hasChoice = famContent(content, family).nodes.some(n => canPurchase(w, content, n.id).ok);
   const gauges: TutStep[] = designLessons(family, goal, w.ai?.revealed).map(({ id, label, help }) => ({
         id: `gauge-${id}`, screen: 'play', target: `[data-guide="signals"] [data-signal="${id}"]`,
         title: label, body: help,
@@ -56,8 +57,8 @@ function walkthrough(w: World): TutStep[] {
     { id: 'pick', screen: 'play', target: hasChoice ? '.graph-canvas .g-node.s-open' : '.graph-canvas .g-node.s-owned', scroll: true, freePick: true,
       title: '카드 한 장을 눌러 보세요', body: '첫 번째 터치는 미리 보기예요. 아직 점수를 쓰지 않아요.',
       done: s => s.graphOpen && !!s.focusNode, back: s => !s.graphOpen },
-    { id: 'detail', screen: 'play', target: '[data-guide="design-signals"]', title: '카드를 고르면 무엇이 달라질까요?',
-      body: '설계 화면에도 같은 숫자가 있어요. 카드를 얻은 뒤 어떤 수치가 움직이는지 비교해 보세요.',
+    { id: 'detail', screen: 'play', target: '[data-guide="card-effect"]', scroll: true, title: '이 카드를 사면 뭐가 달라질까요?',
+      body: '카드 이름 아래에서 효과를 읽어 보세요. 카드값 할인은 바로 적용돼요. 지도에서 움직이는 수치는 시간을 보내야 변할 수도 있어요.',
       back: s => !s.graphOpen || !s.focusNode },
     { id: 'buy', screen: 'play', target: '.detail-buy', scroll: true, title: '마음에 들면 ‘획득’을 누르세요',
       body: '버튼이 흐리면 아직 살 수 없어요. 지금은 통찰을 아껴도 돼요.', optional: '지금은 넘어가기',
@@ -65,6 +66,13 @@ function walkthrough(w: World): TutStep[] {
     { id: 'receipt', screen: 'play', target: '.graph-signals', title: '방금 바뀐 수치를 보세요',
       body: '위쪽에 이번 선택의 결과가 나와요. 세계가 변하면서 나중에 움직이는 숫자도 있어요.',
       skip: s => !s.graphOpen || (s.world?.owned.length ?? 0) <= initialCards },
+    ...(family === 'bio' ? [
+      { id: 'pattern-preview', screen: 'play' as const, target: '[data-node="bio-tech-pattern-0"]', scroll: true,
+        title: '무늬 조각도 살펴볼까요?', body: '설계도 안에 있는 조각을 눌러 보세요. 아직 잠겨 있어도 조합과 보너스는 미리 볼 수 있어요.',
+        optional: '지금은 넘어가기', done: (s: Session) => !s.graphOpen || s.focusNode === 'bio-tech-pattern-0' },
+      { id: 'pattern-effect', screen: 'play' as const, target: '.research-options', scroll: true,
+        title: '이 두 조각을 모으면 뭘 얻을까요?', body: cardLesson.bio, skip: (s: Session) => !s.graphOpen || s.focusNode !== 'bio-tech-pattern-0' },
+    ] : []),
     { id: 'close', screen: 'play', target: '.graph-head .icon-btn', title: '×를 눌러 지도로 돌아가세요',
       body: '지도에서도 같은 숫자를 볼 수 있어요.', done: s => !s.graphOpen },
     { id: 'play', screen: 'play', target: '.speed-play', title: '▶를 눌러 시간을 보내세요',

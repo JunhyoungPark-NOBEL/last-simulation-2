@@ -36,8 +36,8 @@ const FAMILY_WORD: Record<ItemFamily, string> = { gear: '장비', scientist: '�
 /** 보급권도 훈장도 모자랄 때: 보급권을 어디서 받는가 */
 const EARN: Partial<Record<CurrencyId, string>> = {
   // ★2 · ★3 은 보급권을 주지 않는다: 레벨 · 스테이지의 첫 클리어와 장의 별 합계 문턱(rewards.ts 의 chapterChestSpecs)만 준다
-  ticket: '보급권은 두 모드의 첫 클리어에서 받습니다. 장마다 별을 모아도 나옵니다.',
-  special: '보스에게 처음 이기거나 장마다 별을 모아 보세요. 취약점 카드 18장을 모두 모아도 특별 보급권 한 장을 받아요.',
+  ticket: '보급권은 첫 클리어와 장별 별 보상에서 얻어요.',
+  special: '특별 보급권은 보스 첫 승리나 장별 별 보상에서 얻어요.',
 };
 
 /** 중복 카드가 바뀐 것 (작은 카드에서는 이름을 빼고 짧게) */
@@ -215,6 +215,7 @@ export function Supply() {
               aria-pressed={b.id === box.id}
               disabled={busy}
             >
+              <Crate state="idle" tier={0} tint={b.tint} label="" code={b.code} />
               <b>
                 {b.name}
                 {b.spark.ready && <i className="sup-box-dot" aria-hidden="true" />}
@@ -225,7 +226,7 @@ export function Supply() {
           ))}
         </nav>
 
-        <main className="sup-stage">
+        <div className="sup-stage">
           {phase !== 'cards' ? (
             <button className="sup-crate" onClick={skip} disabled={phase !== 'charge'} aria-label={phase === 'charge' ? '바로 열기' : box.name} data-sfx="none" data-back="next">
               <Crate state={phase === 'idle' ? 'idle' : phase === 'charge' ? 'charge' : 'open'} tier={phase === 'idle' ? 0 : tier} jolt={jolt} tint={box.tint} label="보급" code={box.code} />
@@ -339,7 +340,7 @@ export function Supply() {
               </>
             )}
           </div>
-        </main>
+        </div>
       </div>
 
       {offer && quote && <ShopDialog title="보급권 보충" onClose={() => { if (!paying.current) setOffer(null); }}>
