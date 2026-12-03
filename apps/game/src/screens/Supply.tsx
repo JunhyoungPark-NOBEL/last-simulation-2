@@ -184,7 +184,7 @@ export function Supply() {
   const foot = byMedals ? `${withJosa(box.cost1.name, '이/가')} 모자라면 훈장으로 엽니다.` : !box.can1 ? (EARN[box.cost1.currency] ?? null) : null;
 
   return (
-    <div className={`sup ph-${phase}`}>
+    <div className={`sup ph-${phase}`} data-back="supply" data-phase={phase}>
       <div className="sup-body">
         <nav className="sup-boxes" aria-label="보급 상자">
           {boxes.map((b) => (
@@ -211,7 +211,7 @@ export function Supply() {
 
         <main className="sup-stage">
           {phase !== 'cards' ? (
-            <button className="sup-crate" onClick={skip} disabled={phase !== 'charge'} aria-label={phase === 'charge' ? '바로 열기' : box.name} data-sfx="none">
+            <button className="sup-crate" onClick={skip} disabled={phase !== 'charge'} aria-label={phase === 'charge' ? '바로 열기' : box.name} data-sfx="none" data-back="next">
               <Crate state={phase === 'idle' ? 'idle' : phase === 'charge' ? 'charge' : 'open'} tier={phase === 'idle' ? 0 : tier} jolt={jolt} tint={box.tint} label="보급" code={box.code} />
             </button>
           ) : (
@@ -259,7 +259,7 @@ export function Supply() {
                   </p>
                   {/* 마일리지로 고른 것은 다시 고를 수 없으니 '한 번 더'를 두지 않는다 */}
                   <div className={`sup-pull${from === 'spark' ? ' one' : ''}`}>
-                    <button className="btn sup-btn" onClick={done} data-sfx="confirm">
+                    <button className="btn sup-btn" onClick={done} data-sfx="confirm" data-back="next">
                       확인
                     </button>
                     {from === 'pull' && (
@@ -279,7 +279,7 @@ export function Supply() {
                 </div>
               ) : (
                 <div className="sup-pull one">
-                  <button className="btn sup-btn" onClick={openAll} data-sfx="none">
+                  <button className="btn sup-btn" onClick={openAll} data-sfx="none" data-back="next">
                     {res.length > 1 ? '모두 열기' : '열기'}
                   </button>
                 </div>
@@ -374,7 +374,7 @@ function OddsSheet({ odds, onClose }: { odds: BoxOdds; onClose: () => void }) {
       <div className="sheet sheet-center odds" role="dialog" aria-modal="true" aria-labelledby="odds-title" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2 id="odds-title">{odds.name} 확률</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="닫기" data-sfx="close">
+          <button className="icon-btn" onClick={onClose} aria-label="닫기" data-sfx="close" data-back="close">
             <Icon name="close" />
           </button>
         </div>
@@ -454,7 +454,7 @@ function SparkSheet({ box, picks, onClose, onPick }: { box: BoxCard; picks: Spar
       <div className="sheet sheet-center spark-sheet" role="dialog" aria-modal="true" aria-labelledby="spark-title" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2 id="spark-title">마일리지 교환</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="닫기" data-sfx="close">
+          <button className="icon-btn" onClick={onClose} aria-label="닫기" data-sfx="close" data-back="close">
             <Icon name="close" />
           </button>
         </div>

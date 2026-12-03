@@ -23,20 +23,23 @@ import { Typewriter } from './Speech';
 export function Sheet({
   title,
   side = 'right',
+  kind,
   onClose,
   children,
 }: {
   title: string;
   side?: 'right' | 'left' | 'center';
+  /** 기기의 뒤로 가기가 알아보는 이름 (backButton.ts: data-sheet) */
+  kind?: string;
   onClose: () => void;
   children: ReactNode;
 }) {
   return (
     <div className="scrim" onClick={onClose}>
-      <section className={`sheet sheet-${side}`} role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <section className={`sheet sheet-${side}`} role="dialog" aria-label={title} data-sheet={kind} onClick={(e) => e.stopPropagation()}>
         <header className="sheet-head">
           <h2>{title}</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="닫기">
+          <button className="icon-btn" onClick={onClose} aria-label="닫기" data-back="close">
             <Icon name="close" />
           </button>
         </header>
@@ -135,7 +138,7 @@ export function TopBar(p: TopProps) {
   const progress = Math.max(0, Math.min(100, (w.tick / w.cfg.horizon) * 100));
   return (
     <header className="hud-top">
-      <button className="icon-btn" onClick={p.onMenu} aria-label="메뉴">
+      <button className="icon-btn" onClick={p.onMenu} aria-label="메뉴" data-back="menu">
         <Icon name="menu" />
       </button>
       <div className="hud-date" title={`관측 ${w.cfg.horizon}일 가운데 ${w.tick}일째`}>
@@ -264,7 +267,18 @@ export function StatusChips({ world, content, onNote }: { world: World; content:
         </b>
       </div>
       {famChips.map((ch) => (
-        <div key={ch.key} className={`chip-card fam${ch.tone ? ' ' + ch.tone : ''}`} title={ch.title}>
+        <div
+          key={ch.key}
+          className={`chip-card fam${ch.tone ? ' ' + ch.tone : ''}`}
+          title={ch.title}
+          onClick={
+            onNote
+              ? () => {
+                  if (touchOnly()) onNote(ch.title);
+                }
+              : undefined
+          }
+        >
           <small>{ch.label}</small>
           <b>
             {ch.value}
@@ -325,9 +339,11 @@ interface BottomProps {
   content: Content;
   onGraph: () => void;
   onHumanity: () => void;
+  /** 터치 화면에서 막대나 숫자를 누르면 그 풀이를 알림 자리에 띄운다 (마우스로는 title 로 읽는다) */
+  onNote?: (text: string) => void;
 }
 
-export function BottomHud({ world, content, onGraph, onHumanity }: BottomProps) {
+export function BottomHud({ world, content, onGraph, onHumanity, onNote }: BottomProps) {
   let buyable = 0;
   const fam = world.cfg.family ?? 'bio';
   for (const n of famContent(content, fam).nodes) if (nodeState(world, content, n).state === 'open') buyable++;
@@ -352,14 +368,24 @@ export function BottomHud({ world, content, onGraph, onHumanity }: BottomProps) 
         {buyable > 0 && <span className="pill">{buyable}</span>}
       </button>
 
-      <div className="hud-world">
+      {/* 막대는 가늘어 누르기 어렵다: 숫자 칸(제 풀이가 있으면 그것)까지 이 자리를 누르면 막대의 풀이를 띄운다 */}
+      <div
+        className="hud-world"
+        onClick={
+          onNote
+            ? () => {
+                if (touchOnly()) onNote(bar.title);
+              }
+            : undefined
+        }
+      >
         <div className="world-bar" title={bar.title} role="img" aria-label={bar.aria}>
           <span className="seg dead" style={{ width: `${bar.dark * 100}%` }} />
           <span className="seg inf" style={{ width: `${bar.fam * 100}%` }} />
         </div>
         <div className="world-nums">
           {bar.nums.map((n) => (
-            <NumCell key={n.label} n={n} />
+            <NumCell key={n.label} n={n} onTip={onNote} />
           ))}
         </div>
       </div>
@@ -432,14 +458,14 @@ export function PauseToast({
   onVerdict,
 }: {
   note: string;
-  /** 목표 달성 알림에 잠깐 붙는 작은 줄 (그동안 띄운 칩 풀이 등). 알림이 붙은 쪽의 반대편에 매달린다 */
+  /** 정지 알림(목표 달성 제안 포함)에 잠깐 붙는 작은 줄 (그동안 띄운 칩 풀이 등). 알림이 붙은 쪽의 반대편에 매달린다 */
   sub?: string;
   onResume?: () => void;
   onVerdict?: () => void;
 }) {
   if (!note) return null;
   // 판이 흐르는 중에 잠깐 띄운 알림에는 '계속' 단추가 없다. 목표 달성 알림에는 「판정 받기」가 함께 있다.
-  // 작은 줄은 알림 상자 밖에 매단다 (v2.css): 상자 크기가 그대로라 두 단추가 움직이지 않는다
+  // 작은 줄은 알림 상자 밖에 매단다 (v2.css): 상자 크기가 그대로라 단추가 움직이지 않는다
   if (onVerdict) {
     return (
       <div className="toast offer" role="status">
@@ -461,6 +487,7 @@ export function PauseToast({
   return (
     <div className={onResume ? 'toast' : 'toast note'} role="status">
       <span>{note}</span>
+      {sub && <small className="toast-sub">{sub}</small>}
       {onResume && (
         <button className="btn small" onClick={onResume}>
           <Icon name="play" size={14} /> 계속
@@ -472,21 +499,17 @@ export function PauseToast({
 
 // ───────── 권역 카드 ─────────
 
-export function RegionCard({
-  world,
-  content,
-  id,
-  onClose,
-  onNote,
-}: {
-  world: World;
-  content: Content;
-  id: string;
-  onClose: () => void;
-  /** 터치 화면에서 기둥을 누르면 그 수치를 알림 자리에 띄운다 (마우스로는 title 로 읽는다) */
-  onNote?: (text: string) => void;
-}) {
+export function RegionCard({ world, content, id, onClose }: { world: World; content: Content; id: string; onClose: () => void }) {
   const [more, setMore] = useState(false);
+  // 터치 화면에서 누른 기둥 · 줄 (마우스로는 title 로 읽는다). 풀이는 카드 안에 적는다: 알림 자리에 띄우면
+  // 휴대폰 가로에서 카드가 알림 위로 줄어 기둥이 가려지고 다음 누름이 지도에 닿는다.
+  // 기둥의 수치는 이름 줄 자리에 겹쳐 적는다 (카드가 아래에 붙는 휴대폰 세로에서도 기둥이 움직이지 않게).
+  // 같은 것(또는 풀이)을 다시 누르면 닫는다. 다른 권역을 고르면 지난 풀이는 보이지 않는다
+  const [tip, setTip] = useState<{ id: string; key: string } | null>(null);
+  const on = tip && tip.id === id ? tip.key : '';
+  const toggle = (key: string): void => {
+    if (touchOnly()) setTip(on === key ? null : { id, key });
+  };
   const i = content.regions.findIndex((d) => d.id === id);
   if (i < 0) return null;
   const d = content.regions[i];
@@ -495,6 +518,10 @@ export function RegionCard({
   const tag = view.regionTag(world, content, i);
   const income = d.income === 'high' ? '고소득' : d.income === 'mid' ? '중소득' : '저소득';
   const climate = { cold: '한랭', temperate: '온대', arid: '건조', tropical: '열대' }[d.climate];
+  const lines = more ? view.regionMore(world, content, i) : [];
+  const pillarTip = (p: (typeof PILLAR_IDS)[number]): string => `${PILLAR_NAME[p]} ${r.pillars[p].toFixed(0)} (기준 ${r.base[p].toFixed(0)})`;
+  const tipPillar = PILLAR_IDS.find((p) => on === `pl:${p}`);
+  const tipLine = lines.find((l) => l.title && on === `ln:${l.label}`);
   return (
     <aside className={`region-card${r.collapsed ? ' down' : ''}`}>
       <header>
@@ -515,24 +542,12 @@ export function RegionCard({
           <NumCell key={n.label} n={n} />
         ))}
       </div>
-      <div className="rc-pillars">
+      <div className={`rc-pillars${tipPillar ? ' reading' : ''}`}>
         {PILLAR_IDS.map((p) => {
           const v = r.pillars[p];
           const cls = v < T.pillar.collapse ? ' c2' : v < T.pillar.warn ? ' c1' : v < T.pillar.deficitFrom ? ' c0' : '';
-          const tip = `${PILLAR_NAME[p]} ${v.toFixed(0)} (기준 ${r.base[p].toFixed(0)})`;
           return (
-            <div
-              key={p}
-              className={`pl${cls}`}
-              title={tip}
-              onClick={
-                onNote
-                  ? () => {
-                      if (touchOnly()) onNote(tip);
-                    }
-                  : undefined
-              }
-            >
+            <div key={p} className={`pl${cls}${on === `pl:${p}` ? ' on' : ''}`} title={pillarTip(p)} onClick={() => toggle(`pl:${p}`)}>
               <span className="pl-bar">
                 <span className="pl-fill" style={{ height: `${Math.max(3, Math.min(100, v))}%` }} />
               </span>
@@ -540,11 +555,22 @@ export function RegionCard({
             </div>
           );
         })}
+        {tipPillar && (
+          <span className="rc-read" aria-live="polite">
+            {pillarTip(tipPillar)}
+          </span>
+        )}
       </div>
       {more && (
         <dl className="rc-more">
-          {view.regionMore(world, content, i).map((l) => (
-            <FragmentLine key={l.label} label={l.label} value={l.value} hot={l.hot} title={l.title} />
+          {lines.map((l) => (
+            <FragmentLine key={l.label} label={l.label} value={l.value} hot={l.hot} title={l.title} onTip={() => toggle(`ln:${l.label}`)}>
+              {tipLine === l && (
+                <dd className="rc-tip" onClick={() => toggle(`ln:${l.label}`)}>
+                  {l.title}
+                </dd>
+              )}
+            </FragmentLine>
           ))}
         </dl>
       )}
@@ -741,14 +767,14 @@ export function MenuSheet({
 }) {
   const [ask, setAsk] = useState<'verdict' | 'quit' | null>(null);
   return (
-    <Sheet title="메뉴" side="center" onClose={onClose}>
+    <Sheet title="메뉴" side="center" kind="menu" onClose={onClose}>
       {ask ? (
         <>
           <p className="sheet-lead">
             {ask === 'verdict' ? '지금 상태로 판정을 받고 이 판을 끝냅니다.' : '이 판을 버리고 처음 화면으로 돌아갑니다.'}
           </p>
           <div className="sheet-foot">
-            <button className="btn" onClick={() => setAsk(null)}>
+            <button className="btn" onClick={() => setAsk(null)} data-back="step">
               취소
             </button>
             <button
@@ -818,23 +844,64 @@ export function MenuSheet({
 
 // ───────── 공용: 이름 붙은 숫자 ─────────
 
-/** 이름 붙은 숫자 하나 (아래 막대 · 권역 카드) */
-function NumCell({ n }: { n: FamNum }) {
+/**
+ * 이름 붙은 숫자 하나 (아래 막대 · 권역 카드).
+ * 풀이(title)가 있는 칸은 터치 화면에서 누르면 onTip 으로 풀이를 넘긴다 (마우스로는 title 로 읽는다)
+ */
+function NumCell({ n, onTip }: { n: FamNum; onTip?: (text: string) => void }) {
   const cls = n.tone === 'fam' ? 'inf' : n.tone;
+  const tip = n.title;
   return (
-    <span className={`wn ${cls}${n.low ? ' low' : ''}`} title={n.title}>
+    <span
+      className={`wn ${cls}${n.low ? ' low' : ''}`}
+      title={tip}
+      onClick={
+        tip && onTip
+          ? (e) => {
+              if (!touchOnly()) return;
+              e.stopPropagation();
+              onTip(tip);
+            }
+          : undefined
+      }
+    >
       <small>{n.label}</small>
       <b>{n.value}</b>
     </span>
   );
 }
 
-/** 권역 카드 '자세히' 의 한 줄 */
-function FragmentLine({ label, value, hot, title }: { label: string; value: string; hot?: boolean; title?: string }) {
+/** 권역 카드 '자세히' 의 한 줄. 풀이가 있는 줄은 터치 화면에서 누르면 onTip 으로 넘긴다. children 은 줄 바로 아래 (펼친 풀이) */
+function FragmentLine({
+  label,
+  value,
+  hot,
+  title,
+  onTip,
+  children,
+}: {
+  label: string;
+  value: string;
+  hot?: boolean;
+  title?: string;
+  onTip?: () => void;
+  children?: ReactNode;
+}) {
+  const tap =
+    title && onTip
+      ? () => {
+          if (touchOnly()) onTip();
+        }
+      : undefined;
   return (
     <>
-      <dt title={title}>{label}</dt>
-      <dd className={hot ? 'hot' : ''}>{value}</dd>
+      <dt title={title} onClick={tap}>
+        {label}
+      </dt>
+      <dd className={hot ? 'hot' : ''} onClick={tap}>
+        {value}
+      </dd>
+      {children}
     </>
   );
 }
