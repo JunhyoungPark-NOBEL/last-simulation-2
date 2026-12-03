@@ -1,10 +1,12 @@
 import { canPurchase, famContent, goalOf } from '@lr/sim-core';
-import type { Family, Outcome, World } from '@lr/sim-core';
-import { content, OUTCOME_NAME } from '@lr/content';
+import type { Outcome, World } from '@lr/sim-core';
+import { content, OUTCOME_NAME, withJosa } from '@lr/content';
 import type { DefWorld } from '@lr/defense';
 import { D, startDefense } from './defenseRun';
+import { hardOn, isOpen, selectedLevel } from './defenseStore';
 import { S, startRun, touch, watch } from './session';
 import type { Session } from './session';
+import { aiGuideSignals } from './aiGuide';
 
 export interface TutStep {
   id: string;
@@ -22,12 +24,6 @@ export interface TutStep {
   skip?: (s: Session) => boolean;
 }
 
-const gauges: Record<Family, string> = {
-  bio: '전파력은 퍼지는 힘, 발각도는 들키기 쉬운 정도, 기본 치명률은 병의 위험도예요.',
-  ai: 'AI 의존도는 맡긴 일, AI 신뢰도는 믿는 정도, 인간 통제는 사람이 쥔 결정권이에요.',
-  war: '‘다음 단계까지’가 100%면 싸움이 한 단계 커져요. ‘대기’면 아직 위기가 없어요.',
-};
-
 export function guideGoal(goal: Outcome): string {
   switch (goal) {
     case 'catastrophe': return '게임 속 세계 인구 10명 중 1명 이상이 사망하면 이 목표에 닿아요.';
@@ -44,11 +40,18 @@ function walkthrough(w: World): TutStep[] {
   const goal = goalOf(w, content);
   const initialCards = w.owned.length;
   const hasChoice = famContent(content, family).nodes.some(n => canPurchase(w, content, n.id).ok);
+  const gauges: TutStep[] = w.ai
+    ? aiGuideSignals(goal, w.ai.revealed).map(({ id, label, help }) => ({
+        id: `gauge-${id}`, screen: 'play', target: `[data-guide="signals"] [data-signal="${id}"]`,
+        title: label, body: help,
+      }))
+    : [{ id: 'gauge', screen: 'play', target: '[data-guide="signals"]', title: '이 숫자 세 개부터 보세요',
+        body: family === 'war' ? '‘다음 단계까지’가 100%면 싸움이 한 단계 커져요. ‘대기’면 아직 위기가 없어요.'
+          : '전파력은 퍼지는 힘, 발각도는 들키기 쉬운 정도, 기본 치명률은 병의 위험도예요.' }];
   return [
-    { id: 'goal', screen: 'play', target: '.chip-card.goal', title: `이번 목표는 ‘${OUTCOME_NAME[goal]}’예요`,
+    { id: 'goal', screen: 'play', target: '.chip-card.goal', title: `이번 목표는 ${withJosa('‘' + OUTCOME_NAME[goal] + '’', '이에요/예요')}`,
       body: guideGoal(goal) },
-    { id: 'gauge', screen: 'play', target: '[data-guide="signals"]', title: '이 숫자 세 개부터 보세요',
-      body: gauges[family] },
+    ...gauges,
     ...(family === 'bio' ? [{ id: 'population', screen: 'play' as const, target: '.hud-world', title: '지도 아래 두 숫자를 같이 봐요',
       body: '‘감염 중’은 지금 아픈 사람, ‘사망’은 지금까지 죽은 사람이에요. 감염 중인 사람이 얼마 없으면 더 퍼지기 어려워요.' }] : []),
     { id: 'open', screen: 'play', target: '.hud-main.design', title: '‘설계’를 눌러 보세요',
@@ -58,7 +61,8 @@ function walkthrough(w: World): TutStep[] {
       title: '카드 한 장을 눌러 보세요', body: '첫 번째 터치는 미리 보기예요. 아직 점수를 쓰지 않아요.',
       done: s => s.graphOpen && !!s.focusNode, back: s => !s.graphOpen },
     { id: 'detail', screen: 'play', target: '[data-guide="design-signals"]', title: '카드를 고르면 무엇이 달라질까요?',
-      body: '여기서 내 설계를 확인해요. 카드마다 바꾸는 숫자가 달라요.',
+      body: family === 'ai' ? '설계 화면에도 같은 숫자가 있어요. 카드를 얻은 뒤 어떤 수치가 움직이는지 비교해 보세요.'
+        : '여기서 내 설계를 확인해요. 카드마다 바꾸는 숫자가 달라요.',
       back: s => !s.graphOpen || !s.focusNode },
     { id: 'buy', screen: 'play', target: '.detail-buy', scroll: true, title: '마음에 들면 ‘획득’을 누르세요',
       body: '버튼이 흐리면 아직 살 수 없어요. 지금은 통찰을 아껴도 돼요.', optional: '지금은 넘어가기',
@@ -69,7 +73,8 @@ function walkthrough(w: World): TutStep[] {
     { id: 'close', screen: 'play', target: '.graph-head .icon-btn', title: '×를 눌러 지도로 돌아가세요',
       body: '지도에서도 같은 숫자를 볼 수 있어요.', done: s => !s.graphOpen },
     { id: 'play', screen: 'play', target: '.speed-play', title: '▶를 눌러 시간을 보내세요',
-      body: '같은 자리를 다시 누르면 멈춰서 생각할 수 있어요.', done: s => !s.paused },
+      body: family === 'ai' ? '시간이 흐르면 사람들이 AI를 쓰는 정도도 달라져요. 다시 누르면 멈춰서 숫자를 볼 수 있어요.'
+        : '같은 자리를 다시 누르면 멈춰서 생각할 수 있어요.', done: s => !s.paused },
     { id: 'free', screen: 'play', target: '.chip-card.goal', title: '이제 직접 해 보세요',
       body: goal === 'extinction' || goal === 'subjugation' ? '목표에 닿으면 결과 화면이 열려요.' : '목표 달성 알림이 뜨면 ‘판정 받기’를 눌러 이 판을 끝내세요.', button: '게임 계속하기' },
     { id: 'result', screen: 'result', title: '이번 판의 결과예요',
@@ -90,11 +95,14 @@ export function currentStep(): TutStep | null { return Tut.active ? STEPS[Tut.i]
 export function isDefenseTutorial(w: DefWorld): boolean {
   return (startingDefensePractice && D.world === w) || defensePractice.has(w);
 }
-export function startDefenseTutorial(): void {
+export function startDefenseTutorial(): boolean {
+  const level = selectedLevel();
+  if (!isOpen(level.id)) return false;
   startingDefensePractice = true;
   try {
-    startDefense('c1-01', false);
+    startDefense(level.id, hardOn());
     if (D.world) defensePractice.add(D.world);
+    return !!D.world;
   } finally {
     startingDefensePractice = false;
   }

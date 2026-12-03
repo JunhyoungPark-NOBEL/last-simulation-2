@@ -773,6 +773,10 @@
 .def-move:hover {
   color: var(--ink);
 }
+.def-move.coach-move {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
 .def-guard.moving .def-move {
   background: var(--gold);
   border-color: transparent;

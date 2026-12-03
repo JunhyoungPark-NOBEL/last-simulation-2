@@ -28,7 +28,7 @@ export function ScenarioSignals({ world, content, design = false }: { world: Wor
   return <>
     <button type="button" className={`scenario-signals${design ? ' in-design' : ''}`} data-guide={design ? 'design-signals' : 'signals'}
       aria-haspopup="dialog" aria-label={signals.map(s => s.label + ' ' + s.value).join(' · ') + ' · 지표 읽기'} onClick={() => setOpen(true)}>
-      {signals.map(s => <span className="scenario-signal" key={s.label}><small>{s.label}</small><b>{s.value}</b>
+      {signals.map(s => <span className="scenario-signal" data-signal={s.id} key={s.label}><small>{s.label}</small><b>{s.value}</b>
         {s.percent !== undefined && <i aria-hidden="true"><i style={{ width: s.percent + '%' }} /></i>}
       </span>)}
     </button>

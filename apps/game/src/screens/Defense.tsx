@@ -16,6 +16,7 @@ import {
   callWaveEarly,
   chooseNorm,
   eventText,
+  josa,
   leaderBlockText,
   levelMapView,
   lostWave,
@@ -44,6 +45,7 @@ import { PackUnlockLine } from './Shop';
 import type { IconName } from '../components/Icons';
 import { backToSurvive } from '../defenseStore';
 import { isDefenseTutorial } from '../tutorial';
+import { defenseLesson, forecastCue } from '../defenseGuide';
 import type { DefRecordResult } from '../defenseStore';
 import type { RewardLine } from '@lr/meta';
 import {
@@ -125,6 +127,7 @@ function DefenseRun() {
   const v = D.view!;
   const h = v.hud;
   const level = LEVEL[w.cfg.level];
+  const lesson = useMemo(() => defenseLesson(level), [level]);
   const total = level.waves.length;
   const fam: ThreatFamily = level.family === 'mixed' ? level.families[0] : level.family;
 
@@ -148,15 +151,15 @@ function DefenseRun() {
   const [camTick, setCamTick] = useState(0);
   const [showEnd, setShowEnd] = useState(false);
   const [freshOff, setFreshOff] = useState<EnemyId[]>([]);
-  const [step, setStep] = useState<number>(() => isDefenseTutorial(w) ? 0 : 3);
+  const [step, setStep] = useState<'build' | 'move' | 'wave' | 'skill' | 'done'>(() => isDefenseTutorial(w) ? 'build' : 'done');
   const toastId = useRef(0);
   const jamAt = useRef(-1e9);
   /** 이 판에서 방어막이 막은 적이 있는가 (처음 한 번만 알린다) */
   const domeSeen = useRef(false);
 
-  // 길잡이 첫 단계에서는 시간이 흐르지 않는다
+  // 첫 웨이브는 시설과 수호자를 살펴보고 직접 부른다.
   useEffect(() => {
-    setHold(HOLD_COACH, step === 0);
+    setHold(HOLD_COACH, step === 'build' || step === 'move' || step === 'wave');
   }, [step]);
   useEffect(() => () => setHold(HOLD_COACH, false), []);
   // 셋째 단계(수호자 기술)는 기술을 쓸 수 있게 된 뒤에 띄운다: 웨이브가 막 시작하면 곁에 위협이 없어 눌러도 막힌다.
@@ -164,11 +167,11 @@ function DefenseRun() {
   const [skillCue, setSkillCue] = useState(false);
   const skillReady = v.guardians.some((g) => g.ready);
   useEffect(() => {
-    if (step === 2 && skillReady) setSkillCue(true);
+    if (step === 'skill' && skillReady) setSkillCue(true);
   }, [step, skillReady]);
   useEffect(() => {
-    if (step !== 2) return;
-    const id = setTimeout(() => setStep(3), skillCue ? 9000 : 30000);
+    if (step !== 'skill') return;
+    const id = setTimeout(() => setStep('done'), skillCue ? 9000 : 30000);
     return () => clearTimeout(id);
   }, [step, skillCue]);
 
@@ -217,14 +220,14 @@ function DefenseRun() {
             let boss: string | null = null;
             if (e.boss) for (const [kind] of level.waves[e.wave - 1]?.g ?? []) if (ENEMIES[kind].boss) boss = ENEMY_NAME[kind];
             setBanner({ key: e.seq, text: waveLabel(e.wave, total), boss });
-            setStep((s) => (s === 1 ? 2 : s === 0 ? 3 : s));
+            setStep((s) => s === 'wave' || s === 'move' ? 'skill' : s === 'build' ? 'done' : s);
             return;
           }
           case 'build':
-            setStep((s) => (s === 0 ? 1 : s));
+            setStep((s) => s === 'build' ? (level.family === 'mixed' ? 'move' : 'wave') : s);
             return;
           case 'skill':
-            setStep((s) => (s === 2 ? 3 : s));
+            setStep((s) => s === 'skill' ? 'done' : s);
             break;
           case 'leak': {
             setTrustHit((k) => k + 1);
@@ -378,7 +381,10 @@ function DefenseRun() {
   };
   const onRegion = (ri: number): void => {
     if (moving === null) return;
-    if (act(moveGuardian(w, moving, ri))) sfx('confirm', { gain: 0.7 });
+    if (act(moveGuardian(w, moving, ri))) {
+      sfx('confirm', { gain: 0.7 });
+      if (step === 'move') setStep('wave');
+    }
     setMoving(null);
   };
 
@@ -405,7 +411,7 @@ function DefenseRun() {
   // 다음 웨이브의 새 위협 (길잡이가 떠 있거나, 수호자를 옮기거나, 자리 메뉴가 열려 있으면 미룬다.
   // 메뉴를 닫으면 fresh 가 다시 잡혀 아래 useLayoutEffect 가 자리를 새로 찾는다)
   let fresh: EnemyId | null = null;
-  if (live && h.nextIn > 0 && v.fc && step >= 3 && moving === null && menu === null) {
+  if (live && h.nextIn > 0 && v.fc && step === 'done' && moving === null && menu === null) {
     const earlier = new Set<EnemyId>();
     for (let i = 0; i < h.wave; i++) for (const [kind] of level.waves[i].g) earlier.add(kind);
     fresh = v.fc.groups.map((g) => g.kind).find((k) => level.fresh.includes(k) && !earlier.has(k) && !freshOff.includes(k)) ?? null;
@@ -555,7 +561,7 @@ function DefenseRun() {
               <button
                 key={b.kind}
                 role="menuitem"
-                className={`def-opt o${k}${b.ok ? '' : ' off'}${on ? ' armed' : ''}${step === 0 && b.kind === 'respond' ? ' coach-choice' : ''}`}
+                className={`def-opt o${k}${b.ok ? '' : ' off'}${on ? ' armed' : ''}${step === 'build' && b.kind === lesson.facility ? ' coach-choice' : ''}`}
                 aria-disabled={!b.ok}
                 aria-label={`${b.name} (${b.role}) ${HUD_TEXT.budget} ${b.cost}${on ? `. ${AGAIN_TEXT.build}` : ''}`}
                 title={FACILITY_DESC[b.kind]}
@@ -579,7 +585,7 @@ function DefenseRun() {
                 <span className="def-opt-ic">
                   <Icon name={on ? 'check' : FAC_ICON[b.kind]} size={24} />
                 </span>
-                <span className="def-opt-name">{b.name}{step === 0 && b.kind === 'respond' && on ? ' · 다시 눌러 짓기' : ''}</span>
+                <span className="def-opt-name">{b.name}{step === 'build' && b.kind === lesson.facility && on ? ' · 다시 눌러 짓기' : ''}</span>
                 <span className="def-opt-cost">
                   {HUD_TEXT.budget} {b.cost}
                 </span>
@@ -649,7 +655,7 @@ function DefenseRun() {
                   {(g.away > 0 || g.cd > 0) && <span className="def-cd">{Math.ceil(g.away > 0 ? g.away : g.cd)}</span>}
                 </button>
                 <span className="def-under">{g.skill}</span>
-                <button className="def-move" onClick={() => onGuardian(gi)} aria-label={`${g.name} 옮기기`} data-sfx="none">
+                <button className={`def-move${step === 'move' && moving === null ? ' coach-move' : ''}`} onClick={() => onGuardian(gi)} aria-label={`${g.name} 옮기기`} data-sfx="none">
                   <Icon name="move" size={15} />
                 </button>
               </div>
@@ -733,17 +739,22 @@ function DefenseRun() {
       {/* 새 위협 (자리는 placeFresh 가 정한다) */}
       {freshCard}
 
-      {/* 길잡이 (첫 레벨, 한 번만). 단계마다 새로 띄운다 (첫 단계가 잡은 자리가 남지 않게) */}
-      {step < 3 && (step !== 2 || skillCue) && !menu && !D.verdict && !pickOpen && !pauseOpen && (
+      {/* 직접 따라하기를 연 판에서만 해당 레벨의 길잡이를 띄운다. */}
+      {step !== 'done' && (step !== 'skill' || skillCue) && moving === null && !menu && !D.verdict && !pickOpen && !pauseOpen && (
         <Coach
           key={step}
-          step={step}
-          anchors={step === 0 ? coachSites(w.cfg.level, map.current) : []}
+          step={step === 'build' ? 0 : step === 'wave' ? 1 : 2}
+          text={step === 'build' ? lesson.buildCue : step === 'wave' && level.family === 'mixed' && v.fc
+            ? forecastCue(v.fc) + (lesson.facility === 'detect' ? ' 대응팀도 지은 뒤 시작을 눌러요.' : ' 준비되면 시작을 눌러요.')
+            : step === 'wave' ? lesson.waveCue
+            : step === 'move' ? `이번 판은 ${josa(lesson.mix, '이/가')} 겹쳐요. 수호자 아래 이동 버튼을 눌러 맡길 권역을 골라요.`
+            : '불이 켜진 수호자를 누르면 기술을 써요.'}
+          anchors={step === 'build' ? coachSites(w.cfg.level, map.current) : []}
           box={root}
           map={map}
           W={W}
           H={H}
-          onClose={() => setStep(3)}
+          onClose={() => setStep('done')}
         />
       )}
 
@@ -1453,6 +1464,7 @@ function fitCoach(el: HTMLElement, m: DefenseMapHandle | null): void {
 /** 길잡이 말풍선. 첫 단계는 placeCoach 가 자리를 잡고, 둘째 · 셋째는 CSS 자리 (다음 웨이브 단추 · 수호자 곁, 걸리면 fitCoach 가 폭을 줄인다) */
 function Coach({
   step,
+  text,
   anchors,
   box,
   map,
@@ -1461,6 +1473,7 @@ function Coach({
   onClose,
 }: {
   step: number;
+  text: string;
   anchors: { x: number; y: number }[];
   box: RefObject<HTMLElement>;
   map: RefObject<DefenseMapHandle>;
@@ -1476,8 +1489,6 @@ function Coach({
     else if (anchors.length && box.current) placeCoach(el.current, box.current, map.current, anchors);
   }, [step, at, W, H]);
   if (step === 0 && !anchors.length) return null;
-  // 셋째 글: 수호자는 기술을 쓸 수 있을 때 둘레가 빛난다 (.def-guard.ready)
-  const text = step === 0 ? '이 빈 자리를 누르고 ‘대응팀’을 골라요.' : step === 1 ? '오른쪽 아래 ▶를 누르면 적이 와요. 시설이 자동으로 막아요.' : '수호자의 버튼이 빛나요! 눌러서 기술을 써 보세요.';
   // 글에는 누를 것이 없다: 말풍선을 누르면 아래 지도에 닿는다 (닫기 단추만 받는다, defense.css)
   return (
     <div className={`def-coach c${step}`} ref={el} role="note">

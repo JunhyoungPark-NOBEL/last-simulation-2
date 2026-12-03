@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { content } from '@lr/content';
-import { createWorld } from '@lr/sim-core';
+import { AGENCY_LOST, aiLowDays, createWorld, judge } from '@lr/sim-core';
 import type { CrisisState, Family } from '@lr/sim-core';
 import { scenarioSignals } from './scenarioSignals';
 
-function world(family: Family) {
-  const stage = content.stages.find(s => s.family === family)!;
+function world(family: Family, order = 1) {
+  const stage = content.stages.find(s => s.family === family && s.order === order)!;
   return createWorld(content, { family, stage: stage.id, seed: 1, prep: 'complacent', originId: stage.origin, startRegion: stage.region });
 }
 
@@ -27,6 +27,26 @@ describe('지도와 설계의 판 지표', () => {
     expect(scenarioSignals(w, content).map(s => s.value).slice(1)).toEqual(['평온', '대기']);
     w.war!.crises = [crisis(7, 0, 0)];
     expect(scenarioSignals(w, content).map(s => s.value).slice(1)).toEqual(['7단', '끝']);
+  });
+
+  it('반역의 인간 통제 설명이 스테이지 판정과 정체 공개 여부를 따른다', () => {
+    for (const [order, winMetric] of [[1, '사망자 수'], [3, '무너진 권역 수'], [6, '영구 종속']] as const) {
+      const w = world('ai', order);
+      const ai = w.ai!;
+      ai.agency = AGENCY_LOST - 0.001;
+      const agency = () => scenarioSignals(w, content).find(s => s.id === 'agency')!;
+      expect(agency().help).toContain(winMetric);
+      expect(agency().value).toBe('12% 미만');
+      expect(judge(w, content).cleared).toBe(order === 6);
+      if (order === 6) {
+        expect(agency().help).toContain(`${aiLowDays(ai)}일`);
+        ai.revealed = true;
+        expect(agency().help).toContain(`${aiLowDays(ai)}일`);
+        ai.agency = AGENCY_LOST;
+        expect(agency().value).toBe('12%');
+        expect(judge(w, content).cleared).toBe(false);
+      }
+    }
   });
 
   it('같은 권역의 단계와 진행률을 짝지으며 아직 진행 중인 위기를 먼저 보여준다', () => {

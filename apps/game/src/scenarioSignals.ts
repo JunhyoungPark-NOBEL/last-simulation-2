@@ -1,9 +1,12 @@
 import type { Content, World } from '@lr/sim-core';
-import { computeTraits } from '@lr/sim-core';
+import { AGENCY_LOST, computeTraits, goalOf } from '@lr/sim-core';
 import { warRungName } from '@lr/content';
 import { crisisProgress, hottest } from './family/war';
+import { aiGuideSignals } from './aiGuide';
+import type { AiSignalId } from './aiGuide';
 
 export interface ScenarioSignal {
+  id?: AiSignalId;
   label: string;
   value: string;
   help: string;
@@ -16,14 +19,15 @@ const percent = (n: number): number => Math.round(Math.max(0, Math.min(100, n)))
 /** 지도와 설계 화면이 같은 판에서 읽는 세 가지 지표. 예상 피해와 승률을 추정하지 않는다. */
 export function scenarioSignals(w: World, c: Content): ScenarioSignal[] {
   if (w.ai) {
-    const dep = percent(100 * w.ai.dep);
-    const trust = percent(w.ai.trust);
-    const agency = percent(100 * w.ai.agency);
-    return [
-      { label: 'AI 의존도', value: dep + '%', percent: dep, help: '사람들이 AI에 얼마나 일을 맡겼는지 보여 줘요.' },
-      { label: 'AI 신뢰도', value: trust + '%', percent: trust, help: '사람들이 AI를 얼마나 믿는지 보여 줘요.' },
-      { label: '인간 통제', value: agency + '%', percent: agency, help: '사람이 직접 결정할 수 있는 힘입니다. 수치가 작으면 AI가 더 많은 결정을 맡고 있습니다.' },
-    ];
+    const { dep, trust, agency, revealed } = w.ai;
+    const values = { dependence: percent(100 * dep), trust: percent(trust), agency: percent(100 * agency) };
+    const threshold = percent(100 * AGENCY_LOST);
+    return aiGuideSignals(goalOf(w, c), revealed).map(signal => {
+      const n = values[signal.id];
+      // 11.9%도 반올림하면 12%다. 종속 판정선을 넘은 쪽에서는 숫자로 그 차이를 남긴다.
+      const justBelow = signal.id === 'agency' && n === threshold && agency < AGENCY_LOST;
+      return { ...signal, percent: n, value: justBelow ? `${threshold}% 미만` : n + '%' };
+    });
   }
   if (w.war) {
     const tension = percent(Math.max(0, ...w.war.tension));
