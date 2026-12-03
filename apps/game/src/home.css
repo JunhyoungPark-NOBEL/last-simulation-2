@@ -800,6 +800,16 @@
   line-height: 1.5;
   color: var(--ink-70);
 }
+.sbar .prep-seg button:disabled { color: var(--ink-50); cursor: default; }
+.sbar .prep-seg button:disabled .pips { opacity: .4; }
+.prep-seg button span:last-child { display: inline-flex; gap: 2px; align-items: center; justify-content: center; }
+.prep-rewards { color: var(--ink-70); font-size: 12px; }
+.prep-rewards summary { width: fit-content; padding: 5px 0; cursor: pointer; font-weight: 700; }
+.prep-rewards p { margin: 4px 0 8px; line-height: 1.6; }
+.prep-rewards table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.prep-rewards th, .prep-rewards td { padding: 5px 2px; border-bottom: 1px solid var(--line); text-align: right; }
+.prep-rewards th:first-child { text-align: left; }
+.prep-rewards .selected { color: var(--ink); background: var(--fam-15); }
 @media (max-height: 520px) and (orientation: landscape) {
   .sbar {
     gap: 8px;

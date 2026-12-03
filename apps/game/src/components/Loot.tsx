@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { withJosa } from '@lr/content';
 import { Glyph } from './Glyphs';
 import { Art } from './ItemArt';
+import { CurrencyIcon } from './ShopGoodsArt';
 
 /**
  * 보급·강화 화면의 작은 부품들.
@@ -374,7 +375,7 @@ export function LevelBar({ level, max }: { level: number; max: number }) {
 export function Purse({ id, glyph, name, amount, hint }: { id?: string; glyph: string; name: string; amount: number; hint?: string }) {
   return (
     <span className={`purse${id ? ` c-${id}` : ''}`} title={hint ?? name}>
-      <Glyph name={glyph} size={16} />
+      <CurrencyIcon id={id} glyph={glyph} size={19} />
       <b>{fmt(amount)}</b>
       <small>{name}</small>
     </span>

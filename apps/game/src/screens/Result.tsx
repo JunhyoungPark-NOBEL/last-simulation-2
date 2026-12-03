@@ -23,14 +23,14 @@ import {
   withJosa,
 } from '@lr/content';
 import { sfx } from '../audio';
-import { bandRank, familyStages, stageRecord, stageUnlocked } from '../codex';
+import { bandRank, familyStages, knowledge, prepUnlocked, stageRecord, stageUnlocked } from '../codex';
 import { dateOf, people } from '../fmt';
 import { Icon } from '../components/Icons';
 import { RewardList } from '../components/RewardList';
 import { PackUnlockLine } from './Shop';
 import { Typewriter } from '../components/Speech';
 import { isForfeit } from '../metaStore';
-import { S, again, nextStage, resultStinger, toSetup } from '../session';
+import { S, again, nextDifficulty, nextStage, resultStinger, toSetup } from '../session';
 
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
 const fmt = (n: number): string => Math.round(n).toLocaleString('ko-KR');
@@ -171,11 +171,14 @@ export function Result() {
   const prep = content.preps[w.cfg.prep];
   const nextSt = stage ? familyStages(stage.family).find((s) => s.order === stage.order + 1) : undefined;
   const canNext = !!nextSt && stageUnlocked(nextSt.id);
+  const canAdvance = canNext || !!rr?.unlockedPrep;
   const fresh = new Set(S.fresh);
   const found = Object.keys(w.found)
     .map((id) => discoveryView(content, id))
     .sort((a, b) => Number(fresh.has(b.id)) - Number(fresh.has(a.id)) || b.reward - a.reward);
   const freshCount = found.filter((d) => fresh.has(d.id)).length;
+  const evidence = knowledge().evidence;
+  const insight = new Map(w.log.filter(e => e.code === 'discovery').map(e => [String(e.args.id), Number(e.args.reward)]));
   const creep = f === 'ai' && w.ai?.revealed ? 0.5 : 0;
   // 반역의 결행 스테이지를 싸우지 않고 넘겨받아 끝냈으면 제목은 끝의 상태(영구 종속), 판정 기준은 한 줄로 덧붙인다
   const note = f === 'ai' ? aiResultNote(content, w, v) : null;
@@ -266,11 +269,14 @@ export function Result() {
                     return (
                       <span key={p} className={`r2-prep${p === w.cfg.prep ? ' cur' : ''}${rec?.cleared ? ' ok' : ''}`} title={content.preps[p].name}>
                         <small>{content.preps[p].name}</small>
-                        <b className={rec ? `b-${rec.band}` : ''}>{rec ? BAND_LABEL[rec.band] : '·'}</b>
+                        <b className={rec ? `b-${rec.band}` : ''}>{rec ? BAND_LABEL[rec.band] : prepUnlocked(stage.id, p) ? '도전 가능' : '잠김'}</b>
                       </span>
                     );
                   })}
                 </div>
+              )}
+              {rr?.unlockedPrep && (
+                <p className="r2-unlock"><Icon name="spark" size={14} /> 이 스테이지의 다음 난이도 「{content.preps[rr.unlockedPrep].name}」가 열렸습니다.</p>
               )}
               {rr?.unlocked && nextSt && (
                 <p className="r2-unlock">
@@ -297,6 +303,7 @@ export function Result() {
           <h2>
             찾은 취약점 {found.length}건{freshCount > 0 && <span className="new-count">신규 {freshCount}</span>}
           </h2>
+          {!!rr?.verified.length && <p className="dim">이번 클리어로 취약점 {rr.verified.length}종의 방어 지식이 높아졌습니다.</p>}
           <div className="vulns">
             {found.map((d) => (
               <button key={d.id} className={`vuln${fresh.has(d.id) ? ' fresh' : ''}${open === d.id ? ' open' : ''}`} onClick={() => setOpen(open === d.id ? null : d.id)}>
@@ -304,16 +311,16 @@ export function Result() {
                   <span className="vuln-cat">{CAT_NAME[d.cat]}</span>
                   <b>{d.title}</b>
                   {fresh.has(d.id) && <span className="new">신규</span>}
-                  <span className="vuln-reward" title="이 취약점을 처음 찾았을 때 받는 통찰">
+                  <span className="vuln-reward" title={insight.has(d.id) ? '이 판에서 받은 통찰' : '준비도 배율 적용 전의 기본 통찰'}>
                     <i className="gem" />
-                    {d.reward}
-                    <small>통찰</small>
+                    {insight.get(d.id) ?? d.reward}
+                    <small>{insight.has(d.id) ? '통찰' : '기본 통찰'}</small>
                   </span>
                 </span>
                 {open === d.id && (
                   <span className="vuln-body">
                     {d.text}
-                    <span className="vuln-def">살아남기에서 여는 카드 · {CARD_NAME[cardForDiscovery(d.id)]}</span>
+                    <span className="vuln-def">살아남기 카드 「{CARD_NAME[cardForDiscovery(d.id)]}」에 방어 지식 {evidence[d.id.split(':')[0]] ?? 1}점 반영</span>
                   </span>
                 )}
               </button>
@@ -323,13 +330,18 @@ export function Result() {
         </section>
       </div>
 
-      <footer className={`result-foot${canNext ? ' has-next' : ''}`}>
+      <footer className={`result-foot${canAdvance ? ' has-next' : ''}${canNext && rr?.unlockedPrep ? ' has-routes' : ''}`}>
         <button className="btn" onClick={toSetup} data-sfx="back">
           <Icon name="home" size={16} /> 스테이지 목록
         </button>
-        <button className={`btn${canNext ? '' : ' primary big'}`} onClick={again} autoFocus={!canNext}>
+        <button className={`btn${canAdvance ? '' : ' primary big'}`} onClick={again} autoFocus={!canAdvance}>
           <Icon name="replay" size={16} /> 한 판 더
         </button>
+        {rr?.unlockedPrep && (
+          <button className={`btn${canNext ? '' : ' primary big'}`} onClick={nextDifficulty} autoFocus={!canNext} data-sfx="confirm" title={`${prep.name} → ${content.preps[rr.unlockedPrep].name}`}>
+            다음 난이도 <Icon name="next" size={16} />
+          </button>
+        )}
         {canNext && (
           <button className="btn primary big" onClick={nextStage} data-sfx="confirm" autoFocus>
             다음 스테이지 <Icon name="next" size={18} />

@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { Glyph } from './Glyphs';
 
 const ink = '#162631';
 const colors = {
@@ -121,6 +122,13 @@ function Funds({ large, face }: { large: boolean; face: string }) {
       <ellipse cx={47.6} cy={28.8} rx={3.2} ry={1.65} fill="#729078" stroke="none" />
     </g>
   </g>;
+}
+
+export function CurrencyIcon({ id, glyph, size = 16 }: { id?: string; glyph: string; size?: number }) {
+  if (id !== 'ticket' && id !== 'special') return <Glyph name={glyph} size={size} />;
+  return <span className="currency-ticket-art" style={{ width: Math.round(size * 1.55), height: size }} aria-hidden="true">
+    <ShopGoodsArt id={id} />
+  </span>;
 }
 
 export function ShopGoodsArt({ id, large = false }: { id: string; large?: boolean }) {

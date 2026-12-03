@@ -6,7 +6,7 @@ import {
 import type { BoxId, CashProduct, PremiumItem, RewardLine } from '@lr/meta';
 import { Glyph } from '../components/Glyphs';
 import { FundArt } from '../components/FundArt';
-import { ShopGoodsArt } from '../components/ShopGoodsArt';
+import { CurrencyIcon, ShopGoodsArt } from '../components/ShopGoodsArt';
 import { FundCard, PackCard, PackContents, ResourceCard, fundTotal, priceLabel } from '../components/ShopProductCards';
 import { ShopDialog } from '../components/ShopDialog';
 import { buyWithPremium, getMeta, localDay, newPackUnlocks, seenShop } from '../metaStore';
@@ -29,7 +29,7 @@ const productName = (id: string) => [...CASH_PRODUCTS, ...PREMIUM_ITEMS].find(p 
 function ContentsList({ grants }: { grants: Contents }) {
   return <ul className="shop-grants">{grants.map((g, i) => {
     const currency = CURRENCY[g.id];
-    return <li key={i}><Glyph name={currency?.icon ?? 'box'} size={15} />{currency?.name ?? g.id} {num(g.amount)}{g.bonus ? ' (덤)' : ''}</li>;
+    return <li key={i}><CurrencyIcon id={g.id} glyph={currency?.icon ?? 'box'} size={15} />{currency?.name ?? g.id} {num(g.amount)}{g.bonus ? ' (덤)' : ''}</li>;
   })}</ul>;
 }
 

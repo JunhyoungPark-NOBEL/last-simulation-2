@@ -11,7 +11,8 @@ import {
   GEAR_DEF,
   GEAR_IDS,
   LEADER_IDS,
-  PREP_K,
+  PREP_NAME,
+  PREP_RESEARCH,
   SCIENTIST_IDS,
   chapterChars,
   chapterMult,
@@ -334,7 +335,7 @@ const stageOrder = (id: string): number => {
 
 /** 클리어 여부는 첫 클리어 보상에만 영향을 준다. */
 export function destroyRunSpecs(stageId: string, prep: string, band: string, _cleared?: boolean): Spec[] {
-  const pk = PREP_K[prep] ?? 1;
+  const pk = PREP_RESEARCH[prep as DestroyResult['prep']]?.notesMultiplier ?? 1;
   const amount = (BAND_NOTES[band] ?? 1) * pk * (1 + 0.1 * (stageOrder(stageId) - 1));
   return [{ t: 'cur', id: 'notes', n: Math.max(1, Math.round(amount)) }];
 }
@@ -361,7 +362,7 @@ export function bandMilestoneSpecs(band: string, prep: string): Spec[] {
 /** 멸망 설계 한 판의 보상을 준다 */
 export function grantDestroyResult(state: MetaState, r: DestroyResult): Cmd<{ rewards: RewardLine[]; firstClear: boolean }> {
   if (!r || typeof r.stageId !== 'string' || !r.stageId) return fail('BAD_INPUT', '스테이지를 알 수 없습니다.');
-  if (!(r.prep in PREP_K)) return fail('BAD_INPUT', '준비도를 알 수 없습니다.');
+  if (!Object.hasOwn(PREP_RESEARCH, r.prep)) return fail('BAD_INPUT', '준비도를 알 수 없습니다.');
   const bi = BAND_ORDER.indexOf(r.band as (typeof BAND_ORDER)[number]);
   if (bi < 0) return fail('BAD_INPUT', '등급을 알 수 없습니다.');
   if (r.runId && state.runs.includes(r.runId)) return { ok: true, state, rewards: [], firstClear: false };
@@ -376,6 +377,11 @@ export function grantDestroyResult(state: MetaState, r: DestroyResult): Cmd<{ re
     s.claimed[fk] = 1;
     firstClear = true;
     realize(s, { t: 'cur', id: 'ticket', n: 2 }, '첫 클리어', true, out);
+  }
+  const clearKey = `des:${r.stageId}:${r.prep}:clear`;
+  if (r.cleared && !s.claimed[clearKey]) {
+    s.claimed[clearKey] = 1;
+    realize(s, { t: 'cur', id: 'notes', n: PREP_RESEARCH[r.prep].firstClearNotes }, `${PREP_NAME[r.prep]} 첫 클리어`, true, out);
   }
   for (let b = 1; b <= bi; b++) {
     const band = BAND_ORDER[b];

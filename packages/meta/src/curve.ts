@@ -326,7 +326,7 @@ export function botSpend(s0: MetaState): MetaState {
 const LEVELS = 40;
 const levelId = (L: number): string => `c${Math.floor(L / 10) + 1}-${String((L % 10) + 1).padStart(2, '0')}`;
 const STAGES = ['bio', 'ai', 'war'].flatMap((f) => [1, 2, 3, 4, 5, 6].map((n) => `${f}-${n}`));
-const PREPS = ['current', 'complacent', 'awakened', 'fortress'] as const;
+const PREPS = ['complacent', 'current', 'awakened', 'fortress'] as const;
 
 export function simulate(opts: CurveOptions = {}): CurveRow[] {
   const hours = [...(opts.hours ?? [1, 5, 15, 40])].sort((a, b) => a - b);
@@ -462,7 +462,7 @@ export function simulate(opts: CurveOptions = {}): CurveRow[] {
     } else {
       // 멸망 설계: 아직 못 깬 스테이지부터, 다 깼으면 S 를 못 받은 준비도로
       let stage = STAGES.find((x) => !stageClear.has(x));
-      let prep: (typeof PREPS)[number] = 'current';
+      let prep: (typeof PREPS)[number] = PREPS[0];
       if (!stage) {
         const combo = PREPS.flatMap((pp) => STAGES.map((st) => [st, pp] as const)).find(([st, pp]) => (bands.get(`${st}:${pp}`) ?? -1) < 4);
         [stage, prep] = combo ?? [STAGES[STAGES.length - 1], 'fortress'];

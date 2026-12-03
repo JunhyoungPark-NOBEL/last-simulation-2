@@ -383,7 +383,7 @@ export function createDefense(cfg: DefConfig): DefWorld {
   if (!guardians.length) guardians = pick(bonus.guardians);
   if (!guardians.length) guardians = pick(chapter.guardians);
 
-  const offers = cardOffers(cfg.found ?? []);
+  const offers = cardOffers(cfg.found, cfg.evidence);
   const loadout = resolveLoadout(cfg.loadout, offers, cardSlots(bonus.cardSlots), level.id);
 
   // 수호자는 길이 가장 많이 지나는 권역에서 시작한다

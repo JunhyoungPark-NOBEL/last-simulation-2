@@ -15,6 +15,7 @@ import type {
   SlotDef,
   SlotId,
 } from './types';
+import type { PrepId } from '@lr/sim-core';
 
 /**
  * 성장 체계의 정적 자료와 조율 값. 설계: 기획서/11_성장_보급_강화.md
@@ -134,7 +135,7 @@ export const GEAR: GearDef[] = [
     slot: 'block',
     name: '방호복',
     icon: 'shield',
-    blurb: '감염 위험이 큰 곳에서도 일할 수 있게 해 줍니다.',
+    blurb: '검문 인력이 입는 보호 장비입니다. 장착하면 검문소가 위협을 더 오래 붙잡습니다.',
     effects: [
       { unlock: 3, mod: { k: 'leak', v: 0.03 } },
       { unlock: 4, mod: { k: 'power', fam: 'recover', v: 0.05 } },
@@ -472,7 +473,7 @@ export const SCIENTISTS: ScientistDef[] = [
   },
   {
     id: 'orbit',
-    person: '지후',
+    person: '준형',
     role: '행성방위관',
     field: '우주·지질',
     grade: 4,
@@ -487,7 +488,7 @@ export const SCIENTISTS: ScientistDef[] = [
   },
   {
     id: 'align',
-    person: '유나',
+    person: '해리',
     role: '정렬 연구자',
     field: '인공지능',
     grade: 4,
@@ -879,7 +880,13 @@ export const chapterChars = (c: number): { A: CharId; B: CharId; L: CharId } =>
 export const BAND_ORDER = ['D', 'C', 'B', 'A', 'S', 'SP'] as const;
 export const BAND_NAME: Record<string, string> = { D: 'D', C: 'C', B: 'B', A: 'A', S: 'S', SP: 'S′' };
 export const BAND_NOTES: Record<string, number> = { D: 1, C: 3, B: 5, A: 6, S: 7, SP: 8 };
-export const PREP_K: Record<string, number> = { complacent: 0.8, current: 1, awakened: 1.3, fortress: 1.7 };
+/** 기록에 남는 멸망 설계 보상. 같은 취약점의 지식은 난이도별 최고값 한 번만 센다. */
+export const PREP_RESEARCH = {
+  complacent: { notesMultiplier: 0.8, firstClearNotes: 2, knowledgeLevel: 1 },
+  current:    { notesMultiplier: 1,   firstClearNotes: 4, knowledgeLevel: 2 },
+  awakened:   { notesMultiplier: 1.3, firstClearNotes: 7, knowledgeLevel: 3 },
+  fortress:   { notesMultiplier: 1.7, firstClearNotes: 12, knowledgeLevel: 4 },
+} as const satisfies Record<PrepId, { notesMultiplier: number; firstClearNotes: number; knowledgeLevel: number }>;
 export const PREP_NAME: Record<string, string> = {
   complacent: '방심한 세계',
   current: '지금의 세계',

@@ -102,6 +102,8 @@
 .pack-multiplier small:first-child { align-self: center; font-size: .68em; margin-right: 1px; }
 :root[data-theme='light'] .pack-multiplier { color: color-mix(in srgb, var(--pack-light) 45%, #151e25); }
 .shop-pack-art, .shop-fund-art, .shop-goods-art { display: block; max-width: 100%; }
+.currency-ticket-art { display: inline-flex; flex: none; align-items: center; }
+.currency-ticket-art .shop-goods-art { width: 100%; height: 100%; }
 .pack-display .shop-pack-art { width: 100%; height: 114px; margin: 0 auto; }
 .pack-contents {
   display: grid;

@@ -312,7 +312,7 @@ export const CLASSES: ClassDef[] = [
   {
     id: 'orbit',
     name: '행성방위관',
-    person: '지후',
+    person: '준형',
     field: '우주·지질',
     base: { expertise: 6, field: 6, persuasion: 4, composure: 8 },
     growth: { expertise: 0.4, field: 0.4, persuasion: 0.2, composure: 0.6 },
@@ -327,7 +327,7 @@ export const CLASSES: ClassDef[] = [
   {
     id: 'align',
     name: '정렬 연구자',
-    person: '유나',
+    person: '해리',
     field: '인공지능',
     base: { expertise: 9, field: 3, persuasion: 5, composure: 6 },
     growth: { expertise: 0.7, field: 0.2, persuasion: 0.3, composure: 0.4 },

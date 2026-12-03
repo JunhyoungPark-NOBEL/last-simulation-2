@@ -3,6 +3,7 @@ import { CURRENCY, gradeName, num } from '@lr/meta';
 import type { RewardLine } from '@lr/meta';
 import { Glyph } from './Glyphs';
 import { Icon } from './Icons';
+import { CurrencyIcon } from './ShopGoodsArt';
 
 /**
  * 보상 목록 (결과 화면 · 레벨의 보상 미리 보기).
@@ -110,7 +111,7 @@ export function RewardChip({ l }: { l: RewardLine }) {
   const main =
     l.kind === 'currency' || l.grade === undefined ? (
       <span className={`rwd-chip c-${l.id}`}>
-        <Glyph name={l.icon} size={15} />
+        <CurrencyIcon id={l.id} glyph={l.icon} size={15} />
         <span>
           {l.name} {num(l.amount)}
         </span>

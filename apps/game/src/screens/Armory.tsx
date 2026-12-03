@@ -586,7 +586,7 @@ function ItemSheet({ uid, onClose, onToast }: { uid: string; onClose: () => void
                     <GradeChip grade={it.grade} name={it.gradeName} />
                     {it.stars !== null && it.owned && <StarLine n={it.stars} max={it.maxStars ?? 5} />}
                   </span>
-                  <small>{it.kind}</small>
+                  <small>{it.kind}{it.family === 'gear' && ' · 살아남기 모든 장에서 사용'}</small>
                   <p>{it.blurb}</p>
                 </div>
               </div>

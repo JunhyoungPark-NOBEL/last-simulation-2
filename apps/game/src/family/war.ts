@@ -137,7 +137,7 @@ function chips(w: World): FamChip[] {
   // 다음 단까지 얼마나 찼는가: 가장 높이 오른 살아 있는 위기의 확전 압력 (100 이면 한 단)
   const k = hottest(w);
   const press = k && k.rung === top && top < TOP_RUNG ? `압력 ${Math.round(Math.min(99, Math.max(0, k.heat)))}%` : '';
-  const sub = [n > 1 ? `${n}곳` : '', press].filter(Boolean).join(' · ');
+  const sub = n === 0 ? `진영 긴장 ${Math.round(Math.max(0, ...war.tension))}/100` : [n > 1 ? `${n}곳` : '', press].filter(Boolean).join(' · ');
   return [
     {
       key: 'ladder',
@@ -146,7 +146,7 @@ function chips(w: World): FamChip[] {
       sub: sub || undefined,
       tone: top >= 5 ? 'hot' : top >= 3 ? 'warn' : 'calm',
       pips: { on: top, max: TOP_RUNG },
-      title: `지금 가장 높이 오른 위기의 단계입니다. 압력이 100%가 되면 한 단 오르고, ${TOP_RUNG}단에 닿으면 전면 핵전쟁입니다.`,
+      title: `진영 사이에 긴장이 쌓이면 위기가 생길 수 있습니다. 위기가 생긴 뒤에는 확전 압력 100%마다 한 단 오릅니다. 마지막 ${TOP_RUNG}단이 전면 핵전쟁입니다.`,
     },
   ];
 }

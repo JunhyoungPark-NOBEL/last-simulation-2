@@ -753,6 +753,16 @@
 .r2-prep.cur {
   box-shadow: inset 0 0 0 1.5px var(--fam);
 }
+@media (max-width: 600px) {
+  .result-foot.has-routes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .result-foot.has-routes .btn {
+    padding-inline: 8px;
+  }
+}
 .r2-graph {
   margin: 0;
 }

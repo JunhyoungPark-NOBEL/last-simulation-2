@@ -1,5 +1,5 @@
 import { useContext, useState } from 'react';
-import { premiumOf, num } from '@lr/meta';
+import { PREP_RESEARCH, premiumOf, num } from '@lr/meta';
 import { OpenShop } from '../shopNavigation';
 import { getMeta } from '../metaStore';
 import { shopEnabled } from '../pay';
@@ -7,19 +7,19 @@ import { Glyph } from '../components/Glyphs';
 import { BAND_FLOOR, BAND_GATE, BAND_LABEL, BANDS, OUTCOME_RANK } from '@lr/sim-core';
 import type { Family, StageDef } from '@lr/sim-core';
 import { content, FAMILY_BLURB, FAMILY_NAME, goalText, PREP_ORDER, regionNameOf } from '@lr/content';
-import { bandRank, familyStages, frontierStage, stageCleared, stageRecord, stageUnlocked } from '../codex';
+import { bandRank, familyStages, frontierStage, prepUnlocked, stageCleared, stageRecord, stageUnlocked } from '../codex';
 import { Deck } from '../components/Deck';
 import { SettingsSheet } from '../components/Hud';
 import { Icon } from '../components/Icons';
 import type { IconName } from '../components/Icons';
 import { Purse } from '../components/Loot';
+import { ModeGuideButton } from '../components/ModeGuide';
 import { ScenarioArt } from '../components/ScenarioArt';
 import { StageChain } from '../components/StageChain';
 import type { ChainNode } from '../components/StageChain';
 import { metaPort } from '../metaView';
 import { S, selectStage, setConfig, setTab, startRun } from '../session';
 import type { Tab } from '../session';
-import { declineTutorial, startTutorial, tutorialSeen } from '../tutorial';
 import { Armory } from './Armory';
 import { Supply } from './Supply';
 import { SurviveTab } from './SurviveTab';
@@ -62,18 +62,12 @@ function recordLine(stage: string): string {
  * 위 막대에는 재화가 늘 보인다.
  */
 export function Setup() {
-  // 처음 온 사람에게 한 번만 튜토리얼을 권한다
-  const [welcome, setWelcome] = useState(() => !tutorialSeen());
   const [settings, setSettings] = useState(false);
   const tab = S.tab;
   const meta = metaPort();
   const alerts = meta.alerts();
   const openShop = useContext(OpenShop);
   const balance = premiumOf(getMeta());
-  const decline = (): void => {
-    declineTutorial();
-    setWelcome(false);
-  };
 
   return (
     <div className={`home tab-${tab}`}>
@@ -88,11 +82,8 @@ export function Setup() {
           <Glyph name="token" size={17} /><b>{num(balance.total)}</b><small>기금</small><strong aria-hidden="true">+</strong>
           {getMeta().shop.fresh.length > 0 && <i aria-label="새 패키지" />}
         </button>}
-        {tab === 'destroy' && (
-          <button className="icon-btn" onClick={startTutorial} aria-label="튜토리얼" title="튜토리얼">
-            <Icon name="help" />
-          </button>
-        )}
+        {tab === 'destroy' && <ModeGuideButton mode="destroy" family={S.cfg.family ?? 'bio'} />}
+        {tab === 'survive' && <ModeGuideButton mode="survive" />}
         <button className="icon-btn" onClick={() => setSettings(true)} aria-label="설정" title="설정" data-sfx="open">
           <Icon name="settings" />
         </button>
@@ -121,28 +112,6 @@ export function Setup() {
 
       {settings && <SettingsSheet onClose={() => setSettings(false)} />}
 
-      {welcome && (
-        <div className="scrim">
-          <div className="sheet sheet-center welcome" role="dialog" aria-label="처음 오셨나요?">
-            <div className="sheet-body">
-              <div className="hero-mark" aria-hidden="true">
-                <span />
-              </div>
-              <h2>처음 오셨나요?</h2>
-              <p>먼저 인류를 멸망시키는 쪽을 맡습니다. 방어가 어디서 뚫리는지 알아야 나중에 지구를 지킬 수 있습니다.</p>
-              <p className="dim">2분이면 첫 판의 조작을 익힐 수 있습니다.</p>
-              <div className="welcome-actions">
-                <button className="btn" onClick={decline} data-back="close">
-                  바로 시작
-                </button>
-                <button className="btn primary" onClick={startTutorial} autoFocus>
-                  <Icon name="play" size={16} /> 튜토리얼 시작
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -268,26 +237,40 @@ function StageInfo({ stage }: { stage: StageDef }) {
       )}
       <div className="seg prep-seg" role="group" aria-label="난이도 (세계 준비도)">
         {PREP_ORDER.map((id, k) => (
-          <button key={id} className={id === cfg.prep ? 'on' : ''} aria-pressed={id === cfg.prep} onClick={() => setConfig({ prep: id })}>
+          <button key={id} className={id === cfg.prep ? 'on' : ''} aria-pressed={id === cfg.prep}
+            disabled={!prepUnlocked(stage.id, id)} onClick={() => setConfig({ prep: id })}>
             <span className="pips">
               {[0, 1, 2, 3].map((j) => (
                 <i key={j} className={j <= k ? 'on' : ''} />
               ))}
             </span>
-            {content.preps[id].name}
+            <span>{!prepUnlocked(stage.id, id) && <Icon name="lock" size={10} />} {content.preps[id].name}</span>
           </button>
         ))}
       </div>
       <p className="sbar-note">
         {prep.blurb} <span className="dim">되감기 {prep.tokens}회</span>
       </p>
+      <details className="prep-rewards">
+        <summary>난이도 해금과 연구 보상</summary>
+        <p>이 스테이지의 목표를 달성하면 다음 난이도가 열립니다. 이긴 판에서 발견한 취약점은 증거로 남아 살아남기 대응 카드를 강화합니다. 같은 취약점은 가장 높은 증거만 셉니다.</p>
+        <table>
+          <thead><tr><th scope="col">난이도</th><th scope="col">판 노트</th><th scope="col">첫 승리</th><th scope="col">증거</th></tr></thead>
+          <tbody>{PREP_ORDER.map((id) => {
+            const reward = PREP_RESEARCH[id];
+            return <tr key={id} className={id === cfg.prep ? 'selected' : ''}>
+              <th scope="row">{content.preps[id].name}</th><td>×{reward.notesMultiplier}</td><td>+{reward.firstClearNotes} 노트</td><td>{reward.knowledgeLevel}</td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </details>
     </section>
   );
 }
 
 /** 시작 단추와 이 스테이지의 기록 (늘 화면 아래에 보인다) */
 function StartDock({ stage }: { stage: StageDef }) {
-  const open = stageUnlocked(stage.id);
+  const open = stageUnlocked(stage.id) && prepUnlocked(stage.id, S.cfg.prep);
   // 화면에 보이는 스테이지로 연다 (설정에 스테이지가 비어 있으면 첫 스테이지가 골라진 것처럼 보이므로)
   const start = (): void => {
     if (S.cfg.stage !== stage.id) selectStage(stage.id);

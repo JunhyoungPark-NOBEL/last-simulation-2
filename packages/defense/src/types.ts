@@ -486,6 +486,8 @@ export interface DefConfig {
   seed: number;
   /** 도감의 취약점 id. 카드가 열리고 등급이 정해진다 */
   found?: string[];
+  /** 발견한 기본 취약점별로 검증한 가장 높은 방어 지식(1~4). 옛 저장은 각각 1이다. */
+  evidence?: Readonly<Record<string, number>>;
   /** 방어선 밖에서 들어오는 강화 (기본 NO_BONUS) */
   bonus?: Partial<DefenseBonus>;
   /** 연습: 물결이 저절로 오지 않는다 (시험·길잡이용) */

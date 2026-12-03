@@ -42,7 +42,8 @@ import { Icon } from '../components/Icons';
 import { RewardList } from '../components/RewardList';
 import { PackUnlockLine } from './Shop';
 import type { IconName } from '../components/Icons';
-import { backToSurvive, levelRec } from '../defenseStore';
+import { backToSurvive } from '../defenseStore';
+import { isDefenseTutorial } from '../tutorial';
 import type { DefRecordResult } from '../defenseStore';
 import type { RewardLine } from '@lr/meta';
 import {
@@ -70,7 +71,6 @@ import {
  */
 
 const CARD_ICON: Record<CardKind, IconName> = { reveal: 'eye', seal: 'lock', weak: 'target', unlock: 'coin' };
-const COACH_KEY = 'ls2.defense.coach';
 const TOAST_MS = 2600;
 
 const reduced = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -118,22 +118,6 @@ export function DefenseScreen() {
   return <DefenseRun key={D.run} />;
 }
 
-function coachDone(): boolean {
-  try {
-    return localStorage.getItem(COACH_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-function saveCoach(): void {
-  try {
-    localStorage.setItem(COACH_KEY, '1');
-  } catch {
-    // 저장하지 못해도 이번 판에서는 다시 뜨지 않는다
-  }
-}
-
 const clamp = (x: number, a: number, b: number): number => (b < a ? (a + b) / 2 : x < a ? a : x > b ? b : x);
 
 function DefenseRun() {
@@ -164,8 +148,7 @@ function DefenseRun() {
   const [camTick, setCamTick] = useState(0);
   const [showEnd, setShowEnd] = useState(false);
   const [freshOff, setFreshOff] = useState<EnemyId[]>([]);
-  const coachOn = useMemo(() => w.cfg.level === 'c1-01' && !levelRec('c1-01') && !coachDone(), [w]);
-  const [step, setStep] = useState<number>(coachOn ? 0 : 3);
+  const [step, setStep] = useState<number>(() => isDefenseTutorial(w) ? 0 : 3);
   const toastId = useRef(0);
   const jamAt = useRef(-1e9);
   /** 이 판에서 방어막이 막은 적이 있는가 (처음 한 번만 알린다) */
@@ -174,8 +157,7 @@ function DefenseRun() {
   // 길잡이 첫 단계에서는 시간이 흐르지 않는다
   useEffect(() => {
     setHold(HOLD_COACH, step === 0);
-    if (step >= 3 && coachOn) saveCoach();
-  }, [step, coachOn]);
+  }, [step]);
   useEffect(() => () => setHold(HOLD_COACH, false), []);
   // 셋째 단계(수호자 기술)는 기술을 쓸 수 있게 된 뒤에 띄운다: 웨이브가 막 시작하면 곁에 위협이 없어 눌러도 막힌다.
   // 한 번 띄우면 9초 뒤 닫고, 30초가 지나도 쓸 수 있게 되지 않으면 띄우지 않고 넘어간다 (새 위협 안내가 기다리지 않게)

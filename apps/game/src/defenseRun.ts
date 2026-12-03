@@ -182,11 +182,13 @@ export function setDefDraw(fn: DrawFn | null): void {
 
 /** 레벨을 열고 판 화면으로 간다. 멸망 설계에서 찾은 취약점이 카드를 열고, 강화한 장비 · 인물이 판에 들어간다 */
 export function startDefense(level: string, hard: boolean): void {
+  const { found, evidence } = knowledge();
   D.world = createDefense({
     level,
     hard,
     seed: (Math.random() * 2 ** 31) >>> 0,
-    found: knowledge().found,
+    found,
+    evidence,
     bonus: metaBonus(),
   });
   D.level = level;

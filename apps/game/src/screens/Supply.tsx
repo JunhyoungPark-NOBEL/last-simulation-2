@@ -9,6 +9,7 @@ import { OpenShop } from '../shopNavigation';
 import type { BoxOdds, CostLine, CurrencyId, ItemFamily, PullResult } from '@lr/meta';
 import { sfx } from '../audio';
 import { Crate } from '../components/Crate';
+import { CurrencyIcon } from '../components/ShopGoodsArt';
 import { Glyph } from '../components/Glyphs';
 import { Art } from '../components/ItemArt';
 import { Icon } from '../components/Icons';
@@ -46,7 +47,7 @@ const convText = (r: PullResult, short = false): string | undefined =>
 function CostTag({ c }: { c: CostLine }) {
   return (
     <span className={`sup-cost c-${c.currency}${c.have < c.need ? ' short' : ''}`}>
-      <Glyph name={c.icon} size={14} />
+      <CurrencyIcon id={c.currency} glyph={c.icon} size={15} />
       {c.name} {num(c.need)}
     </span>
   );

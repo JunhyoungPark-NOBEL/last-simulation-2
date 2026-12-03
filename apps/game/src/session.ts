@@ -3,7 +3,7 @@ import { AGENCY_LOST, AI_TUNE, callVerdict, choose, cloneWorld, createWorld, fam
 import type { LogEntry, PrepId, RunConfig, Verdict, World } from '@lr/sim-core';
 import { ALERT_NAME, OUTCOME_NAME, content, eventText, formatLog, phaseName } from '@lr/content';
 import type { RewardLine } from '@lr/meta';
-import { familyStages, knowledge, loadCodex, recordRun, rememberChoice } from './codex';
+import { availablePrep, familyStages, frontierStage, knowledge, loadCodex, recordRun, rememberChoice, stageUnlocked } from './codex';
 import type { RunRecord } from './codex';
 import { sfx, stinger } from './audio';
 import { grantDestroy, isForfeit, newRunId } from './metaStore';
@@ -71,7 +71,15 @@ const MAX_CHECKPOINTS = 10;
 function initialConfig(): RunConfig {
   const last = loadCodex().last;
   const st = content.stages.find((s) => s.id === (last?.stage ?? 'ai-1')) ?? content.stages[0];
-  return { seed: 2031, prep: last?.prep ?? 'complacent', originId: st.origin, startRegion: st.region, family: st.family, stage: st.id };
+  return stageConfig({ seed: 2031, prep: last?.prep ?? 'complacent', originId: st.origin, startRegion: st.region, family: st.family, stage: st.id });
+}
+
+/** 시작 화면 이외의 진입점(다시 하기·다음 스테이지·지난 선택)에도 같은 열림 규칙을 적용한다. */
+function stageConfig(cfg: RunConfig): RunConfig {
+  if (!cfg.stage) return cfg;
+  const requested = content.stages.find(s => s.id === cfg.stage);
+  const stage = requested ?? frontierStage(cfg.family ?? 'ai') ?? content.stages[0];
+  return { ...cfg, family: stage.family, stage: stage.id, originId: stage.origin, startRegion: stage.region, prep: availablePrep(stage.id, cfg.prep) };
 }
 
 export const S: Session = {
@@ -173,13 +181,14 @@ export function setScreen(screen: Screen): void {
 }
 
 export function setConfig(patch: Partial<RunConfig>): void {
-  S.cfg = { ...S.cfg, ...patch };
+  S.cfg = stageConfig({ ...S.cfg, ...patch });
   const origin = famContent(content, S.cfg.family ?? 'bio').origins.find((o) => o.id === S.cfg.originId);
   const region = content.regions.find((r) => r.id === S.cfg.startRegion);
   if (origin && region && region.science < origin.minScience) {
     const ok = content.regions.find((r) => r.science >= origin.minScience);
     if (ok) S.cfg.startRegion = ok.id;
   }
+  if (S.cfg.stage && (patch.prep || patch.stage)) rememberChoice(S.cfg.family ?? 'bio', S.cfg.stage, S.cfg.prep);
   emit();
 }
 
@@ -187,12 +196,20 @@ export function setConfig(patch: Partial<RunConfig>): void {
 export function selectStage(id: string): void {
   const st = content.stages.find((s) => s.id === id);
   if (!st) return;
-  S.cfg = { ...S.cfg, family: st.family, stage: st.id, originId: st.origin, startRegion: st.region };
+  S.cfg = stageConfig({ ...S.cfg, stage: st.id });
+  S.error = '';
   rememberChoice(st.family, st.id, S.cfg.prep);
   emit();
 }
 
 export function startRun(): void {
+  loadCodex(true);
+  S.cfg = stageConfig(S.cfg);
+  if (S.cfg.stage && !stageUnlocked(S.cfg.stage)) {
+    S.error = '앞 스테이지의 목표를 달성하면 시작할 수 있습니다.';
+    emit();
+    return;
+  }
   if (S.cfg.stage) rememberChoice(S.cfg.family ?? 'bio', S.cfg.stage, S.cfg.prep);
   try {
     S.world = createWorld(content, S.cfg);
@@ -577,13 +594,22 @@ export function again(): void {
   startRun();
 }
 
-/** 같은 갈래의 다음 스테이지로 (같은 준비도) */
+/** 다음 스테이지에서 열려 있는 범위 안에 원래 준비도를 맞춘다. */
 export function nextStage(): void {
   const cur = content.stages.find((s) => s.id === S.cfg.stage);
   if (!cur) return;
   const nxt = familyStages(cur.family).find((s) => s.order === cur.order + 1);
-  if (!nxt) return;
+  if (!nxt || !stageUnlocked(nxt.id)) return;
   selectStage(nxt.id);
+  startRun();
+}
+
+/** 결과에서 방금 열린 준비도로 같은 스테이지를 다시 연다. */
+export function nextDifficulty(): void {
+  const prep = S.record?.unlockedPrep;
+  const cfg = S.world?.cfg;
+  if (!cfg?.stage || !prep || !stageUnlocked(cfg.stage) || availablePrep(cfg.stage, prep) !== prep) return;
+  S.cfg = stageConfig({ ...cfg, prep, seed: cfg.seed + 1 });
   startRun();
 }
 

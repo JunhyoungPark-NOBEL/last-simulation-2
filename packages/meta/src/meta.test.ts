@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as defense from '@lr/defense';
+import { CLASS } from '@lr/survival';
 import { NO_BONUS, type DefenseBonus } from '@lr/defense';
 import {
   BOX,
@@ -170,6 +171,8 @@ describe('자료', () => {
 
   it('과학자는 방어선의 수호자와 같다', () => {
     expect([...SCIENTIST_IDS].sort()).toEqual([...defense.GUARDIANS].sort());
+    for (const scientist of SCIENTISTS) expect(scientist.person).toBe(CLASS[scientist.id].person);
+    expect(SCIENTISTS.filter(scientist => scientist.grade === 4).map(scientist => scientist.person)).toEqual(['준형', '해리']);
   });
 
   it('시설·위협 성질의 이름은 방어선의 것을 그대로 쓴다', () => {
@@ -777,6 +780,22 @@ describe('보상: 방어선', () => {
 });
 
 describe('보상: 멸망 설계 · 도감 · 모음', () => {
+  it('난이도 첫 클리어 노트는 스테이지마다 한 번씩이며, 첫 클리어 보급권 장부와 별개다', () => {
+    let state = fresh();
+    state.claimed['des:ai-1:first'] = 1; // 이전 버전에서 스테이지 첫 보급권을 이미 받았다
+    for (const [prep, amount] of [['complacent', 2], ['current', 4], ['awakened', 7], ['fortress', 12]] as const) {
+      const request = { stageId: 'ai-1', prep, band: 'D' as const, cleared: true };
+      const loss = ok(grantDestroyResult(state, { ...request, cleared: false }));
+      expect(loss.rewards.some(r => r.first)).toBe(false);
+      const win = ok(grantDestroyResult(loss.state, request));
+      expect(win.rewards.filter(r => r.first)).toMatchObject([{ id: 'notes', amount }]);
+      const repeat = ok(grantDestroyResult(win.state, request));
+      expect(repeat.rewards.some(r => r.first)).toBe(false);
+      state = repeat.state;
+    }
+    expect(state.wallet.ticket).toBe(0);
+  });
+
   it('멸망 설계는 연구 노트와 공용 보급권을 지급하고 이전 등급 보상 장부를 지킨다', () => {
     const s = fresh();
     s.claimed['des:bio-6:fortress:B'] = 1;

@@ -9,7 +9,7 @@ import type { CardId, CardOffer } from './types';
  * 한 판에 둘(강화로 넷까지)을 가져간다. 공개·봉인은 누르는 카드, 약점·할인은 판 내내 켜져 있다.
  * 짝짓기 순서: ① 알려진 id → ② 그 취약점의 갈래(cat, 계열을 고려) → ③ id 의 낱말 → ④ id 머리(ai_·war_) → ⑤ 봉인.
  * 반역·전쟁 취약점(ai_*, war_*)은 다른 담당이 채우는 중이라, 처음 보는 id 도 늘 어떤 카드로 이어진다.
- * 같은 카드를 여는 취약점이 많을수록 카드 등급이 오른다 (1개 → 1, 2~3개 → 2, 4개 이상 → 3).
+ * 같은 카드를 여는 취약점의 방어 지식을 합쳐 등급을 정한다 (1점 → 1, 2~3점 → 2, 4점 이상 → 3).
  * 취약점이 하나도 없어도 시작 카드 넷은 늘 쓸 수 있다.
  */
 
@@ -160,13 +160,13 @@ export function cardForDiscovery(rawId: string): CardId {
   return 'sealOne';
 }
 
-/** 카드 등급: 여는 취약점 수 1 → 1, 2~3 → 2, 4 이상 → 3 */
-export function cardLevel(sources: number): number {
-  return sources >= 4 ? 3 : sources >= 2 ? 2 : 1;
+/** 카드 등급은 지식 2점과 4점에서 한 단계 오른다. */
+export function cardLevel(points: number): number {
+  return points >= 4 ? 3 : points >= 2 ? 2 : 1;
 }
 
-/** 도감(찾은 취약점 id)에서 열린 카드들. 시작 카드는 늘 들어 있다 */
-export function cardOffers(found: Iterable<string> = []): CardOffer[] {
+/** 도감에 실제로 있는 발견만 근거가 된다. 같은 취약점의 여러 권역·여러 판은 한 번만 센다. */
+export function cardOffers(found: Iterable<string> = [], evidence: Readonly<Record<string, number>> = {}): CardOffer[] {
   const from = new Map<CardId, Set<string>>();
   for (const raw of found) {
     if (typeof raw !== 'string' || !raw) continue;
@@ -181,7 +181,11 @@ export function cardOffers(found: Iterable<string> = []): CardOffer[] {
     const starter = STARTER_CARDS.includes(id);
     if (!src && !starter) continue;
     const list = src ? [...src].sort() : [];
-    out.push({ id, level: list.length ? cardLevel(list.length) : 1, from: list, starter: starter && !src });
+    const points = list.reduce((sum, base) => {
+      const weight = evidence[base];
+      return sum + (Number.isInteger(weight) && weight >= 1 && weight <= 4 ? weight : 1);
+    }, 0);
+    out.push({ id, level: cardLevel(points), from: list, starter: starter && !src });
   }
   return out;
 }

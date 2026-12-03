@@ -34,11 +34,12 @@ describe('뒤로 가기 표시', () => {
     expect(count('components/Hud.tsx', 'data-back="close"')).toBe(1);
     expect(count('components/Hud.tsx', 'data-back="step"')).toBe(1);
     expect(count('components/Hud.tsx', 'data-back="menu"')).toBe(1);
-    // 강화 창 셋의 닫기와 「정보로 돌아가기」, 보급 창 둘의 닫기, 처음 온 사람의 환영 창 「바로 시작」
+    // 강화 창과 보급 창, 두 모드에서 선택해서 여는 튜토리얼
     expect(count('screens/Armory.tsx', 'data-back="close"')).toBe(3);
     expect(count('screens/Armory.tsx', 'data-back="step"')).toBe(1);
     expect(count('screens/Supply.tsx', 'data-back="close"')).toBe(2);
-    expect(count('screens/Setup.tsx', 'data-back="close"')).toBe(1);
+    expect(count('screens/Setup.tsx', '<ModeGuideButton')).toBe(2);
+    expect(count('components/ModeGuide.tsx', 'data-back="close"')).toBe(1);
     // 살아남기: 지은 시설 창 · 수호자 옮기기 안내 · 멈춤 창의 닫기, 멈춤 창 확인 물음의 「취소」, 자리 메뉴, 결과 창의 「레벨 목록」
     expect(count('screens/Defense.tsx', 'data-back="close"')).toBe(3);
     expect(count('screens/Defense.tsx', 'data-back="step"')).toBe(1);

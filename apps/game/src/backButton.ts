@@ -81,7 +81,7 @@ function closeScrim(scrim: HTMLElement): BackResult {
   // 확인 물음(판 메뉴의 판정 받기 · 처음으로, 살아남기 멈춤 창의 다시 시작 · 그만두기)의 「취소」, 강화 창의 합성 · 별 · 분해 → 정보
   if (press(scrim.querySelector('[data-back="step"]'))) return 'step';
   const menu = !!scrim.querySelector('[data-sheet="menu"]');
-  // 창의 닫기 단추. 처음 온 사람의 환영 창에는 닫기 단추가 없다: 「바로 시작」이 그 자리다
+  // 현재 창의 닫기 단추
   if (!press(scrim.querySelector('[data-back="close"]'))) {
     // 모르는 창: 바깥의 어두운 바탕을 누른 것처럼
     scrim.click();

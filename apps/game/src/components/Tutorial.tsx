@@ -73,7 +73,8 @@ export function Tutorial() {
 
   if (!st) return null;
   const action = !!st.done;
-  const n = STEPS.indexOf(st) + 1;
+  const total = STEPS.length - 1;
+  const n = Math.min(total, STEPS.indexOf(st) + 1);
   const hole = box && target ? { x: Math.max(0, box.x - PAD), y: Math.max(0, box.y - PAD), w: box.w + PAD * 2, h: box.h + PAD * 2 } : null;
 
   const W = Math.min(340, vp.w - 24);
@@ -102,7 +103,7 @@ export function Tutorial() {
   }
 
   return (
-    <div className="tut" role="dialog" aria-label={`튜토리얼 ${n}/${STEPS.length}: ${st.title}`}>
+    <div className="tut" role="dialog" aria-label={`튜토리얼 ${n}/${total}: ${st.title}`}>
       {/* 누를 수 없는 자리를 막는다 */}
       {hole && action && (
         <>
@@ -120,7 +121,7 @@ export function Tutorial() {
         {arrow && <i className={`tut-arrow ${arrow.side}`} style={arrow.style} />}
         <div className="tut-top">
           <span className="tut-step">
-            {n} / {STEPS.length}
+            {n} / {total}
           </span>
           <button className="tut-skip" onClick={endTutorial}>
             건너뛰기

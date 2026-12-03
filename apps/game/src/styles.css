@@ -3049,35 +3049,12 @@ small {
   }
 }
 
-/* 시작 화면의 튜토리얼 버튼과 환영 창 */
+/* 시작 화면 동작 단추 */
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 6px;
-}
-.welcome .sheet-body {
-  align-items: center;
-  gap: 10px;
-  padding: 28px 24px 22px;
-  text-align: center;
-}
-.welcome .hero-mark {
-  margin-bottom: 4px;
-}
-.welcome h2 {
-  font-size: 22px;
-}
-.welcome p {
-  max-width: 320px;
-  line-height: 1.6;
-}
-.welcome-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
-  margin-top: 12px;
 }
 @media (max-width: 900px) {
   .hero-actions {

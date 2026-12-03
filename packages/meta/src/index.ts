@@ -47,6 +47,7 @@ export {
   SAME_DEF_BELOW,
   CAP,
   CODEX_STEPS,
+  PREP_RESEARCH,
   COLLECTION_STEPS,
   isScientist,
   isLeader,
