@@ -1,0 +1,179 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buyWithPremium, CASH_PRODUCTS, clearTestPurchases, createMeta, grantPurchase, loadMeta, markUnlocks,
+  packValue, PREMIUM_ITEMS, premiumOf, premiumPullQuote, pull, pullWithPremium, seenShop, shopView, UNIT_PRICE,
+} from './index';
+import type { Cmd, MetaState, PaidRecord } from './index';
+
+const day = '2026-12-03';
+function success<T>(out: Cmd<T>) {
+  if (!out.ok) throw new Error(out.reason);
+  return out;
+}
+function grant(s: MetaState, productId: string, token: string, mode: PaidRecord['mode'] = 'test') {
+  return success(grantPurchase(s, { productId, token, mode, time: 10 }));
+}
+
+describe('상점 상품과 패키지', () => {
+  it('큰 기금 단계일수록 단가가 내려가고 기본량과 덤이 안내한 합계와 일치한다', () => {
+    let previous = Infinity;
+    const funds = CASH_PRODUCTS.filter(p => p.kind === 'consumable');
+    expect(funds.map(p => p.priceKrw)).toEqual([1200, 5900, 12000, 33000, 59000, 119000]);
+    for (const p of funds) {
+      const [base, bonus] = p.grants;
+      const total = base.amount + (bonus?.amount ?? 0);
+      expect(p.id).toBe(`premium_${total}`);
+      expect(Math.round(100 * (bonus?.amount ?? 0) / base.amount)).toBeLessThanOrEqual(25);
+      expect(p.priceKrw / total).toBeLessThan(previous);
+      previous = p.priceKrw / total;
+    }
+  });
+  it('내용물을 실제 최저 교환가로 계산하면 약속한 10 · 7 · 5배가 된다', () => {
+    expect(UNIT_PRICE).toEqual({ ticket: 90, special: 270, plans: 5, notes: 5, funds: 0.025 });
+    const packs = CASH_PRODUCTS.filter(p => p.kind === 'once');
+    expect(packs.map(p => p.claim)).toEqual([10, 7, 5]);
+    expect(packs.map(p => packValue(p.id).value)).toEqual([1200, 9250, 19000]);
+    for (const p of packs) {
+      const { ratio, lines } = packValue(p.id);
+      expect(ratio).toBeGreaterThanOrEqual(p.claim!);
+      expect(ratio).toBeLessThan(p.claim! + 0.05);
+      for (const line of lines) {
+        const costs = PREMIUM_ITEMS.filter(i => i.grants[0].id === line.id).map(i => i.price / i.grants[0].amount);
+        expect(line.value).toBe(line.amount * Math.min(...costs));
+      }
+    }
+  });
+  it('같은 토큰은 한 번만 처리하며 시험은 전액 시험 칸에 넣는다', () => {
+    const before = createMeta(9);
+    const first = grant(before, 'premium_620', 'test-a');
+    const again = grant(first.state, 'premium_620', 'test-a');
+    expect(again.state).toBe(first.state);
+    expect(again.duplicate).toBe(true);
+    expect(again.rewards).toEqual([]);
+    expect(premiumOf(before).total).toBe(0);
+    expect(premiumOf(first.state)).toEqual({ test: 620, paid: 0, bonus: 0, total: 620 });
+    expect(first.state.shop.log[0]).toMatchObject({ no: 'TEST-000001', premium: 620, product: 'premium_620' });
+  });
+  it('패키지를 복원하며 같은 방식의 다른 토큰으로는 다시 지급하지 않는다', () => {
+    const s = createMeta(2);
+    const first = grant(s, 'pack_starter', 'test-1').state;
+    expect(first.shop.unlocked).toContain('pack_starter');
+    expect(first.wallet.ticket).toBe(s.wallet.ticket + 10);
+    const again = grant(first, 'pack_starter', 'test-2');
+    expect(again.duplicate).toBe(true);
+    expect(again.state.claimed['pay:test-2']).toBe(1);
+    expect(again.state.wallet).toEqual(first.wallet);
+    const real = grant(again.state, 'pack_starter', 'play-1', 'play');
+    expect(real.state.wallet.ticket).toBe(s.wallet.ticket + 20);
+    expect(real.state.shop.owned.pack_starter.mode).toBe('play');
+    expect(grant(real.state, 'pack_starter', 'test-3').duplicate).toBe(true);
+  });
+  it('기금은 시험 → 무상 → 유상 순서로 쓰고 확인 없이 보급에 빠지지 않는다', () => {
+    let s = grant(createMeta(1), 'premium_620', 'real1', 'play').state;
+    expect(s.shop.premium).toEqual({ test: 0, bonus: 30, paid: 590 });
+    s.shop.premium.test = 60;
+    const before = structuredClone(s);
+    const bought = success(buyWithPremium(s, 'ticket_1', day, 12));
+    expect(bought.state.shop.premium).toEqual({ test: 0, bonus: 0, paid: 580 });
+    expect(bought.state.wallet.ticket).toBe(s.wallet.ticket + 1);
+    expect(s).toEqual(before);
+    s.wallet.medals = s.wallet.ticket = 0;
+    expect(pull(s, 'gear', 1)).toMatchObject({ ok: false, code: 'NO_FUNDS' });
+  });
+  it('세 재료의 일일 한도는 독립이며 자정 뒤 새 몫을 준다', () => {
+    let s = grant(createMeta(1), 'premium_1320', 'test-day').state;
+    for (let i = 0; i < 3; i++) s = success(buyWithPremium(s, 'notes_20', day, i)).state;
+    expect(s.shop.today).toEqual({ notes_20: 3 });
+    expect(shopView(s, day).remaining.plans_20).toBe(3);
+    expect(shopView(s, day).remaining.notes_20).toBe(0);
+    const before = structuredClone(s);
+    expect(buyWithPremium(s, 'notes_20', day, 5)).toMatchObject({ ok: false, code: 'MAXED' });
+    expect(s).toEqual(before);
+    expect(shopView(s, '2026-12-04').remaining.notes_20).toBe(3);
+    s = success(buyWithPremium(s, 'plans_20', '2026-12-04', 7)).state;
+    expect(s.shop.today).toEqual({ plans_20: 1 });
+  });
+});
+
+describe('보급권 부족분과 저장', () => {
+  it('보급권 7장에 3장만 보태어 기존 10회 보급과 동일한 결과·천장을 기록한다', () => {
+    const s = grant(createMeta(42), 'premium_1320', 'test-pull').state;
+    s.wallet.ticket = 7;
+    s.wallet.medals = 80;
+    expect(premiumPullQuote(s, 'gear', 10)).toEqual({ currency: 'ticket', bought: 3, spent: 300, shortage: 0 });
+    const normal = structuredClone(s);
+    normal.wallet.ticket += 3;
+    const reference = success(pull(normal, 'gear', 10));
+    const bought = success(pullWithPremium(s, 'gear', 10, day, 1));
+    expect(bought.results).toEqual(reference.results);
+    expect(bought.state.boxes).toEqual(reference.state.boxes);
+    expect(bought.state.rng).toBe(reference.state.rng);
+    expect(bought.state.shop.log.at(-1)).toMatchObject({ premium: -300, grants: [{ id: 'ticket', amount: 3 }] });
+    expect(bought.state.wallet.ticket).toBe(0);
+    expect(bought.state.wallet.medals).toBe(80);
+    expect(s.wallet.ticket).toBe(7);
+  });
+  it('열 장 값·기금 부족·무료로 열 수 있는 경우를 다시 확인한다', () => {
+    const s = createMeta(42);
+    s.wallet.special = s.wallet.medals = 0;
+    s.shop.premium.test = 2220;
+    expect(premiumPullQuote(s, 'special', 10)).toMatchObject({ bought: 10, spent: 2700, shortage: 480 });
+    expect(pullWithPremium(s, 'special', 10, day, 1)).toMatchObject({ ok: false, reason: '기금이 480 모자랍니다.' });
+    s.wallet.medals = 2700;
+    expect(premiumPullQuote(s, 'special', 10).spent).toBe(0);
+    expect(pullWithPremium(s, 'special', 10, day, 1)).toMatchObject({ ok: false, code: 'RULE' });
+    expect(s.shop.log).toEqual([]);
+  });
+  it('기존 저장을 유지하고 모르는 항목, 잘못된 수치와 오래된 기록을 정리한다', () => {
+    const current = grant(createMeta(78), 'premium_620', 'tx1').state;
+    const { shop: oldShop, ...old } = current;
+    const legacy = loadMeta({ ...old, claimed: { ...old.claimed, 'def:n:c1-01:s1': 1 } });
+    expect(legacy.v).toBe(old.v);
+    expect(legacy.wallet).toEqual(old.wallet);
+    expect(legacy.shop.fresh).toEqual(['pack_starter']);
+    expect(loadMeta(JSON.parse(JSON.stringify(current)))).toEqual(current);
+    const bad = loadMeta({ ...current, shop: {
+      ...oldShop, premium: { test: -1, bonus: 1.9, paid: '0' },
+      owned: { unknown: { mode: 'test' } }, day, today: { notes_20: 9, plans_20: -1, junk: 500 },
+      log: [...Array(120).fill(oldShop.log[0]), { ...oldShop.log[0], product: 'unknown' }],
+      unlocked: ['pack_adv', '__proto__'], fresh: ['junk', 'pack_mid', 'pack_adv'], account: 'invalid',
+    } });
+    expect(bad.shop.premium).toEqual({ test: 0, bonus: 1, paid: 0 });
+    expect(bad.shop.owned).toEqual({});
+    expect(bad.shop.today).toEqual({ notes_20: 3 });
+    expect(bad.shop.unlocked).toEqual(['pack_adv']);
+    expect(bad.shop.fresh).toEqual(['pack_adv']);
+    expect(bad.shop.log).toHaveLength(100);
+    expect(bad.shop.account).toBe('');
+    expect(loadMeta({ ...current, shop: { ...bad.shop, day: '2026-02-31' } }).shop.today).toEqual({});
+  });
+  it('각 모드의 첫 클리어로 패키지를 열고 상점을 보면 새 표시만 비운다', () => {
+    let s = createMeta(7);
+    let d = createMeta(8);
+    for (const [i, pack] of ['pack_starter', 'pack_mid', 'pack_adv'].entries()) {
+      s.claimed[`def:n:${['c1-01', 'c2-10', 'c3-10'][i]}:s1`] = 1;
+      const required = [1, 6, 12][i];
+      for (let n = 0; n < required; n++) d.claimed[`des:${n < 6 ? 'bio' : 'ai'}-${1 + n % 6}:first`] = 1;
+      s = markUnlocks(s);
+      d = markUnlocks(d);
+      expect(s.shop.fresh).toEqual([pack]);
+      expect(d.shop.fresh).toEqual([pack]);
+      s = seenShop(s);
+      d = seenShop(d);
+      expect(markUnlocks(d).shop.fresh).toEqual([]);
+      expect(d.shop.unlocked).toEqual(s.shop.unlocked);
+    }
+  });
+  it('시험 구매 지우기는 시험 잔액과 소유권만 지우고 지급한 물건을 유지한다', () => {
+    let s = grant(createMeta(123), 'pack_starter', 'test-p').state;
+    s = grant(s, 'premium_620', 'test-f').state;
+    s = grant(s, 'premium_620', 'real-f', 'play').state;
+    const cleaned = clearTestPurchases(s);
+    expect(cleaned.wallet).toEqual(s.wallet);
+    expect(cleaned.shop.owned).toEqual({});
+    expect(cleaned.shop.unlocked).toContain('pack_starter');
+    expect(cleaned.shop.log.map(e => e.mode)).toEqual(['play']);
+    expect(cleaned.shop.premium).toEqual({ test: 0, paid: 590, bonus: 30 });
+    expect(grant(cleaned, 'premium_620', 'test-f').duplicate).toBe(true);
+  });
+});

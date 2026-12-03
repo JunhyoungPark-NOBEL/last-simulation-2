@@ -269,8 +269,8 @@ export interface MetaPort {
 }
 
 const PURSES: Record<Tab, CurrencyId[]> = {
-  destroy: ['funds', 'medals', 'ticket'],
-  survive: ['ticket', 'medals', 'funds'],
+  destroy: ['notes', 'ticket', 'special'],
+  survive: ['medals', 'funds', 'plans'],
   supply: ['ticket', 'medals', 'special'],
   armory: ['funds', 'plans', 'notes'],
 };

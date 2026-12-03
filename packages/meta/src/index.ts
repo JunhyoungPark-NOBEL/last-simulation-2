@@ -53,6 +53,7 @@ export {
   charGrade,
 } from './data';
 export { META_VERSION, createMeta, loadMeta, isFail, charUid, parseCharUid } from './state';
+export * from './shop';
 export { boxOdds, effectiveRates, pityStatus, pullCost, pull, sparkOptions, spark, rollBatch } from './gacha';
 export type { BoxOdds, OddsGrade, OddsItem, PityLine, PityStatus, PullOk, SparkOption } from './gacha';
 export {

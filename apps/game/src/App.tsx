@@ -5,6 +5,7 @@ import { DefenseScreen } from './screens/Defense';
 import { Play } from './screens/Play';
 import { Result } from './screens/Result';
 import { Setup } from './screens/Setup';
+import { ShopHost } from './screens/Shop';
 import { S, useSession } from './session';
 
 export function App() {
@@ -22,7 +23,7 @@ export function App() {
   }, [version]);
 
   return (
-    <>
+    <ShopHost>
       {S.screen === 'play' ? (
         <Play version={version} />
       ) : S.screen === 'result' ? (
@@ -33,6 +34,6 @@ export function App() {
         <Setup />
       )}
       <Tutorial />
-    </>
+    </ShopHost>
   );
 }

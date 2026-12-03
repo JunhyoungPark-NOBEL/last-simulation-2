@@ -1,4 +1,9 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { premiumOf, num } from '@lr/meta';
+import { OpenShop } from '../shopNavigation';
+import { getMeta } from '../metaStore';
+import { shopEnabled } from '../pay';
+import { Glyph } from '../components/Glyphs';
 import { BAND_FLOOR, BAND_GATE, BAND_LABEL, BANDS, OUTCOME_RANK } from '@lr/sim-core';
 import type { Family, StageDef } from '@lr/sim-core';
 import { content, FAMILY_BLURB, FAMILY_NAME, goalText, PREP_ORDER, regionNameOf } from '@lr/content';
@@ -63,6 +68,8 @@ export function Setup() {
   const tab = S.tab;
   const meta = metaPort();
   const alerts = meta.alerts();
+  const openShop = useContext(OpenShop);
+  const balance = premiumOf(getMeta());
   const decline = (): void => {
     declineTutorial();
     setWelcome(false);
@@ -77,6 +84,10 @@ export function Setup() {
             <Purse key={p.id} id={p.id} glyph={p.icon} name={p.name} amount={p.amount} hint={p.desc} />
           ))}
         </div>
+        {shopEnabled && <button className={`purse premium-chip${balance.test ? ' test' : ''}`} aria-label="상점 열기" onClick={() => openShop()}>
+          <Glyph name="token" size={17} /><b>{num(balance.total)}</b><small>기금</small><strong aria-hidden="true">+</strong>
+          {getMeta().shop.fresh.length > 0 && <i aria-label="새 패키지" />}
+        </button>}
         {tab === 'destroy' && (
           <button className="icon-btn" onClick={startTutorial} aria-label="튜토리얼" title="튜토리얼">
             <Icon name="help" />

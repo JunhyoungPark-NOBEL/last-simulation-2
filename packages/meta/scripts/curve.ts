@@ -1,16 +1,30 @@
 /**
- * 성장 곡선 표를 찍는다:  npx tsx packages/meta/scripts/curve.ts [--sim] [시드…]
+ * 성장 곡선 표를 찍는다:  npx tsx packages/meta/scripts/curve.ts [--sim] [--payer] [시드…]
  * 시드를 여럿 주면 평균도 함께 찍는다. 두 모드 모두 1배속으로 보아 방어선 한 판 5분 · 멸망 설계 한 판 30분이다 (src/curve.ts 의 기본값).
  * --sim: 판의 승패를 모형 대신 방어선 봇(@lr/defense runBot)으로 정한다. 시드마다 10~20초 걸린다. 이쪽이 기준이다.
  */
 import { MAX_FOUND, runBot } from '@lr/defense';
 import { simulate, type CurveRow, type Fight } from '../src/curve';
+import { grantPurchase, markUnlocks } from '../src/shop';
+import type { MetaState } from '../src/types';
 
 const args = process.argv.slice(2);
 const sim = args.includes('--sim');
+const payer = args.includes('--payer');
 const seeds = args.map(Number).filter((x) => Number.isFinite(x));
 const list = seeds.length ? seeds : [7];
 const HOURS = [1, 3, 5, 10, 15, 25, 40, 60];
+
+function buyPacks(state: MetaState, elapsedMinutes: number): MetaState {
+  let next = markUnlocks(state);
+  for (const id of next.shop.unlocked) {
+    if (next.shop.owned[id]) continue;
+    const r = grantPurchase(next, { productId: id, token: 'payer-test-' + id, time: elapsedMinutes * 60_000, mode: 'test' });
+    if (!r.ok) throw new Error(r.reason);
+    next = r.state;
+  }
+  return next;
+}
 
 /** 드러낸 취약점 가짓수 → 방어선 카드에 넘길 id (가짓수 60 이면 예시 목록 전부) */
 const foundIds = (n: number): string[] => MAX_FOUND.slice(0, Math.round(MAX_FOUND.length * Math.min(1, n / 60)));
@@ -30,10 +44,20 @@ const chapters = (r: CurveRow): string =>
   `보통 ${r.byChapter.map((n, k) => `${k + 1}장 ${n}`).join(' · ')} | 어려움 ${r.hardByChapter.map((n, k) => `${k + 1}장 ${n}`).join(' · ')}`;
 
 console.log(sim ? '판의 승패: 방어선 봇' : '판의 승패: 모형');
+console.log(payer ? '계정: 열리면 패키지 세 종류를 각각 한 번 받음' : '계정: 무료 플레이');
 const all: CurveRow[][] = [];
+const finishes: number[] = [];
 for (const seed of list) {
   const t0 = Date.now();
-  const rows = simulate({ hours: HOURS, seed, ...(sim ? { fight } : {}) });
+  let finish = Infinity;
+  const rows = simulate({
+    hours: HOURS, seed, ...(sim ? { fight } : {}),
+    afterRun(state, minutes) {
+      if (!Number.isFinite(finish) && state.claimed['def:n:c4-10:s1']) finish = minutes / 60;
+      return payer ? buyPacks(state, minutes) : state;
+    },
+  });
+  finishes.push(finish);
   all.push(rows);
   console.log(`\n시드 ${seed} (${Date.now() - t0} ms)`);
   console.log(head);
@@ -46,12 +70,16 @@ for (const seed of list) {
     console.log(
       `${r.hours}h: ${r.gear} | ${r.guardians} | ${r.leader} | 연구비 ${r.wallet.funds} 설계도 ${r.wallet.plans} 노트 ${r.wallet.notes} 훈장 ${r.wallet.medals}`,
     );
-  console.log('\n받은 재화 누계 · 보급 (장비 / 인재 / 특별)');
+  console.log('\n플레이로 받은 재화 누계 · 보급 (장비 / 인재 / 특별)');
   for (const r of rows)
     console.log(
       `${r.hours}h: 연구비 ${r.earned.funds} 설계도 ${r.earned.plans} 노트 ${r.earned.notes} 훈장 ${r.earned.medals} 보급권 ${r.earned.ticket} 특별 ${r.earned.special} | ${r.boxPulls.gear} / ${r.boxPulls.people} / ${r.boxPulls.special}`,
     );
 }
+
+finishes.sort((a, b) => a - b);
+const median = (finishes[(finishes.length - 1) >> 1] + finishes[finishes.length >> 1]) / 2;
+console.log(`4장 끝 가운데값: ${Number.isFinite(median) ? f(median) + '시간' : '60시간 기록만으로 계산할 수 없음'}`);
 
 if (all.length > 1) {
   console.log(`\n평균 (${all.length} 시드)`);

@@ -14,9 +14,17 @@ import {
   isLeader,
   isScientist,
   loadMeta,
+  buyWithPremium as buyItem,
+  clearTestPurchases as clearTestState,
+  grantPurchase as grantReceipt,
+  markUnlocks,
+  premiumPullQuote,
+  pullWithPremium as pullWithFunds,
+  seenShop as markShopSeen,
 } from '@lr/meta';
-import type { Cmd, CurrencyId, DefenseResult, DestroyResult, GradeIndex, MetaState, RewardLine, SlotId } from '@lr/meta';
+import type { BoxId, Cmd, CurrencyId, DefenseResult, DestroyResult, GradeIndex, MetaState, PaidRecord, PremiumItem, RewardLine, SlotId } from '@lr/meta';
 import { touch } from './session';
+import { withPaymentLock } from './pay/lock';
 
 /**
  * 성장 상태(보급 · 장비 · 과학자 · 지도자)의 하나뿐인 보관소. 기기에 남는다 ('ls2.meta').
@@ -40,6 +48,8 @@ import { touch } from './session';
 const KEY = 'ls2.meta';
 
 let state: MetaState | null = null;
+let lastRaw: string | null = null;
+const storageError = { ok: false, code: 'RULE', reason: '기기에 저장하지 못했습니다. 저장 공간을 확인한 뒤 다시 시도하세요.' } as const;
 
 const randomSeed = (): number => Math.floor(Math.random() * 2 ** 31);
 
@@ -91,29 +101,35 @@ export function readSave(raw: string | null | undefined, seed: number): MetaStat
 
 function readRaw(): string | null {
   try {
-    return typeof localStorage === 'undefined' ? null : localStorage.getItem(KEY);
+    return typeof localStorage === 'undefined' ? lastRaw : localStorage.getItem(KEY);
   } catch {
-    return null;
+    return lastRaw;
   }
 }
 
-function write(s: MetaState): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(s));
-  } catch {
-    // 저장소를 쓸 수 없으면 이번 실행 동안만 기억한다
+function fromRaw(raw: string | null): MetaState {
+  if (!state || raw !== lastRaw) {
+    state = readSave(raw, randomSeed());
+    lastRaw = raw;
   }
+  return state;
 }
 
 /** 지금의 성장 상태 (처음 부를 때 읽는다). 받은 상태를 고치지 말고 명령(applyMeta)으로 바꾼다 */
 export function getMeta(): MetaState {
-  if (!state) state = readSave(readRaw(), randomSeed());
-  return state;
+  return state ?? fromRaw(readRaw());
 }
 
-function commit(next: MetaState): void {
+function commit(next: MetaState, durable = false): void {
+  const raw = JSON.stringify(next);
+  try {
+    localStorage.setItem(KEY, raw);
+    lastRaw = raw;
+  } catch (error) {
+    if (durable) throw error;
+    // Gameplay remains available if the browser has no storage.
+  }
   state = next;
-  write(next);
   touch();
 }
 
@@ -121,8 +137,12 @@ function commit(next: MetaState): void {
  * 명령 하나를 적용한다: applyMeta((s) => levelUp(s, uid)).
  * 성공하면 새 상태를 저장하고 화면을 다시 그린다. 실패하면 아무것도 바꾸지 않고 까닭만 돌려준다.
  */
-export function applyMeta<T extends object>(cmd: (s: MetaState) => Cmd<T>): Cmd<T> {
-  const cur = getMeta();
+export function applyMeta<T extends object>(cmd: (s: MetaState) => Cmd<T>, durable = false): Cmd<T> {
+  let cur: MetaState;
+  try {
+    // A storage event can be queued after a tap in a different window.
+    cur = fromRaw(durable ? localStorage.getItem(KEY) : readRaw());
+  } catch { return storageError; }
   let r: Cmd<T>;
   try {
     r = cmd(cur);
@@ -130,8 +150,64 @@ export function applyMeta<T extends object>(cmd: (s: MetaState) => Cmd<T>): Cmd<
     if (import.meta.env.DEV) console.error(e);
     return { ok: false, code: 'RULE', reason: '처리하지 못했습니다. 다시 해 보세요.' };
   }
-  if (r.ok && r.state !== cur) commit(r.state);
+  if (r.ok && r.state !== cur) {
+    try { commit(r.state, durable); } catch { return storageError; }
+  }
   return r;
+}
+
+export function localDay(time = Date.now()): string {
+  const d = new Date(time);
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+}
+
+// These three synchronous operations are called inside the payment controller's wallet lock.
+export const grantPurchase = (rec: PaidRecord) => applyMeta((s) => grantReceipt(s, rec), true);
+export const clearTestPurchases = () => applyMeta((s) => ({ ok: true, state: clearTestState(s) }), true);
+export const ensurePaymentAccount = (newId: () => string) => applyMeta((s) => ({
+  ok: true, state: s.shop.account ? s : { ...s, shop: { ...s.shop, account: newId() } },
+}), true);
+
+export function seenShop(): void {
+  applyMeta((s) => ({ ok: true, state: markShopSeen(s) }));
+}
+
+export async function buyWithPremium(id: PremiumItem['id']) {
+  try {
+    return await withPaymentLock('wallet', () => applyMeta((s) => {
+      const now = Date.now();
+      return buyItem(s, id, localDay(now), now);
+    }, true));
+  } catch { return storageError; }
+}
+
+export async function pullWithPremium(box: BoxId, n: 1 | 10, maxSpend?: number) {
+  try {
+    return await withPaymentLock('wallet', () => applyMeta((s) => {
+      if (maxSpend !== undefined && premiumPullQuote(s, box, n).spent > maxSpend) {
+        return { ok: false, code: 'RULE', reason: '필요한 기금이 달라졌습니다. 수량을 다시 확인하세요.' };
+      }
+      const now = Date.now();
+      return pullWithFunds(s, box, n, localDay(now), now);
+    }, true));
+  } catch { return storageError; }
+}
+
+const unlockedByResult = new WeakMap<RewardLine[], string[]>();
+export function newPackUnlocks(rewards: RewardLine[] | null): string[] {
+  return (rewards && unlockedByResult.get(rewards)) ?? [];
+}
+
+function rewardWithUnlocks(cmd: (s: MetaState) => Cmd<{ rewards: RewardLine[] }>): RewardLine[] | null {
+  const result = applyMeta((s) => {
+    const grant = cmd(s);
+    if (!grant.ok || grant.state === s) return grant;
+    const next = markUnlocks(grant.state);
+    const opened = next.shop.unlocked.filter((id) => !s.shop.unlocked.includes(id));
+    if (opened.length) unlockedByResult.set(grant.rewards, opened);
+    return { ...grant, state: next };
+  });
+  return result.ok ? result.rewards : null;
 }
 
 /** 방어선에 넘길 강화: createDefense({ …, bonus: metaBonus() }) */
@@ -153,13 +229,12 @@ export function isForfeit(v: { reason: string; band: string; cleared: boolean })
  * forfeit(isForfeit) 이면 판 보상 없이 도감 보상(새로 찾은 취약점)만 준다.
  */
 export function grantDestroy(r: DestroyResult, forfeit = false): RewardLine[] | null {
-  const res = applyMeta<{ rewards: RewardLine[] }>((s) => {
+  return rewardWithUnlocks((s) => {
     if (!forfeit) return grantDestroyResult(s, r);
     const c = typeof r.found === 'number' ? grantCodex(s, r.found) : null;
     // 받을 것이 없으면 상태를 그대로 돌려준다 (저장하지 않는다)
     return c && (!c.ok || c.rewards.length > 0) ? c : { ok: true as const, state: s, rewards: [] as RewardLine[] };
   });
-  return res.ok ? res.rewards : null;
 }
 
 /**
@@ -167,8 +242,7 @@ export function grantDestroy(r: DestroyResult, forfeit = false): RewardLine[] | 
  * 같은 runId 를 다시 넘기면 아무것도 주지 않고 빈 줄을 돌려준다. 입력이 틀렸으면 null.
  */
 export function grantDefense(r: DefenseResult): RewardLine[] | null {
-  const res = applyMeta((s) => grantDefenseResult(s, r));
-  return res.ok ? res.rewards : null;
+  return rewardWithUnlocks((s) => grantDefenseResult(s, r));
 }
 
 const runIds = new WeakMap<object, string>();
@@ -256,5 +330,8 @@ if (import.meta.env.DEV && typeof window !== 'undefined') {
       });
     },
     uid: charUid,
+    premium(n: number): void {
+      if (Number.isSafeInteger(n) && n > 0) edit((s) => { s.shop.premium.test += n; });
+    },
   };
 }

@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { OpenShop } from '../shopNavigation';
+import { shopEnabled } from '../pay';
 import { CURRENCY, num } from '@lr/meta';
 import type { CostLine as Cost, EffectView, ItemFamily, ItemView, LeaderId, ScientistId, SlotView } from '@lr/meta';
 import { sfx } from '../audio';
@@ -437,6 +439,7 @@ type Mode = 'info' | 'merge' | 'star' | 'dismantle';
 
 /** 물건 정보: 강화 · 장착(출전 · 임명) · 합성 · 별. 합성 · 별 · 분해는 같은 창 안에서 넘어간다 */
 function ItemSheet({ uid, onClose, onToast }: { uid: string; onClose: () => void; onToast: (t: string) => void }) {
+  const openShop = useContext(OpenShop);
   const port = metaPort();
   const [mode, setMode] = useState<Mode>('info');
   const [msg, setMsg] = useState<{ text: string; bad: boolean } | null>(null);
@@ -633,6 +636,8 @@ function ItemSheet({ uid, onClose, onToast }: { uid: string; onClose: () => void
                   {pv.cost.map((c) => (
                     <CostLine key={c.currency} glyph={c.icon} name={c.name} need={c.need} have={c.have} />
                   ))}
+                  {pv.cost.some(c => c.currency === 'notes' && c.have < c.need) && <small>연구 노트는 멸망 설계에서 받습니다.</small>}
+                  {shopEnabled && pv.cost.some(c => c.have < c.need) && <button className="shop-link" onClick={() => openShop('materials')}>재료 사기</button>}
                 </div>
               )}
               <p className={`arm-msg${msg?.bad ? ' bad' : ''}`} aria-live="polite">

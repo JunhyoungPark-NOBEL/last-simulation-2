@@ -191,7 +191,7 @@ describe('자료', () => {
         return [BOX[id].blurb, ...o.notes, ...o.pity.map((p) => p.text), o.guarantee10.text, o.spark.text];
       }),
     ];
-    for (const t of texts) expect(t, t).not.toMatch(/누출|물결|곁의|관문 무시|의존 흡수|현재의 세계|업그레이드/);
+    for (const t of texts) expect(t, t).not.toMatch(/누출|물결|곁의|관문 무시|의존 흡수|현재의 세계|업그레이드|운명|궁극|압도적|전설적/);
   });
 
   it('복구 센터에는 사거리 효과가 없다 (방어선에서 사거리가 없는 시설)', () => {
@@ -684,6 +684,15 @@ const lv = (id: string, stars: number, extra: Partial<{ hard: boolean; win: bool
 };
 
 describe('보상: 방어선', () => {
+  it('승리와 별 보상은 연구비와 설계도를 주고 노트는 주지 않는다', () => {
+    for (const hard of [false, true]) {
+      const won = ok(grantDefenseResult(fresh(), lv('c1-01', 3, { hard })));
+      expect(won.rewards.filter((r) => r.reason === '승리 보상').map((r) => r.id)).toEqual(['funds', 'plans']);
+      expect(won.rewards.some((r) => r.id === 'notes')).toBe(false);
+      expect(won.rewards.find((r) => r.reason.includes('★2') && r.id === 'plans')?.amount).toBe(hard ? 19 : 12);
+    }
+  });
+
   it('첫 클리어와 별 보상은 한 번씩만', () => {
     let s = fresh();
     const r1 = ok(grantDefenseResult(s, lv('c1-01', 1)));
@@ -768,6 +777,16 @@ describe('보상: 방어선', () => {
 });
 
 describe('보상: 멸망 설계 · 도감 · 모음', () => {
+  it('멸망 설계는 연구 노트와 공용 보급권을 지급하고 이전 등급 보상 장부를 지킨다', () => {
+    const s = fresh();
+    s.claimed['des:bio-6:fortress:B'] = 1;
+    const result = ok(grantDestroyResult(s, { stageId: 'bio-6', prep: 'fortress', band: 'SP', cleared: true, found: 100 }));
+    expect(result.rewards.every((r) => ['notes', 'ticket', 'special'].includes(r.id))).toBe(true);
+    expect(result.rewards.find((r) => r.reason === '판 보상')).toMatchObject({ id: 'notes', amount: 20 });
+    expect(result.rewards.find((r) => r.reason === '첫 클리어')).toMatchObject({ id: 'ticket', amount: 2 });
+    expect(result.rewards.some((r) => r.reason === 'B 등급 달성')).toBe(false);
+  });
+
   it('스테이지 첫 클리어 한 번, 등급 문턱은 스테이지 × 준비도마다 한 번', () => {
     let s = fresh();
     const r1 = ok(grantDestroyResult(s, { stageId: 'bio-1', prep: 'current', band: 'A', cleared: true }));

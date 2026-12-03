@@ -165,6 +165,11 @@ function backInSetup(): BackResult {
 
 /** 뒤로 가기 한 번. 앱을 내려야 하면 'exit' 을 돌려준다 (내리는 것은 부른 쪽이 한다) */
 export function handleBack(): BackResult {
+  // 결과·강화 화면에서 연 상점도 겹쳐진 창부터 한 장씩 닫는다.
+  if (document.querySelector('[data-shop-layer]')) {
+    const layer = topScrim();
+    if (layer) return closeScrim(layer);
+  }
   // 뒤로 가기가 연 메뉴를 다른 길로 닫았으면 잊는다 (나중에 단추로 연 메뉴를 닫을 때 판이 흐르지 않게)
   if (menuPaused && (menuPaused !== S.world || !document.querySelector('[data-sheet="menu"]'))) menuPaused = null;
   // 튜토리얼 말풍선: 설계 화면 안의 단계(특성 고르기 · 획득 · 지구로 돌아가기)면 설계 화면을 닫고, 아니면 「건너뛰기」

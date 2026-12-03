@@ -36,7 +36,19 @@ export default defineConfig({
   root: 'apps/game',
   // 상대 경로: 어느 주소의 하위 폴더에 올려도, 파일로 열어도 동작한다.
   base: './',
-  plugins: [react(), precache()],
+  plugins: [
+    react(),
+    {
+      name: 'payment-mode',
+      apply: 'build',
+      configResolved(config) {
+        if (config.env.VITE_PAYMENTS === 'play') {
+          throw new Error('실제 결제 어댑터가 준비되지 않았습니다. 시험 구매판은 VITE_PAYMENTS=test, 상점 없는 판은 off로 빌드하세요.');
+        }
+      },
+    },
+    precache(),
+  ],
   resolve: { alias },
   server: { port: 5173, strictPort: true, host: '127.0.0.1' },
   preview: { port: 4173, strictPort: true },

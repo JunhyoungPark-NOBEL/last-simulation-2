@@ -1,5 +1,5 @@
 import {
-  BAND_FUNDS,
+  BAND_NOTES,
   BAND_NAME,
   BAND_ORDER,
   CODEX_STEPS,
@@ -28,7 +28,7 @@ import type { CharId, Cmd, CurrencyId, DefenseResult, DestroyResult, GradeIndex,
  * 판 결과 → 보상.
  *
  * 살아남기(방어선)가 가장 넉넉하다. 보상은 장(章)이 뒤로 갈수록 커진다.
- *  - 이길 때마다: 연구비 · 설계도 · 연구 노트 (별이 많을수록, 어려움일수록 많이)
+ *  - 이길 때마다: 연구비 · 설계도 (별이 많을수록, 어려움일수록 많이)
  *  - 레벨마다 한 번: ★1(첫 클리어) · ★2 · ★3 — 보급권·특별 보급권·훈장의 주된 출처 (보급권은 ★1 에만)
  *  - 장마다 한 번: 별 상자 셋 (별 1/3 · 2/3 · 전부) — 인물 조각으로 원하는 과학자를 노력으로 얻는다
  * 멸망 설계: 판 보상(등급·준비도 비례) + 스테이지 첫 클리어 + 스테이지 × 준비도 × 등급(C·B·A·S·S′) 한 번씩
@@ -125,7 +125,7 @@ function rememberRun(s: MetaState, runId?: string): void {
 
 // ───────── 살아남기 (방어선) ─────────
 
-/** 이긴 판의 연구비·설계도·연구 노트 */
+/** 이긴 판의 연구비·설계도 */
 export function defenseWinSpecs(c: number, i: number, stars: number, hard: boolean): Spec[] {
   const mc = chapterMult(c);
   const hk = hard ? DEF_REWARD.hard : 1;
@@ -133,7 +133,6 @@ export function defenseWinSpecs(c: number, i: number, stars: number, hard: boole
   return [
     { t: 'cur', id: 'funds', n: round10(DEF_REWARD.funds * mc * (1 + DEF_REWARD.idx * (i - 1)) * hk * sk) },
     { t: 'cur', id: 'plans', n: Math.max(1, Math.round(DEF_REWARD.plans * mc * hk * sk)) },
-    { t: 'cur', id: 'notes', n: Math.max(1, Math.round(DEF_REWARD.notes * mc * hk * sk)) },
   ];
 }
 
@@ -333,31 +332,27 @@ const stageOrder = (id: string): number => {
   return m ? Math.max(1, Math.min(12, Number(m[1]))) : 1;
 };
 
-export function destroyRunSpecs(stageId: string, prep: string, band: string, cleared: boolean): Spec[] {
+/** 클리어 여부는 첫 클리어 보상에만 영향을 준다. */
+export function destroyRunSpecs(stageId: string, prep: string, band: string, _cleared?: boolean): Spec[] {
   const pk = PREP_K[prep] ?? 1;
-  const bi = BAND_ORDER.indexOf(band as (typeof BAND_ORDER)[number]);
-  const out: Spec[] = [{ t: 'cur', id: 'funds', n: round10((BAND_FUNDS[band] ?? 150) * pk * (1 + 0.1 * (stageOrder(stageId) - 1))) }];
-  if (cleared) out.push({ t: 'cur', id: 'notes', n: Math.round(4 * pk) });
-  if (bi >= 2) out.push({ t: 'cur', id: 'plans', n: 3 });
-  return out;
+  const amount = (BAND_NOTES[band] ?? 1) * pk * (1 + 0.1 * (stageOrder(stageId) - 1));
+  return [{ t: 'cur', id: 'notes', n: Math.max(1, Math.round(amount)) }];
 }
 
 /** 스테이지 × 준비도마다 한 번: 등급 C · B · A · S · S′ 에 처음 닿을 때 */
 export function bandMilestoneSpecs(band: string, prep: string): Spec[] {
-  const pk = PREP_K[prep] ?? 1;
   switch (band) {
     case 'C':
-      return [{ t: 'cur', id: 'funds', n: round10(200 * pk) }];
+      return [{ t: 'cur', id: 'notes', n: 4 }];
     case 'B':
-      return [{ t: 'cur', id: 'plans', n: 10 }];
     case 'A':
-      return [{ t: 'cur', id: 'medals', n: 30 }];
+      return [{ t: 'cur', id: 'notes', n: 7 }];
     case 'S':
       return [{ t: 'cur', id: 'ticket', n: 1 }];
     case 'SP':
       return prep === 'awakened' || prep === 'fortress'
-        ? [{ t: 'cur', id: 'medals', n: 80 }, { t: 'cur', id: 'special', n: 1 }]
-        : [{ t: 'cur', id: 'medals', n: 80 }];
+        ? [{ t: 'cur', id: 'ticket', n: 1 }, { t: 'cur', id: 'special', n: 1 }]
+        : [{ t: 'cur', id: 'ticket', n: 1 }];
     default:
       return [];
   }
@@ -373,15 +368,14 @@ export function grantDestroyResult(state: MetaState, r: DestroyResult): Cmd<{ re
 
   const s = clone(state);
   const out: RewardLine[] = [];
-  for (const sp of destroyRunSpecs(r.stageId, r.prep, r.band, !!r.cleared)) realize(s, sp, '판 보상', false, out);
+  for (const sp of destroyRunSpecs(r.stageId, r.prep, r.band)) realize(s, sp, '판 보상', false, out);
 
   let firstClear = false;
   const fk = `des:${r.stageId}:first`;
   if (r.cleared && !s.claimed[fk]) {
     s.claimed[fk] = 1;
     firstClear = true;
-    realize(s, { t: 'cur', id: 'medals', n: 50 }, '첫 클리어', true, out);
-    realize(s, { t: 'cur', id: 'ticket', n: 1 }, '첫 클리어', true, out);
+    realize(s, { t: 'cur', id: 'ticket', n: 2 }, '첫 클리어', true, out);
   }
   for (let b = 1; b <= bi; b++) {
     const band = BAND_ORDER[b];

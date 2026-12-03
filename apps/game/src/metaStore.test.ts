@@ -116,10 +116,10 @@ describe('보상은 판마다 한 번', () => {
     const run = { stageId: 'bio-1', prep: 'complacent' as const, band: 'B' as const, cleared: true, found: 2, runId: store.newRunId('des') };
     const a = store.grantDestroy(run);
     expect(a && a.length).toBeGreaterThan(0);
-    const funds = store.getMeta().wallet.funds;
+    const notes = store.getMeta().wallet.notes;
     const b = store.grantDestroy(run);
     expect(b).toEqual([]);
-    expect(store.getMeta().wallet.funds).toBe(funds);
+    expect(store.getMeta().wallet.notes).toBe(notes);
   });
 
   it('판정을 요청해 D 등급으로 끝낸 판은 판 보상이 없고, 도감 보상만 받는다', () => {
@@ -138,10 +138,11 @@ describe('보상은 판마다 한 번', () => {
     const got = store.grantDestroy(run(3), true);
     expect(got?.map((l) => l.reason)).toEqual(['취약점 3가지 발견']);
     expect(store.getMeta().wallet.funds).toBe(before.wallet.funds);
+    const notes = store.getMeta().wallet.notes;
     // 끝까지 간 D 등급 판은 판 보상을 받는다
     const full = store.grantDestroy(run(3));
     expect(full?.map((l) => l.reason)).toEqual(['판 보상']);
-    expect(store.getMeta().wallet.funds).toBeGreaterThan(before.wallet.funds);
+    expect(store.getMeta().wallet.notes).toBeGreaterThan(notes);
   });
 
   it('틀린 입력은 null 이고 아무것도 바꾸지 않는다', () => {

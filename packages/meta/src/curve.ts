@@ -116,6 +116,8 @@ export interface CurveOptions {
   destroyMin?: number;
   /** 주면 승패를 모형 대신 이것으로 정한다 */
   fight?: Fight;
+  /** 판이 끝난 시점에 진행도를 기록하고, 상점 계정이면 열린 패키지를 지급한다. */
+  afterRun?: (state: MetaState, elapsedMinutes: number) => MetaState;
   /** 보상을 받을 때마다 부른다 (어디서 얼마나 들어오는지 나눠 볼 때) */
   onReward?: (lines: RewardLine[], hours: number, from: 'defense' | 'destroy' | 'collection') => void;
 }
@@ -480,6 +482,7 @@ export function simulate(opts: CurveOptions = {}): CurveRow[] {
     }
     // 모음 보상 (강화 탭의 알림을 보고 받는다)
     if (collectionStatus(s).claimable) take(claimCollection(s), 'collection');
+    if (opts.afterRun) s = opts.afterRun(s, t);
     s = botSpend(s);
     while (k < hours.length && t >= hours[k] * 60) {
       rows.push({ ...row(s, hours[k], { attempts, wins, xRuns, nStars, hStars }), earned: { ...earned } });

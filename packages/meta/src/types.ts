@@ -66,7 +66,7 @@ export type IconKey =
   | 'person'
   | 'seal';
 /** 재화 그림 */
-export type CurrencyIcon = 'coin' | 'blueprint' | 'book' | 'medal' | 'ticket' | 'shard' | 'box';
+export type CurrencyIcon = 'coin' | 'blueprint' | 'book' | 'medal' | 'ticket' | 'shard' | 'box' | 'token';
 
 // ───────── 효과 ─────────
 
@@ -172,7 +172,7 @@ export interface LeaderDef {
 }
 
 export interface CurrencyDef {
-  id: CurrencyId | 'shard' | 'mileage';
+  id: CurrencyId | 'shard' | 'mileage' | 'premium';
   name: string;
   short: string;
   desc: string;
@@ -253,12 +253,42 @@ export interface PullRecord {
   pity: boolean;
 }
 
+export interface PremiumBuckets {
+  test: number;
+  bonus: number;
+  paid: number;
+}
+
+export interface ShopLog {
+  no: string;
+  kind: 'buy' | 'spend';
+  product: string;
+  mode: 'test' | 'play';
+  priceKrw?: number;
+  premium: number;
+  grants: { id: CurrencyId | 'premium'; amount: number }[];
+  time: number;
+}
+
+export interface ShopState {
+  premium: PremiumBuckets;
+  owned: Record<string, { mode: 'test' | 'play'; time: number }>;
+  day: string;
+  today: Record<string, number>;
+  log: ShopLog[];
+  nextTest: number;
+  unlocked: string[];
+  fresh: string[];
+  account: string;
+}
+
 export interface MetaState {
   v: number;
   seed: number;
   rng: number;
   nextUid: number;
   wallet: Record<CurrencyId, number>;
+  shop: ShopState;
   gear: GearItem[];
   sci: Record<ScientistId, CharState>;
   ldr: Record<LeaderId, CharState>;

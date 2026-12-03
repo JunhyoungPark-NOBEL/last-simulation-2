@@ -1,6 +1,11 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useContext, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { withJosa } from '@lr/content';
-import { DUP_SHARDS, GRADE_NAME, num, oddsText } from '@lr/meta';
+import { CURRENCY, DUP_SHARDS, GRADE_NAME, num, oddsText, premiumPullQuote } from '@lr/meta';
+import { ShopDialog, useDialogKeys } from '../components/ShopDialog';
+import { getMeta, pullWithPremium } from '../metaStore';
+import { shopEnabled } from '../pay';
+import { OpenShop } from '../shopNavigation';
 import type { BoxOdds, CostLine, CurrencyId, ItemFamily, PullResult } from '@lr/meta';
 import { sfx } from '../audio';
 import { Crate } from '../components/Crate';
@@ -29,8 +34,8 @@ const FAMILY_WORD: Record<ItemFamily, string> = { gear: '장비', scientist: '�
 /** 보급권도 훈장도 모자랄 때: 보급권을 어디서 받는가 */
 const EARN: Partial<Record<CurrencyId, string>> = {
   // ★2 · ★3 은 보급권을 주지 않는다: 레벨 · 스테이지의 첫 클리어와 장의 별 합계 문턱(rewards.ts 의 chapterChestSpecs)만 준다
-  ticket: '보급권은 첫 클리어 때 받습니다. 장마다 별을 모아도 나옵니다.',
-  special: '특별 보급권은 보스 레벨 첫 클리어, 장마다 모은 별, 취약점 발견과 수집 보상 등에서 나옵니다.',
+  ticket: '보급권은 두 모드의 첫 클리어에서 받습니다. 장마다 별을 모아도 나옵니다.',
+  special: '특별 보급권은 보스 첫 클리어, 장 별 상자, 각성·요새의 멸망 설계 S′등급, 도감과 수집 보상에서 받습니다.',
 };
 
 /** 중복 카드가 바뀐 것 (작은 카드에서는 이름을 빼고 짧게) */
@@ -59,6 +64,9 @@ export function Supply() {
   const [open, setOpen] = useState<boolean[]>([]);
   const [sheet, setSheet] = useState<'odds' | 'spark' | null>(null);
   const [note, setNote] = useState('');
+  const openShop = useContext(OpenShop);
+  const [offer, setOffer] = useState<1 | 10 | null>(null);
+  const paying = useRef(false);
   // 펼친 카드가 어디서 왔나: 마일리지로 고른 것이면 '한 번 더'를 두지 않는다
   const [from, setFrom] = useState<'pull' | 'spark'>('pull');
   const resRef = useRef<PullResult[]>([]);
@@ -74,6 +82,7 @@ export function Supply() {
   useEffect(() => clear, []);
 
   if (!box) return null;
+  const quote = offer && premiumPullQuote(getMeta(), box.id, offer);
   const allOpen = open.length > 0 && open.every(Boolean);
   const busy = phase === 'charge' || phase === 'open';
   const byMedals = box.pay1.currency === 'medals' || box.pay10.currency === 'medals';
@@ -142,6 +151,11 @@ export function Supply() {
 
   function run(n: 1 | 10): void {
     if (!box || busy) return;
+    if (shopEnabled && premiumPullQuote(getMeta(), box.id, n).bought > 0) {
+      setNote('');
+      setOffer(n);
+      return;
+    }
     clear();
     const r = port.pull(box.id, n);
     if (!r.ok) {
@@ -326,6 +340,31 @@ export function Supply() {
         </main>
       </div>
 
+      {offer && quote && <ShopDialog title="보급권 보충" onClose={() => { if (!paying.current) setOffer(null); }}>
+        <div className="sheet-body shop-detail">
+          <p>{quote.bought ? `${CURRENCY[quote.currency].name} ${quote.bought}장이 모자랍니다. ${num(quote.spent)} 기금으로 사서 ${box.name} ${offer}회를 바로 엽니다.`
+            : '가지고 있는 보급권 또는 훈장으로 열 수 있습니다.'}</p>
+          {quote.shortage > 0 && <p>기금이 {num(quote.shortage)} 모자랍니다.</p>}
+          <small>{EARN[quote.currency]}</small>
+          <button className="shop-link" onClick={() => setSheet('odds')}>보급 확률 보기</button>
+          <div className="shop-actions"><button className="btn" onClick={() => { if (!paying.current) setOffer(null); }}>취소</button>
+            {quote.shortage > 0 ? <button className="btn" onClick={() => { setOffer(null); openShop('funds'); }}>기금 사기</button> :
+              <button className="btn" onClick={async () => {
+                if (paying.current) return;
+                if (!quote.bought) { setOffer(null); run(offer); return; }
+                paying.current = true;
+                try {
+                  const result = await pullWithPremium(box.id, offer, quote.spent);
+                  setOffer(null);
+                  if (!result.ok) { setNote(result.reason); return; }
+                  setFrom('pull');
+                  reveal(result.results);
+                } catch { setOffer(null); setNote('보급을 저장할 수 없습니다. 다시 시도해 주세요.'); }
+                finally { paying.current = false; }
+              }}>{quote.bought ? '사서 열기' : '열기'}</button>}
+          </div>
+        </div>
+      </ShopDialog>}
       {sheet === 'odds' && <OddsSheet odds={port.odds(box.id)} onClose={() => setSheet(null)} />}
       {sheet === 'spark' && (
         <SparkSheet
@@ -363,15 +402,15 @@ function useEscape(onClose: () => void): void {
  * 확률 공개: 등급별 1회 확률과 천장까지 셈한 실제 확률. 등급을 누르면 그 등급의 물건별 확률.
  * 확정·천장·마일리지 규칙과 성장 체계의 안내 문장을 함께 적는다.
  */
-function OddsSheet({ odds, onClose }: { odds: BoxOdds; onClose: () => void }) {
+export function OddsSheet({ odds, onClose, picker }: { odds: BoxOdds; onClose: () => void; picker?: ReactNode }) {
   const [openG, setOpenG] = useState<number | null>(null);
-  useEscape(onClose);
+  const dialog = useDialogKeys<HTMLDivElement>(onClose);
   const total = odds.grades.reduce((s, g) => s + g.pct, 0);
   const mixed = odds.grades.some((g) => new Set(g.items.map((it) => it.family)).size > 1);
   const people = odds.grades.some((g) => g.items.some((it) => it.family !== 'gear'));
   return (
     <div className="scrim" onClick={onClose}>
-      <div className="sheet sheet-center odds" role="dialog" aria-modal="true" aria-labelledby="odds-title" onClick={(e) => e.stopPropagation()}>
+      <div className="sheet sheet-center odds" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="odds-title" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2 id="odds-title">{odds.name} 확률</h2>
           <button className="icon-btn" onClick={onClose} aria-label="닫기" data-sfx="close" data-back="close">
@@ -379,6 +418,7 @@ function OddsSheet({ odds, onClose }: { odds: BoxOdds; onClose: () => void }) {
           </button>
         </div>
         <div className="sheet-body">
+          {picker}
           <table className="odds-table">
             <thead>
               <tr>
@@ -393,7 +433,9 @@ function OddsSheet({ odds, onClose }: { odds: BoxOdds; onClose: () => void }) {
                 .sort((a, b) => b.grade - a.grade)
                 .map((g) => (
                   <Fragment key={g.grade}>
-                    <tr className={`odds-row${openG === g.grade ? ' on' : ''}`} onClick={() => setOpenG(openG === g.grade ? null : g.grade)} aria-expanded={openG === g.grade}>
+                    <tr className={`odds-row${openG === g.grade ? ' on' : ''}`} tabIndex={0} onClick={() => setOpenG(openG === g.grade ? null : g.grade)}
+                      onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenG(openG === g.grade ? null : g.grade); } }}
+                      aria-expanded={openG === g.grade}>
                       <td>
                         <GradeChip grade={g.grade} name={g.gradeName} />
                         <small>{g.items.length}종</small>

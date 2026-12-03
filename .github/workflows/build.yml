@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  VITE_PAYMENTS: test
+
 concurrency:
   group: build-${{ github.ref }}
   cancel-in-progress: true

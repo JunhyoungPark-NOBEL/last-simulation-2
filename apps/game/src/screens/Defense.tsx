@@ -40,6 +40,7 @@ import { FAC_ICON, GUARD_ICON } from '../components/defenseIcons';
 import { SettingsSheet } from '../components/Hud';
 import { Icon } from '../components/Icons';
 import { RewardList } from '../components/RewardList';
+import { PackUnlockLine } from './Shop';
 import type { IconName } from '../components/Icons';
 import { backToSurvive, levelRec } from '../defenseStore';
 import type { DefRecordResult } from '../defenseStore';
@@ -1293,6 +1294,7 @@ function ResultPanel({ v, lost, rec, rewards }: { v: DefVerdict; lost: number | 
         {rewards && rewards.length > 0 && (
           <div className="def-rewards">
             <RewardList lines={rewards} title="받은 보상" />
+            <PackUnlockLine rewards={rewards} />
           </div>
         )}
         <div className="def-result-btns">

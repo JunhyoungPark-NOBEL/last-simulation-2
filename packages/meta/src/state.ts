@@ -11,6 +11,7 @@ import {
   isScientist,
 } from './data';
 import { seedState } from './rng';
+import { emptyShop, markUnlocks, readShop } from './shopState';
 import type {
   BoxId,
   BoxState,
@@ -44,6 +45,7 @@ export function createMeta(seed: number): MetaState {
     rng: seedState(seed | 0),
     nextUid: 1,
     wallet: { ...START_WALLET },
+    shop: emptyShop(),
     gear: [],
     sci,
     ldr: Object.fromEntries(LEADER_IDS.map((id) => [id, emptyChar()])) as Record<LeaderId, CharState>,
@@ -78,6 +80,7 @@ export function loadMeta(raw: unknown, seed = 1): MetaState {
   const base = createMeta(isObj(raw) ? int(raw.seed, seed | 0, -2147483648, 2147483647) : seed);
   if (!isObj(raw) || raw.v !== META_VERSION) return base;
   const s = base;
+  s.shop = readShop(raw.shop);
   s.rng = int(raw.rng, s.rng, -2147483648, 2147483647);
   s.nextUid = int(raw.nextUid, 1, 1);
   if (isObj(raw.wallet)) for (const id of WALLET_IDS) s.wallet[id] = int(raw.wallet[id], s.wallet[id]);
@@ -134,7 +137,7 @@ export function loadMeta(raw: unknown, seed = 1): MetaState {
       }))
       .slice(-100);
   if (isObj(raw.stats)) for (const k of Object.keys(s.stats) as (keyof MetaState['stats'])[]) s.stats[k] = int(raw.stats[k], 0);
-  return s;
+  return markUnlocks(s);
 }
 
 // ───────── 작은 도움 함수 ─────────

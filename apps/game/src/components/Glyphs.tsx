@@ -7,6 +7,7 @@ import type { ReactNode } from 'react';
  * 모르는 이름은 'box' 로 그린다.
  */
 const G = {
+  token: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M6 5h12l5 7-5 7H6l-5-7zM7 11v2h10v-2z" />,
   // 탐지
   sensor: (
     <>

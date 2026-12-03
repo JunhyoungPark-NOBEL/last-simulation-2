@@ -136,6 +136,9 @@ export const slotName = (id: string): string => SLOT[id as keyof typeof SLOT]?.n
 
 /** 실패 문장 */
 export const REASON = {
+  noProduct: '없는 상품입니다.',
+  dailyLimit: '오늘 몫을 다 샀습니다. 자정에 다시 채워집니다.',
+  noTicketShortage: '모자란 보급권이 없습니다.',
   noItem: '찾을 수 없는 장비입니다.',
   noChar: '찾을 수 없는 인물입니다.',
   notOwned: '아직 영입하지 않은 인물입니다.',

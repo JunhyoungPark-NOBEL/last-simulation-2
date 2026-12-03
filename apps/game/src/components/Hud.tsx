@@ -12,6 +12,8 @@ import type { Level } from '../settings';
 import { nodeState } from './CausalGraph';
 import { Icon } from './Icons';
 import { Typewriter } from './Speech';
+import { TestPaymentSettings } from './TestPaymentSettings';
+import { shopEnabled } from '../pay';
 
 /*
  * 플레이 화면의 HUD. 지구가 화면 전체를 쓰고, 나머지는 그 위에 얹힌다.
@@ -112,6 +114,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
       <div className="menu-list">
         <ThemeRow />
         <SoundRows />
+        {shopEnabled && <TestPaymentSettings />}
       </div>
     </Sheet>
   );

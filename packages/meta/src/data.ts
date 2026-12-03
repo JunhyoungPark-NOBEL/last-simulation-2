@@ -619,12 +619,13 @@ export const charGrade = (id: CharId): 2 | 3 | 4 => (isScientist(id) ? SCIENTIST
 // ───────── 재화 ─────────
 
 export const CURRENCIES: CurrencyDef[] = [
-  { id: 'funds', name: '연구비', short: '연구비', desc: '장비·과학자·지도자의 레벨을 올릴 때 씁니다.', icon: 'coin', wallet: true },
-  { id: 'plans', name: '설계도', short: '설계도', desc: '장비 레벨을 올릴 때 연구비와 함께 듭니다.', icon: 'blueprint', wallet: true },
-  { id: 'notes', name: '연구 노트', short: '노트', desc: '과학자 레벨을 올리는 데 연구비와 함께 씁니다.', icon: 'book', wallet: true },
-  { id: 'medals', name: '훈장', short: '훈장', desc: '첫 클리어와 별 보상으로 받습니다. 보급권이나 특별 보급권이 모자랄 때 대신 씁니다.', icon: 'medal', wallet: true },
+  { id: 'funds', name: '연구비', short: '연구비', desc: '살아남기의 승리와 참가 보상으로 받습니다. 장비·과학자·지도자의 레벨을 올릴 때 씁니다.', icon: 'coin', wallet: true },
+  { id: 'plans', name: '설계도', short: '설계도', desc: '살아남기에서 받습니다. 장비 레벨을 올릴 때 연구비와 함께 듭니다.', icon: 'blueprint', wallet: true },
+  { id: 'notes', name: '연구 노트', short: '노트', desc: '멸망 설계에서 받습니다. 과학자 레벨을 올릴 때 연구비와 함께 씁니다.', icon: 'book', wallet: true },
+  { id: 'medals', name: '훈장', short: '훈장', desc: '살아남기의 첫 클리어와 별 보상, 수집 보상으로 받습니다. 보급권이나 특별 보급권이 모자랄 때 대신 씁니다.', icon: 'medal', wallet: true },
   { id: 'ticket', name: '보급권', short: '보급권', desc: '한 장으로 장비 보급이나 인재 영입을 한 번 엽니다.', icon: 'ticket', wallet: true },
-  { id: 'special', name: '특별 보급권', short: '특별 보급권', desc: '특별 보급을 한 번 엽니다. 보스 레벨 첫 클리어, 장마다 모은 별, 취약점 발견과 수집 보상 등에서 받습니다.', icon: 'ticket', wallet: true },
+  { id: 'special', name: '특별 보급권', short: '특별 보급권', desc: '특별 보급을 한 번 엽니다. 보스 레벨 첫 클리어, 장마다 모은 별, 멸망 설계 S′(각성·요새), 취약점 발견과 수집 보상에서 받습니다.', icon: 'ticket', wallet: true },
+  { id: 'premium', name: '기금', short: '기금', desc: '상점에서 받는 재화입니다. 보급권과 강화 재료를 살 때 씁니다.', icon: 'token', wallet: false },
   { id: 'shard', name: '조각', short: '조각', desc: '같은 인물이 또 나오면 조각이 됩니다. 모아서 영입하거나 별을 올립니다.', icon: 'shard', wallet: false },
   { id: 'mileage', name: '마일리지', short: '마일리지', desc: '보급을 열 때마다 쌓입니다. 다 모으면 원하는 전설 하나를 고릅니다.', icon: 'box', wallet: false },
 ];
@@ -815,13 +816,12 @@ export const chapterMult = (c: number): number => (c <= 1 ? 1 : c === 2 ? 1.5 : 
 
 export const DEF_REWARD = {
   /**
-   * 이길 때마다: 연구비 · 설계도 · 연구 노트 (× 장 배율 × 별 배율 × 어려움 배율).
+   * 이길 때마다: 연구비 · 설계도 (× 장 배율 × 별 배율 × 어려움 배율).
    * 한 판이 1배속으로 5분 남짓이라 (처음 설계는 11분) 시간당 판 수가 2.2배다. 한 번만 주는 보상도 그만큼 빨리 들어오므로
    * 판 보상은 처음 설계(600 · 3 · 3)의 1/3 로 줄였다 (시간당으로는 처음 설계의 70% 남짓).
    */
   funds: 200,
   plans: 1,
-  notes: 1,
   /** 장 안의 순번마다 연구비 +4% */
   idx: 0.04,
   hard: 1.6,
@@ -844,7 +844,7 @@ export const DEF_STAR = {
    */
   first: { medals: 20, perChapter: 10, ticket: 1, hardTicket: [0, 0, 1, 1] as number[] },
   /** ★2: 연구비 · 설계도 (× 장 배율 × 어려움 배율) */
-  second: { funds: 400, plans: 10 },
+  second: { funds: 400, plans: 12 },
   /** ★3: 훈장 (보급권은 0) */
   third: { medals: 10, perChapter: 10, ticket: 0 },
   /** 마지막(보스) 레벨 ★1 덤: 특별 보급권 1 + 훈장 (× 장) */
@@ -878,7 +878,7 @@ export const chapterChars = (c: number): { A: CharId; B: CharId; L: CharId } =>
 
 export const BAND_ORDER = ['D', 'C', 'B', 'A', 'S', 'SP'] as const;
 export const BAND_NAME: Record<string, string> = { D: 'D', C: 'C', B: 'B', A: 'A', S: 'S', SP: 'S′' };
-export const BAND_FUNDS: Record<string, number> = { D: 150, C: 300, B: 450, A: 600, S: 800, SP: 1000 };
+export const BAND_NOTES: Record<string, number> = { D: 1, C: 3, B: 5, A: 6, S: 7, SP: 8 };
 export const PREP_K: Record<string, number> = { complacent: 0.8, current: 1, awakened: 1.3, fortress: 1.7 };
 export const PREP_NAME: Record<string, string> = {
   complacent: '방심한 세계',
@@ -895,13 +895,13 @@ type Bundle = Partial<Record<CurrencyId, number>>;
 export const CODEX_STEPS: { n: number; give: Bundle }[] = [
   { n: 3, give: { notes: 20 } },
   { n: 6, give: { ticket: 1 } },
-  { n: 10, give: { medals: 50 } },
+  { n: 10, give: { ticket: 1 } },
   { n: 15, give: { ticket: 2 } },
   { n: 20, give: { special: 1 } },
-  { n: 30, give: { medals: 100 } },
+  { n: 30, give: { ticket: 1 } },
   { n: 40, give: { ticket: 3 } },
   { n: 50, give: { special: 1 } },
-  { n: 65, give: { medals: 150 } },
+  { n: 65, give: { ticket: 2 } },
   { n: 80, give: { special: 2 } },
   { n: 100, give: { special: 3 } },
 ];
