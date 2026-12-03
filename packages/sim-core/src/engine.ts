@@ -161,7 +161,7 @@ export function createWorld(c: Content, cfg: RunConfig): World {
   const owned = [origin.id];
   const pop0 = c.regions.reduce((a, d) => a + d.pop, 0);
   const refugePop0 = c.refuges.reduce((a, d) => a + d.pop, 0);
-  const insight0 = T.insight.start + (mods.insight ?? 0);
+  const insight0 = T.insight.start + (mods.insight ?? 0) + (stage && cfg.retryAssist ? T.insight.retryBonus : 0);
   const fc = famContent(c, family);
 
   const w: World = {

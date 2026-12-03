@@ -39,6 +39,7 @@ export {
   foundKinds,
   gateOk,
   goalOf,
+  isForfeit,
   judge,
   measure,
 } from './grade';

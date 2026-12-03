@@ -1,5 +1,5 @@
 import type { Band, Family, Outcome, PrepId, StageDef, Verdict, World } from '@lr/sim-core';
-import { BANDS } from '@lr/sim-core';
+import { BANDS, isForfeit, T } from '@lr/sim-core';
 import { content, PREP_ORDER } from '@lr/content';
 import { PREP_RESEARCH } from '@lr/meta';
 
@@ -8,7 +8,7 @@ import { PREP_RESEARCH } from '@lr/meta';
  *  - 취약점: 멸망 설계에서 드러낸 빈틈. 살아남기(방어선)에서 취약점 카드가 된다
  *  - 스테이지 기록: 스테이지 × 세계 준비도 칸마다 최고 점수·등급·결말·처음 깬 날
  */
-const KEY = 'ls2.codex';
+export const CODEX_STORAGE_KEY = 'ls2.codex';
 
 export interface StageRecord {
   /** 최고 점수 0..10,000 */
@@ -22,6 +22,8 @@ export interface StageRecord {
   /** 처음 깬 날 (YYYY-MM-DD). 아직이면 '' */
   firstClear: string;
   plays: number;
+  /** 첫 승리 전 재도전 지원. 예전 기록에는 없다. */
+  retryEligible?: boolean;
 }
 
 export interface Codex {
@@ -57,7 +59,7 @@ function readCodex(raw: string | null): Codex {
 export function loadCodex(refresh = false): Codex {
   if (cache && !refresh) return cache;
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(CODEX_STORAGE_KEY);
     if (!cache || raw !== savedRaw) cache = readCodex(raw);
     savedRaw = raw;
   } catch {
@@ -70,7 +72,7 @@ function save(c: Codex): void {
   cache = c;
   try {
     const raw = JSON.stringify(c);
-    localStorage.setItem(KEY, raw);
+    localStorage.setItem(CODEX_STORAGE_KEY, raw);
     savedRaw = raw;
   } catch {
     // 저장소를 쓸 수 없으면 이번 실행 동안만 기억한다
@@ -81,6 +83,16 @@ const recKey = (stage: string, prep: PrepId): string => `${stage}|${prep}`;
 
 export function stageRecord(stage: string, prep: PrepId): StageRecord | null {
   return loadCodex().stages[recKey(stage, prep)] ?? null;
+}
+
+function eligibleForRetry(rec: StageRecord | null): boolean {
+  if (!rec || rec.cleared || !(rec.plays > 0)) return false;
+  // 옛 D 기록에는 중도 포기와 자연 종료를 구별할 정보가 없다.
+  return rec.retryEligible ?? (BANDS.indexOf(rec.band) > 0);
+}
+
+export function retryInsight(stage: string, prep: PrepId): number {
+  return eligibleForRetry(stageRecord(stage, prep)) ? T.insight.retryBonus : 0;
 }
 
 /** 어느 준비도에서든 목표 결말에 닿은 적이 있는가 */
@@ -184,6 +196,7 @@ export function recordRun(w: World, v: Verdict): RunRecord {
     const key = recKey(stage, w.cfg.prep);
     prev = c.stages[key] ? { ...c.stages[key] } : null;
     const better = !prev || v.score > prev.score;
+    const eligibleFinish = v.tick > 0 && v.reason !== 'running' && !isForfeit(v);
     rec = {
       score: better ? v.score : prev!.score,
       band: better ? v.band : prev!.band,
@@ -191,6 +204,7 @@ export function recordRun(w: World, v: Verdict): RunRecord {
       cleared: (prev?.cleared ?? false) || v.cleared,
       firstClear: prev?.firstClear || (v.cleared ? today() : ''),
       plays: (prev?.plays ?? 0) + 1,
+      retryEligible: !v.cleared && !prev?.cleared && (eligibleForRetry(prev) || eligibleFinish),
     };
     c.stages[key] = rec;
     if (v.cleared) {

@@ -4,6 +4,9 @@ import { shopEnabled } from '../pay';
 import { CURRENCY, num } from '@lr/meta';
 import type { CostLine as Cost, EffectView, ItemFamily, ItemView, LeaderId, ScientistId, SlotView } from '@lr/meta';
 import { sfx } from '../audio';
+import { CODEX_STORAGE_KEY } from '../codex';
+import { vulnerabilityCollection } from '../vulnerabilityCollection';
+import { VulnerabilityCollection } from '../components/VulnerabilityCollection';
 import { selectedLevel } from '../defenseStore';
 import { Glyph } from '../components/Glyphs';
 import { Art } from '../components/ItemArt';
@@ -25,10 +28,12 @@ import { setTab, useSession } from '../session';
  * 레벨의 수호자 자리가 하나면 출전 목록의 첫 사람만 나가고 둘째는 '대기'로 보인다 (방어선과 같은 규칙).
  */
 
-const FAMILY_TABS: Array<{ id: ItemFamily; name: string }> = [
+type BagTab = ItemFamily | 'vulnerabilities';
+const BAG_TABS: Array<{ id: BagTab; name: string }> = [
   { id: 'gear', name: '장비' },
   { id: 'scientist', name: '과학자' },
   { id: 'leader', name: '지도자' },
+  { id: 'vulnerabilities', name: '취약점' },
 ];
 
 const SCOPE: Record<EffectView['scope'], string> = { equipped: '장착', owned: '보유', deployed: '출전', leader: '지도자' };
@@ -127,7 +132,16 @@ export function Armory() {
   const port = metaPort();
   const lo = port.loadout();
   const al = port.alerts();
-  const [fam, setFam] = useState<ItemFamily>('gear');
+  const [fam, setFam] = useState<BagTab>('gear');
+  const collectionTab = useRef<HTMLButtonElement>(null);
+  const [collection, setCollection] = useState(() => vulnerabilityCollection());
+  useEffect(() => {
+    const sync = (e: StorageEvent): void => {
+      if (e.key === CODEX_STORAGE_KEY || e.key === null) setCollection(vulnerabilityCollection());
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
   const [sel, setSel] = useState<string | null>(null);
   const [sheet, setSheet] = useState<'mergeAll' | 'bonus' | null>(null);
   const [toast, showToast] = useToast();
@@ -141,7 +155,8 @@ export function Armory() {
     if (d > 0) setPop({ n: d, k: performance.now() });
   }, [lo.power]);
 
-  const items = port.items(fam);
+  const browsingCollection = fam === 'vulnerabilities';
+  const items = fam === 'vulnerabilities' ? [] : port.items(fam);
   const team = fieldTeam(selectedLevel());
   const chosen = lo.guardians.some(Boolean);
   const benched = new Set(lo.guardians.slice(team.seats).map((g) => g?.uid));
@@ -153,6 +168,14 @@ export function Armory() {
     fam === 'gear' ? `장비 ${num(items.length)}개` : `${items.filter((i) => i.owned).length}/${items.length}명 영입`;
   // 모음 보상: 닿았는데 아직 받지 않은 것 (장비 몇 종 · 인물 몇 명)
   const colReady = port.collection().steps.filter((x) => x.reached && !x.claimed);
+
+  function openCollection(): void {
+    setFam('vulnerabilities');
+    requestAnimationFrame(() => {
+      collectionTab.current?.focus({ preventScroll: true });
+      collectionTab.current?.scrollIntoView({ block: 'nearest' });
+    });
+  }
 
   function claimCol(): void {
     const r = port.claimCollection();
@@ -185,18 +208,21 @@ export function Armory() {
   }
 
   return (
-    <div className="arm">
+    <div className={`arm${browsingCollection ? ' browsing-collection' : ''}`}>
       <section className="arm-lo" aria-label="장착">
         <div className="arm-power">
           <button className="arm-power-btn" onClick={() => setSheet('bonus')} aria-label={`전력 ${num(lo.power)} · 효과 보기`} data-sfx="open">
             <small>전력</small>
             <b>{num(power)}</b>
+            {pop && (
+              <span key={pop.k} className="arm-pop" aria-hidden="true">+{num(pop.n)}</span>
+            )}
           </button>
-          {pop && (
-            <span key={pop.k} className="arm-pop" aria-hidden="true">
-              +{num(pop.n)}
-            </span>
-          )}
+          <button className="arm-collection-count" onClick={openCollection} aria-controls="arm-bag-panel"
+            aria-label={`취약점 ${collection.total}종 중 ${collection.collected}종 발견 · 카드 도감 보기`} data-sfx="open">
+            <small>취약점</small>
+            <span><b>{collection.collected}</b><span className="arm-collection-total">/{collection.total}</span></span>
+          </button>
           <button className="arm-auto" onClick={auto} data-sfx="none">
             자동 장착
           </button>
@@ -286,45 +312,66 @@ export function Armory() {
       <section className="arm-bag" aria-label="보관함">
         <div className="arm-bag-head">
           <div className="arm-tabs" role="tablist" aria-label="보관함 종류">
-            {FAMILY_TABS.map((t) => (
-              <button key={t.id} role="tab" aria-selected={t.id === fam} className={t.id === fam ? 'on' : ''} onClick={() => setFam(t.id)}>
+            {BAG_TABS.map((t, i) => (
+              <button
+                key={t.id}
+                id={`arm-tab-${t.id}`}
+                role="tab"
+                aria-selected={t.id === fam}
+                aria-controls="arm-bag-panel"
+                tabIndex={t.id === fam ? 0 : -1}
+                ref={t.id === 'vulnerabilities' ? collectionTab : undefined}
+                className={t.id === fam ? 'on' : ''}
+                onClick={() => t.id === 'vulnerabilities' ? openCollection() : setFam(t.id)}
+                onKeyDown={e => {
+                  const n = BAG_TABS.length;
+                  const index = { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key];
+                  if (index === undefined) return;
+                  e.preventDefault();
+                  const target = e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[index];
+                  target?.focus();
+                  target?.click();
+                }}
+              >
                 {t.name}
-                {tabDot[t.id] && <i className="arm-tab-dot" aria-hidden="true" />}
+                {t.id !== 'vulnerabilities' && tabDot[t.id] && <i className="arm-tab-dot" aria-hidden="true" />}
               </button>
             ))}
           </div>
-          <span className="arm-count">{count}</span>
+          {!browsingCollection && <span className="arm-count">{count}</span>}
           {mAll && (
             <button className="btn arm-mall" onClick={() => setSheet('mergeAll')} data-sfx="open">
               한 번에 합성
             </button>
           )}
         </div>
-        {colReady.length > 0 && (
-          <div className="arm-colrow">
-            <span className="arm-colrow-t">
-              <small>수집 보상 · {colReady.map((x) => x.rewards[0]?.reason ?? '').join(' · ')}</small>
-              <RewardList inline lines={colReady.flatMap((x) => x.rewards)} title="받을 보상" />
-            </span>
-            <button className="btn" onClick={claimCol} data-sfx="none">
-              받기
-            </button>
-          </div>
-        )}
-        {items.length > 0 ? (
-          <div className="arm-grid">
-            {items.map((it) => (
-              <BagTile key={it.uid} it={it} benched={benched.has(it.uid)} onOpen={setSel} />
-            ))}
-          </div>
-        ) : (
-          <div className="arm-none">
-            <p>아직 없습니다. 보급에서 얻을 수 있습니다.</p>
-            <button className="btn" onClick={() => setTab('supply')}>
-              <Icon name="crate" size={16} /> 보급으로
-            </button>
-          </div>
-        )}
+        <div id="arm-bag-panel" role="tabpanel" aria-labelledby={`arm-tab-${fam}`}>
+          {!browsingCollection && colReady.length > 0 && (
+            <div className="arm-colrow">
+              <span className="arm-colrow-t">
+                <small>수집 보상 · {colReady.map((x) => x.rewards[0]?.reason ?? '').join(' · ')}</small>
+                <RewardList inline lines={colReady.flatMap((x) => x.rewards)} title="받을 보상" />
+              </span>
+              <button className="btn" onClick={claimCol} data-sfx="none">받기</button>
+            </div>
+          )}
+          {browsingCollection ? (
+            <VulnerabilityCollection collection={collection} />
+          ) : items.length > 0 ? (
+            <div className="arm-grid">
+              {items.map((it) => (
+                <BagTile key={it.uid} it={it} benched={benched.has(it.uid)} onOpen={setSel} />
+              ))}
+            </div>
+          ) : (
+            <div className="arm-none">
+              <p>아직 없습니다. 보급에서 얻을 수 있습니다.</p>
+              <button className="btn" onClick={() => setTab('supply')}>
+                <Icon name="crate" size={16} /> 보급으로
+              </button>
+            </div>
+          )}
+        </div>
       </section>
 
       {sel && <ItemSheet key={sel} uid={sel} onClose={() => setSel(null)} onToast={showToast} />}

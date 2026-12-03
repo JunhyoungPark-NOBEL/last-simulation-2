@@ -36,6 +36,7 @@ describe('뒤로 가기 표시', () => {
     expect(count('components/Hud.tsx', 'data-back="menu"')).toBe(1);
     // 강화 창과 보급 창, 두 모드에서 선택해서 여는 튜토리얼
     expect(count('screens/Armory.tsx', 'data-back="close"')).toBe(3);
+    expect(count('components/VulnerabilityCollection.tsx', 'data-back="close"')).toBe(1);
     expect(count('screens/Armory.tsx', 'data-back="step"')).toBe(1);
     expect(count('screens/Supply.tsx', 'data-back="close"')).toBe(2);
     expect(count('screens/Setup.tsx', '<ModeGuideButton')).toBe(2);

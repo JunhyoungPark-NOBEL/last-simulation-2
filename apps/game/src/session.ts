@@ -3,7 +3,7 @@ import { AGENCY_LOST, AI_TUNE, callVerdict, choose, cloneWorld, createWorld, fam
 import type { LogEntry, PrepId, RunConfig, Verdict, World } from '@lr/sim-core';
 import { ALERT_NAME, OUTCOME_NAME, content, eventText, formatLog, phaseName } from '@lr/content';
 import type { RewardLine } from '@lr/meta';
-import { availablePrep, familyStages, frontierStage, knowledge, loadCodex, recordRun, rememberChoice, stageUnlocked } from './codex';
+import { availablePrep, familyStages, frontierStage, knowledge, loadCodex, recordRun, rememberChoice, retryInsight, stageUnlocked } from './codex';
 import type { RunRecord } from './codex';
 import { sfx, stinger } from './audio';
 import { grantDestroy, isForfeit, newRunId } from './metaStore';
@@ -212,7 +212,8 @@ export function startRun(): void {
   }
   if (S.cfg.stage) rememberChoice(S.cfg.family ?? 'bio', S.cfg.stage, S.cfg.prep);
   try {
-    S.world = createWorld(content, S.cfg);
+    const retryAssist = !!S.cfg.stage && retryInsight(S.cfg.stage, S.cfg.prep) > 0;
+    S.world = createWorld(content, { ...S.cfg, retryAssist });
   } catch (e) {
     S.error = e instanceof Error ? e.message : String(e);
     emit();

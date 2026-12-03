@@ -27,6 +27,11 @@ const TIER_BASE = [0, 1500, 2500, 3300, 4000];
 const CONTAINED_MAX = 600;
 export const SCORE_MAX = { outcome: 4000, unique: 2000, plaus: 1500, speed: 1500, found: 1000 } as const;
 export const REWIND_PENALTY = 300;
+
+/** 목표에 도달하기 전 직접 판정을 받아 D로 끝낸 판은 포기로 처리한다. */
+export function isForfeit(v: Pick<Verdict, 'reason' | 'band' | 'cleared'>): boolean {
+  return v.reason === 'called' && v.band === 'D' && !v.cleared;
+}
 /** 드러난 빈틈 만점에 필요한 취약점 가짓수 */
 const FOUND_TARGET = 10;
 /** 역병 '검사에 안 잡힘' 만점: 경계 경보까지 이만큼 버티면 */

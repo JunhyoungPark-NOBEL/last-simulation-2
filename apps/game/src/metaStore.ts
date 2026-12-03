@@ -215,13 +215,7 @@ export function metaBonus(): DefenseBonus {
   return computeBonus(getMeta());
 }
 
-/**
- * 판정을 요청해 D 등급으로 끝낸 판인가 (목표도 이루지 못했다).
- * 이런 판에는 판 보상을 주지 않는다. 시작하자마자 판정을 받는 것을 되풀이해 연구비를 모을 수 없게 한다.
- */
-export function isForfeit(v: { reason: string; band: string; cleared: boolean }): boolean {
-  return v.reason === 'called' && v.band === 'D' && !v.cleared;
-}
+export { isForfeit } from '@lr/sim-core';
 
 /**
  * 멸망 설계 한 판의 보상을 준다. 받은 보상 줄을 돌려준다.

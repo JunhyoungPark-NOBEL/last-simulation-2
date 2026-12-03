@@ -7,7 +7,7 @@ import { Glyph } from '../components/Glyphs';
 import { BAND_FLOOR, BAND_GATE, BAND_LABEL, BANDS, OUTCOME_RANK } from '@lr/sim-core';
 import type { Family, StageDef } from '@lr/sim-core';
 import { content, FAMILY_BLURB, FAMILY_NAME, goalText, PREP_ORDER, regionNameOf } from '@lr/content';
-import { bandRank, familyStages, frontierStage, prepUnlocked, stageCleared, stageRecord, stageUnlocked } from '../codex';
+import { bandRank, familyStages, frontierStage, prepUnlocked, retryInsight, stageCleared, stageRecord, stageUnlocked } from '../codex';
 import { Deck } from '../components/Deck';
 import { SettingsSheet } from '../components/Hud';
 import { Icon } from '../components/Icons';
@@ -201,6 +201,7 @@ function StageInfo({ stage }: { stage: StageDef }) {
   const [more, setMore] = useState(false);
   const cfg = S.cfg;
   const prep = content.preps[cfg.prep];
+  const retryBonus = retryInsight(stage.id, cfg.prep);
   return (
     <section className={`sbar f-${stage.family}`} aria-live="polite">
       <header className="sbar-head">
@@ -251,6 +252,7 @@ function StageInfo({ stage }: { stage: StageDef }) {
       <p className="sbar-note">
         {prep.blurb} <span className="dim">되감기 {prep.tokens}회</span>
       </p>
+      {retryBonus > 0 && <p className="sbar-retry"><Icon name="replay" size={14} /> 재도전 지원 · 시작 통찰 +{retryBonus}</p>}
       <details className="prep-rewards">
         <summary>난이도 해금과 연구 보상</summary>
         <p>이 스테이지의 목표를 달성하면 다음 난이도가 열립니다. 이긴 판에서 발견한 취약점은 증거로 남아 살아남기 대응 카드를 강화합니다. 같은 취약점은 가장 높은 증거만 셉니다.</p>

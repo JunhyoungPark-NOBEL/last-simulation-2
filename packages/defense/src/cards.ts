@@ -132,7 +132,7 @@ const BY_WORD: Array<[RegExp, CardId]> = [
   [/heal|food|famine|supply|logist/, 'unlockRecover'],
 ];
 
-function famOf(id: string): Fam {
+export function discoveryFamily(id: string): Fam {
   if (id.startsWith('ai_')) return 'ai';
   if (id.startsWith('war_')) return 'war';
   return 'bio';
@@ -150,7 +150,7 @@ export function cardForDiscovery(rawId: string): CardId {
   const id = rawId.split(':')[0];
   const known = BY_ID[id];
   if (known) return known;
-  const fam = famOf(id);
+  const fam = discoveryFamily(id);
   const def = discoveryDef(id);
   if (def && BY_CAT[fam][def.cat]) return BY_CAT[fam][def.cat];
   const low = id.toLowerCase();
@@ -163,6 +163,12 @@ export function cardForDiscovery(rawId: string): CardId {
 /** 카드 등급은 지식 2점과 4점에서 한 단계 오른다. */
 export function cardLevel(points: number): number {
   return points >= 4 ? 3 : points >= 2 ? 2 : 1;
+}
+
+/** 이미 찾은 취약점 한 종류가 보태는 방어 지식. 옛 저장의 발견은 1점이다. */
+export function discoveryKnowledge(base: string, evidence: Readonly<Record<string, number>>): 1 | 2 | 3 | 4 {
+  const weight = evidence[base];
+  return weight === 2 || weight === 3 || weight === 4 ? weight : 1;
 }
 
 /** 도감에 실제로 있는 발견만 근거가 된다. 같은 취약점의 여러 권역·여러 판은 한 번만 센다. */
@@ -181,10 +187,7 @@ export function cardOffers(found: Iterable<string> = [], evidence: Readonly<Reco
     const starter = STARTER_CARDS.includes(id);
     if (!src && !starter) continue;
     const list = src ? [...src].sort() : [];
-    const points = list.reduce((sum, base) => {
-      const weight = evidence[base];
-      return sum + (Number.isInteger(weight) && weight >= 1 && weight <= 4 ? weight : 1);
-    }, 0);
+    const points = list.reduce((sum, base) => sum + discoveryKnowledge(base, evidence), 0);
     out.push({ id, level: cardLevel(points), from: list, starter: starter && !src });
   }
   return out;
