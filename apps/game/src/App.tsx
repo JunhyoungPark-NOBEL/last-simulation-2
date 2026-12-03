@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useLocale } from './i18n/locale';
 import { playMusic, setIntensity } from './audio';
 import { Tutorial } from './components/Tutorial';
 import { DefenseScreen } from './screens/Defense';
@@ -9,6 +10,7 @@ import { ShopHost } from './screens/Shop';
 import { S, useSession } from './session';
 
 export function App() {
+  useLocale();
   const version = useSession();
 
   // 화면에 맞는 곡. 판 안에서는 긴장도가 곡을 짙게 만든다

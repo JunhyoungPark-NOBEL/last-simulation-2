@@ -641,7 +641,8 @@ describe('반역 — 콘텐츠', () => {
   });
 
   it('노드는 32~40개이고, 모두 현실 근거를 달고, 선행 노드는 바로 왼쪽 열에 있다', () => {
-    const nodes = content.ai.nodes.filter((n) => !n.isOrigin);
+    const nodes = content.ai.nodes.filter((n) => !n.isOrigin && n.branch !== 'research');
+    expect(content.ai.nodes.filter(n => n.branch === 'research')).toHaveLength(3);
     expect(nodes.length).toBeGreaterThanOrEqual(32);
     expect(nodes.length).toBeLessThanOrEqual(40);
     const pos = new Map(content.ai.nodes.map((n) => [n.id, n.pos]));

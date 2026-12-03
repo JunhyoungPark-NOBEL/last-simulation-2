@@ -998,3 +998,9 @@
   line-height: 1.5;
   color: var(--ink-50);
 }
+.r2-research { width: 100%; margin: 10px 0 18px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.r2-research caption { text-align: start; color: var(--ink); font-weight: 700; }
+.r2-research th, .r2-research td { padding: 5px; text-align: end; }
+.r2-research thead th, .r2-research tfoot td { color: var(--ink-70); font-size: .8rem; }
+.r2-research tbody th, .r2-research tfoot td { text-align: start; }
+.r2-research tbody tr { border-top: 1px solid var(--line); }

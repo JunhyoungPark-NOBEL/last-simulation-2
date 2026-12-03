@@ -539,6 +539,29 @@ describe('글 · 테마 (리뷰)', () => {
     expect(leaderBlockText('budgetSurge', 'noTarget')).toBe(REASON_TEXT.noTarget);
   });
 
+  it('놓친 적을 실제 경로와 종류에 한 번씩 세고 동점과 옛 기록을 구분한다', () => {
+    const w = createDefense({ level: 'c4-01', seed: 7, noWaves: true });
+    const roads = levelGeo(w.cfg.level).routes;
+    function arrive(route: number, kind: EnemyId) {
+      const legs = roads[route].legs;
+      spawnEnemy(w, kind, route, { leg: legs.length - 1, d: legs[legs.length - 1].len - .001 });
+      defTick(w);
+    }
+    expect(judgeDefense(w).leakReport).toBeUndefined();
+    arrive(1, 'silent');
+    arrive(1, 'silent');
+    arrive(0, 'silent');
+    arrive(0, 'swarm');
+    expect(w.events.filter(e => e.type === 'leak')).toHaveLength(4);
+    expect(judgeDefense(w).leakReport).toEqual({ route: 0, count: 2, tiedRoute: true, enemy: 'swarm', enemyCount: 1, tiedEnemy: true });
+    arrive(1, 'swarm');
+    const revived: DefWorld = JSON.parse(JSON.stringify(w));
+    revived.events = [];
+    expect(judgeDefense(revived)).toMatchObject({ leaks: 5, leakReport: { route: 1, count: 3, tiedRoute: false, enemy: 'silent', enemyCount: 2, tiedEnemy: false } });
+    delete revived.stats.leaksByRoute;
+    expect(judgeDefense(revived).leakReport).toBeUndefined();
+  });
+
   it('결과 화면의 남은 신뢰는 별을 매긴 값과 같다', () => {
     expect(LEVEL_TEXT.starRule).toBe(`남은 신뢰 ${TUNE.star3} 이상이면 별 셋, ${TUNE.star2} 이상이면 별 둘입니다.`);
     const verdict = (trust: number): DefVerdict => {

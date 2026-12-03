@@ -10,6 +10,7 @@ import { nextFloat, poisson } from './rng';
 import { award } from './discovery';
 
 export const BASE_TRAITS: BioTraits = {
+  studyBonus: 0,
   beta: 0.22,
   ifr: 0.004,
   ifrMult: 1,

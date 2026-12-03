@@ -5,6 +5,7 @@ import { CURRENCY, DUP_SHARDS, GRADE_NAME, num, oddsText, premiumPullQuote } fro
 import { ShopDialog, useDialogKeys } from '../components/ShopDialog';
 import { getMeta, pullWithPremium } from '../metaStore';
 import { shopEnabled } from '../pay';
+import { t as localize } from '../i18n/locale';
 import { OpenShop } from '../shopNavigation';
 import type { BoxOdds, CostLine, CurrencyId, ItemFamily, PullResult } from '@lr/meta';
 import { sfx } from '../audio';
@@ -36,7 +37,7 @@ const FAMILY_WORD: Record<ItemFamily, string> = { gear: '장비', scientist: '�
 const EARN: Partial<Record<CurrencyId, string>> = {
   // ★2 · ★3 은 보급권을 주지 않는다: 레벨 · 스테이지의 첫 클리어와 장의 별 합계 문턱(rewards.ts 의 chapterChestSpecs)만 준다
   ticket: '보급권은 두 모드의 첫 클리어에서 받습니다. 장마다 별을 모아도 나옵니다.',
-  special: '특별 보급권은 보스 첫 클리어, 장 별 상자, 각성·요새의 멸망 설계 S′등급, 도감과 수집 보상에서 받습니다.',
+  special: '보스에게 처음 이기거나 장마다 별을 모아 보세요. 취약점 카드 18장을 모두 모아도 특별 보급권 한 장을 받아요.',
 };
 
 /** 중복 카드가 바뀐 것 (작은 카드에서는 이름을 빼고 짧게) */
@@ -472,7 +473,7 @@ export function OddsSheet({ odds, onClose, picker }: { odds: BoxOdds; onClose: (
           </table>
           {/* 10회 확정은 10회 버튼 옆에만 적는다. 규칙 목록에는 천장 한 줄로 충분하다 (기획서 11 §8.3) */}
           <ul className="odds-notes">
-            {odds.pity.length > 0 && <li>{odds.pity.map((p) => `${p.gradeName} 이상은 ${p.every}회`).join(', ')} 안에 반드시 1개 나옵니다.</li>}
+            {odds.pity.length > 0 && <li>보급 확정 횟수 · {odds.pity.map((p) => localize(`${p.gradeName} 이상은 ${p.every}회`)).join(', ')}</li>}
             <li>{odds.spark.text}</li>
             {people && <li>이미 영입한 인물이 나오면 그 인물의 조각 {DUP_SHARDS}개가 됩니다.</li>}
             {odds.notes.map((t) => (

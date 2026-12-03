@@ -1,4 +1,4 @@
-import { BAND_LABEL, RUNG, T, ix } from '@lr/sim-core';
+import { BAND_LABEL, T, ix } from '@lr/sim-core';
 import type {
   Band,
   Branch,
@@ -65,6 +65,7 @@ export const GRADE_DESC: Record<Grade, string> = {
 };
 
 export const BRANCH_NAME: Record<Branch, string> = {
+  research: 'AI 연구',
   origin: '발원',
   spread: '전파',
   terminal: '피해',
@@ -133,7 +134,7 @@ export function scorePartName(key: ScorePart['key'], f: Family): string {
     case 'speed':
       return '속도';
     case 'found':
-      return '취약점';
+      return '관측 기록';
     case 'rewind':
       return '되감기';
   }
@@ -155,7 +156,7 @@ export function scorePartHint(key: ScorePart['key'], f: Family): string {
     case 'speed':
       return '그 결말에 닿은 날이 빠를수록 오릅니다.';
     case 'found':
-      return '이번 판에서 드러낸 취약점의 가짓수입니다. 열 가지면 만점입니다.';
+      return '이번 판에서 관측한 현상의 종류입니다. 열 가지면 만점입니다.';
     case 'rewind':
       return '되감기를 쓸 때마다 300점씩 깎입니다.';
   }
@@ -176,14 +177,14 @@ export function resultLine(w: World, v: Verdict): string {
     // 핵이 쓰였으면 발사를 승인한 사람 수를 남긴다 (점수 줄은 그 근거인 몫을 따로 보인다)
     const st = w.war;
     if (st && st.strikes > 0) return `발사 승인 기록: 인간 ${Math.max(0, st.approvers)}명.`;
-    if (v.outcome === 'contained') {
-      // 끝날 때 대치 단 위의 위기가 남아 있으면 사다리는 아직 내려오지 않은 것이다
-      const hot = !!st && st.crises.some((k) => k.spent < 0 && k.rung >= RUNG.standoff);
-      return hot
-        ? '사다리는 아직 내려오지 않았습니다. 그래도 아무도 발사하지 않았습니다.'
-        : '사다리는 다시 내려왔습니다. 누군가 확인 전화를 걸었기 때문입니다.';
-    }
-    return '전쟁을 원한 쪽은 없었습니다. 서로 물러설 길을 찾지 못했을 뿐입니다.';
+    const active = st?.crises.some(k => k.spent < 0 && k.rung > 0);
+    if (v.reason === 'called' && active) return '지도에는 여전히 위기가 남아 있었습니다. 여기까지가 당신이 판정을 요청한 순간의 기록입니다.';
+    if (v.reason === 'called') return '당신이 기록을 닫았을 때, 지도에는 진행 중인 위기가 없었습니다.';
+    if (active) return '관측은 끝났지만, 지도에 남은 위기는 아직 끝나지 않았습니다.';
+    const lastDecision = [...w.log].reverse().find(l => l.code === 'warPetrovResult' || l.code === 'warOfframpResult');
+    if (lastDecision?.args.result === 'deal') return '협상이 성사됐습니다. 두 진영이 한발씩 물러선 일이 기록에 남았습니다.';
+    if (lastDecision?.args.result === 'held') return '경보가 울렸을 때 발사는 보류됐습니다. 이번 판의 기록에는 그 결정이 남았습니다.';
+    return '마지막 관측에서 지도는 조용했습니다. 핵무기는 쓰이지 않았습니다.';
   }
   if (v.cleared && w.cfg.stage === 'bio-1') return '이 병원체는 누가 설계했을까요?';
   switch (v.outcome) {
@@ -194,7 +195,7 @@ export function resultLine(w: World, v: Verdict): string {
     case 'collapse':
       return '병원체가 다 퍼지기도 전에 물류와 전력이 먼저 끊겼습니다.';
     default:
-      return '기록은 남았습니다. 여기서 찾은 취약점은 살아남기에서 카드로 쓸 수 있습니다.';
+      return '기록이 남았습니다. 스테이지 목표를 달성하면 살아남기에서 쓸 카드를 얻습니다.';
   }
 }
 
@@ -341,7 +342,7 @@ export function formatLog(c: Content, e: LogEntry, fam?: Family): string {
       return `${regionName(c, s('region'))} — 권역 붕괴 (문명 지수 20 미만)`;
     case 'discovery': {
       const v = discoveryView(c, s('id'));
-      return `취약점 발견 — ${v.title} (통찰 +${n('reward')})`;
+      return `관측 — ${v.title} (통찰 +${n('reward')})`;
     }
     case 'drift':
       return `변이 발생 — ${n('n')}번째. 면역 일부가 무효가 됐습니다`;
@@ -486,6 +487,9 @@ export function effectLines(c: Content, nodeId: string): string[] {
         break;
       case 'costMult':
         out.push(`이후 특성 비용 ×${e.value}`);
+        break;
+      case 'studyBonus':
+        out.push(`${T.insight.trickleEvery}일마다 추가 통찰 +${e.value}`);
         break;
       case 'reservoir':
         out.push('근절 캠페인 무효, 사라진 권역에 재유입');

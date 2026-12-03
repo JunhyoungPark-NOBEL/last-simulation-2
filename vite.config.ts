@@ -13,6 +13,7 @@ export const alias = {
   '@lr/survival': r('./packages/survival/src/index.ts'),
   '@lr/defense': r('./packages/defense/src/index.ts'),
   '@lr/meta': r('./packages/meta/src/index.ts'),
+  '@lr/i18n-jsx': r('./apps/game/src/i18n'),
 };
 
 /** 빌드가 끝나면 sw.js 에 캐시 버전과 미리 받아 둘 파일 목록을 써 넣는다. */
@@ -37,7 +38,15 @@ export default defineConfig({
   // 상대 경로: 어느 주소의 하위 폴더에 올려도, 파일로 열어도 동작한다.
   base: './',
   plugins: [
-    react(),
+    react({ jsxImportSource: '@lr/i18n-jsx' }),
+    {
+      name: 'keep-locale-state-shared',
+      // The React plugin prebundles its JSX runtime. Keep our local wrapper in the app module
+      // graph so settings and rendered strings use the same observable language preference.
+      configResolved(config) {
+        config.optimizeDeps.include = config.optimizeDeps.include?.filter(id => !id.startsWith('@lr/i18n-jsx/'));
+      },
+    },
     {
       name: 'payment-mode',
       apply: 'build',
@@ -50,11 +59,12 @@ export default defineConfig({
     precache(),
   ],
   resolve: { alias },
+  optimizeDeps: { include: ['react/jsx-runtime', 'react/jsx-dev-runtime'], exclude: ['@lr/i18n-jsx'] },
   server: { port: 5173, strictPort: true, host: '127.0.0.1' },
   preview: { port: 4173, strictPort: true },
   build: {
     outDir: '../../dist', emptyOutDir: true,
     // 그림 도움말은 설치형·파일 하나짜리 판에서도 인터넷 없이 읽을 수 있어야 한다.
-    assetsInlineLimit: file => file.replaceAll('\\', '/').includes('/guide-pictures/') ? true : undefined,
+    assetsInlineLimit: file => /\/(guide|lobby)-pictures\//.test(file.replaceAll('\\', '/')) ? true : undefined,
   },
 });

@@ -12,6 +12,7 @@ export type Sfx =
   | 'back'
   | 'toggle'
   | 'open'
+  | 'dive'
   | 'close'
   | 'deny'
   // 멸망 설계
@@ -101,6 +102,12 @@ const RECIPE: Record<Sfx, Recipe> = {
   open: (b, d, t, k) => {
     noise(b, d, { t, dur: 0.2, gain: 0.05 * k, f: 380, f2: 1700, q: 1.6, attack: 0.05 });
     tone(b, d, { t: t + 0.02, f: 520, f2: 780, dur: 0.16, gain: 0.04 * k, attack: 0.03 });
+  },
+  dive: (b, d, t, k) => {
+    noise(b, d, { t, dur: 0.58, gain: 0.095 * k, f: 260, f2: 3900, q: 1.1, attack: 0.36 });
+    tone(b, d, { t, f: 90, f2: 340, glide: 0.58, dur: 0.62, gain: 0.09 * k, attack: 0.18, verb: 0.2 });
+    tone(b, d, { t: t + 0.57, f: 160, f2: 46, glide: 0.19, dur: 0.33, gain: 0.12 * k, verb: 0.25 });
+    bell(b, d, { t: t + 0.58, f: 740, dur: 0.48, gain: 0.036 * k, verb: 0.45, ratio: 2.01, index: 0.7 });
   },
   close: (b, d, t, k) => {
     noise(b, d, { t, dur: 0.17, gain: 0.045 * k, f: 1600, f2: 420, q: 1.6, attack: 0.02 });

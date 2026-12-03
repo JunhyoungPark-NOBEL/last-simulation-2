@@ -268,6 +268,8 @@ export const CARDS: Record<CardId, CardDef> = {
   weakDrain: { id: 'weakDrain', kind: 'weak', active: false, trait: 'drain', cd: 0 },
   weakCamo: { id: 'weakCamo', kind: 'weak', active: false, trait: 'camo', cd: 0 },
   weakJam: { id: 'weakJam', kind: 'weak', active: false, trait: 'jam', cd: 0 },
+  weakBio: { id: 'weakBio', kind: 'weak', active: false, family: 'bio', cd: 0 },
+  weakWar: { id: 'weakWar', kind: 'weak', active: false, family: 'war', cd: 0 },
   sealOne: { id: 'sealOne', kind: 'seal', active: true, cd: 0 },
   sealBoss: { id: 'sealBoss', kind: 'seal', active: true, cd: 0, boss: true },
   unlockDetect: { id: 'unlockDetect', kind: 'unlock', active: false, fac: 'detect', cd: 0 },
@@ -278,20 +280,21 @@ export const CARDS: Record<CardId, CardDef> = {
 
 export const CARD_IDS = Object.keys(CARDS) as CardId[];
 
-/** 카드 수치 (등급 1..3) */
+/** 카드 수치 (등급 1..4) */
 export const CARD_FX = {
   /** 한 판에 가져가는 카드 수 (강화의 cardSlots 가 더한다) · 상한 */
   slots: 2,
   maxSlots: 4,
-  revealTime: (lv: number): number => 10 + 3 * lv,
+  revealTime: (lv: number): number => 13 + 2 * lv,
   /** 공개 카드: 그 계열 위협이 받는 피해 증가 */
   revealMark: 0.2,
   /** 약점 카드: 그 성질의 위협이 받는 피해 증가 */
-  weakK: (lv: number): number => 0.25 + 0.15 * lv,
-  sealTime: (lv: number): number => 7 + 3 * lv,
+  weakK: (lv: number): number => 0.4 + 0.1 * lv,
+  familyWeakK: (lv: number): number => 0.08 + 0.04 * lv,
+  sealTime: (lv: number): number => 10 + 2 * lv,
   sealBossTime: (lv: number): number => 3 + 1.5 * lv,
   /** 할인 카드: 그 시설의 비용 감소 */
-  unlockDiscount: (lv: number): number => 0.1 + 0.05 * lv,
+  unlockDiscount: (lv: number): number => 0.15 + 0.03 * lv,
 };
 
 // ───────── 수호자 ─────────

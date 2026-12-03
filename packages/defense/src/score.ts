@@ -1,6 +1,6 @@
-import { TUNE } from './data';
+import { ENEMY_IDS, TUNE } from './data';
 import { levelOf, shownTrust, starsFor } from './sim';
-import type { DefWorld } from './types';
+import type { DefWorld, EnemyId } from './types';
 
 /**
  * 판의 결과 (결과 화면 · 보상 · 레벨 사슬의 별).
@@ -26,6 +26,7 @@ export interface DefVerdict {
   time: number;
   kills: number;
   leaks: number;
+  leakReport?: { route: number; count: number; tiedRoute: boolean; enemy: EnemyId; enemyCount: number; tiedEnemy: boolean };
   /** 누출 없이 넘긴 물결 */
   clean: number;
   earned: number;
@@ -34,6 +35,22 @@ export interface DefVerdict {
 
 /** 별 문턱 (화면의 안내용) */
 export const STAR_RULE = { star2: TUNE.star2, star3: TUNE.star3 };
+
+function leakReport(w: DefWorld): DefVerdict['leakReport'] {
+  if (!w.stats.leaks || !w.stats.leaksByRoute) return undefined;
+  // Equal counts keep the original map and enemy catalogue order.
+  const routes = w.stats.leaksByRoute.map((byEnemy, route) => ({
+    route, byEnemy, count: Object.values(byEnemy).reduce((sum, n) => sum + n, 0),
+  })).sort((a, b) => b.count - a.count || a.route - b.route);
+  if (!routes.length || routes.reduce((sum, r) => sum + r.count, 0) !== w.stats.leaks) return undefined;
+  const first = routes[0];
+  const enemies = ENEMY_IDS.filter(id => first.byEnemy[id]).sort((a, b) => first.byEnemy[b]! - first.byEnemy[a]!);
+  const enemy = enemies[0];
+  return {
+    route: first.route, count: first.count, tiedRoute: first.count === routes[1]?.count, enemy,
+    enemyCount: first.byEnemy[enemy]!, tiedEnemy: enemies.length > 1 && first.byEnemy[enemy] === first.byEnemy[enemies[1]],
+  };
+}
 
 export function judgeDefense(w: DefWorld): DefVerdict {
   const win = !!w.ended?.win;
@@ -55,6 +72,7 @@ export function judgeDefense(w: DefWorld): DefVerdict {
     time: Math.round(w.time),
     kills: w.stats.kills,
     leaks: w.stats.leaks,
+    leakReport: leakReport(w),
     clean: w.stats.clean,
     earned: Math.round(e.time + e.kill + e.clear + e.early + e.facility + e.leader + e.norm),
     spent: Math.round(w.stats.spent),

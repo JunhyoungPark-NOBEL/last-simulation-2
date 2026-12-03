@@ -2,15 +2,14 @@ import { content } from '@lr/content';
 import type { DiscoveryDef } from '@lr/sim-core';
 import { CARDS, CARD_FX, CARD_IDS } from './data';
 import { LEVEL } from './levels';
+import { STAGE_CARDS } from './stageCards';
 import type { CardId, CardOffer } from './types';
 
 /**
  * 취약점 카드 — 멸망 설계(리허설)에서 드러낸 취약점이 방어 지식이 된다.
  * 한 판에 둘(강화로 넷까지)을 가져간다. 공개·봉인은 누르는 카드, 약점·할인은 판 내내 켜져 있다.
- * 짝짓기 순서: ① 알려진 id → ② 그 취약점의 갈래(cat, 계열을 고려) → ③ id 의 낱말 → ④ id 머리(ai_·war_) → ⑤ 봉인.
- * 반역·전쟁 취약점(ai_*, war_*)은 다른 담당이 채우는 중이라, 처음 보는 id 도 늘 어떤 카드로 이어진다.
- * 같은 카드를 여는 취약점의 방어 지식을 합쳐 등급을 정한다 (1점 → 1, 2~3점 → 2, 4점 이상 → 3).
- * 취약점이 하나도 없어도 시작 카드 넷은 늘 쓸 수 있다.
+ * 각 스테이지가 여는 카드와 방어 효과는 일대일로 연결된다. 가장 높이 깬 난이도가 효과의 등급이다.
+ * 취약점이 하나도 없어도 시작 카드 넷은 기본 효과로 쓸 수 있다. 예전 판을 재생할 때는 관측 id도 받아들인다.
  */
 
 type Cat = DiscoveryDef['cat'];
@@ -133,8 +132,8 @@ const BY_WORD: Array<[RegExp, CardId]> = [
 ];
 
 export function discoveryFamily(id: string): Fam {
-  if (id.startsWith('ai_')) return 'ai';
-  if (id.startsWith('war_')) return 'war';
+  if (id.startsWith('ai_') || id.startsWith('ai-')) return 'ai';
+  if (id.startsWith('war_') || id.startsWith('war-')) return 'war';
   return 'bio';
 }
 
@@ -148,6 +147,7 @@ function discoveryDef(id: string): DiscoveryDef | undefined {
 /** 취약점 id 하나가 여는 카드. 처음 보는 id 도 늘 어떤 카드로 이어진다 */
 export function cardForDiscovery(rawId: string): CardId {
   const id = rawId.split(':')[0];
+  if (STAGE_CARDS[id]) return STAGE_CARDS[id].defense;
   const known = BY_ID[id];
   if (known) return known;
   const fam = discoveryFamily(id);
@@ -188,7 +188,9 @@ export function cardOffers(found: Iterable<string> = [], evidence: Readonly<Reco
     if (!src && !starter) continue;
     const list = src ? [...src].sort() : [];
     const points = list.reduce((sum, base) => sum + discoveryKnowledge(base, evidence), 0);
-    out.push({ id, level: cardLevel(points), from: list, starter: starter && !src });
+    const stage = list.find(base => STAGE_CARDS[base]);
+    const level = stage ? discoveryKnowledge(stage, evidence) : src ? cardLevel(points) : 0;
+    out.push({ id, level, from: list, starter: starter && !src });
   }
   return out;
 }
@@ -211,6 +213,7 @@ export function cardFit(levelId: string, offer: CardOffer): number {
       return fits ? 3 + (def.family && l.families.includes(def.family) ? 0.5 : 0) + lv : 0.3;
     }
     case 'weak':
+      if (def.family) return l.families.includes(def.family) ? 1.8 + lv : 0;
       return def.trait && l.traits.includes(def.trait) ? 2.6 + lv : 0;
     case 'seal':
       return def.boss ? (l.boss ? 4 + lv : 0) : 1.6 + lv;

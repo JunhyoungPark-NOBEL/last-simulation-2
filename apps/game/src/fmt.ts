@@ -1,7 +1,15 @@
+import { getLocale } from './i18n/locale';
+
 /** 화면용 숫자·날짜 표기 */
+const compactPopulation = {
+  en: new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }),
+  es: new Intl.NumberFormat('es', { notation: 'compact', maximumFractionDigits: 1 }),
+};
 
 export function people(x: number): string {
   if (!(x > 0)) return '0';
+  const language = getLocale();
+  if (language !== 'ko') return compactPopulation[language].format(x);
   if (x >= 1e8) return `${(x / 1e8).toFixed(x >= 1e9 ? 1 : 2)}억`;
   if (x >= 1e4) return `${Math.round(x / 1e4).toLocaleString('ko-KR')}만`;
   return Math.round(x).toLocaleString('ko-KR');

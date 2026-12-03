@@ -1,7 +1,8 @@
-import type { Band, Family, Outcome, PrepId, StageDef, Verdict, World } from '@lr/sim-core';
+import type { Band, Family, Outcome, PrepId, ResearchInsight, StageDef, Verdict, World } from '@lr/sim-core';
 import { BANDS } from '@lr/sim-core';
 import { content, PREP_ORDER } from '@lr/content';
 import { PREP_RESEARCH } from '@lr/meta';
+import { STAGE_CARDS } from '@lr/defense';
 
 /**
  * 도감과 기록. 브라우저 로컬 저장소에 남는다 (2판은 `ls2.*` 열쇠를 써서 1판의 기록과 섞이지 않는다).
@@ -27,7 +28,7 @@ export interface StageRecord {
 export interface Codex {
   v: 2;
   runs: number;
-  /** 취약점 id → 발견한 판 수 */
+  /** 빌드 6까지의 관측 기록. 보유 카드는 스테이지 클리어 기록으로 계산한다. */
   found: Record<string, number>;
   /** 기본 취약점 id → 목표를 달성한 가장 높은 난이도의 방어 지식. 없는 옛 발견은 1이다. */
   evidence: Record<string, number>;
@@ -37,6 +38,8 @@ export interface Codex {
   stages: Record<string, StageRecord>;
   /** 마지막으로 고른 것 (다음에 열 때 그 자리에서 시작) */
   last: { family: Family; stage: string; prep: PrepId } | null;
+  /** 가장 최근에 끝낸 역병 판의 연구 집계. 기록 기능이 없던 버전에는 없다. */
+  lastBioResearch?: ResearchInsight | null;
 }
 
 const empty = (): Codex => ({ v: 2, runs: 0, found: {}, evidence: {}, nodes: {}, stages: {}, last: null });
@@ -45,13 +48,19 @@ let cache: Codex | null = null;
 let savedRaw: string | null = null;
 
 const isMap = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+function researchTotals(value: unknown): ResearchInsight | null {
+  if (!isMap(value)) return null;
+  const { saved, income } = value;
+  return typeof saved === 'number' && Number.isSafeInteger(saved) && saved >= 0 &&
+    typeof income === 'number' && Number.isSafeInteger(income) && income >= 0 ? { saved, income } : null;
+}
 function readCodex(raw: string | null): Codex {
   const data = raw ? JSON.parse(raw) as Partial<Codex> | null : null;
   if (data?.v !== 2 || !isMap(data.found)) return empty();
   const evidence = Object.fromEntries(Object.entries(isMap(data.evidence) ? data.evidence : {})
     .filter(([, n]) => Number.isInteger(n) && n >= 2 && n <= 4));
   return { ...empty(), ...data, found: data.found, nodes: isMap(data.nodes) ? data.nodes : {},
-    stages: isMap(data.stages) ? data.stages : {}, evidence };
+    stages: isMap(data.stages) ? data.stages : {}, evidence, lastBioResearch: researchTotals(data.lastBioResearch) };
 }
 
 export function loadCodex(refresh = false): Codex {
@@ -81,6 +90,18 @@ const recKey = (stage: string, prep: PrepId): string => `${stage}|${prep}`;
 
 export function stageRecord(stage: string, prep: PrepId): StageRecord | null {
   return loadCodex().stages[recKey(stage, prep)] ?? null;
+}
+
+export type CardGrade = 0 | 1 | 2 | 3 | 4;
+
+/** 이전 버전의 클리어도 그대로 인정한다. 패배, 반복 승리, 낮은 난이도는 등급을 바꾸지 않는다. */
+export function stageCardGrade(stage: string, stages = loadCodex().stages): CardGrade {
+  if (!STAGE_CARDS[stage]) return 0;
+  for (let i = PREP_ORDER.length - 1; i >= 0; i--) {
+    const prep = PREP_ORDER[i];
+    if (stages[recKey(stage, prep)]?.cleared) return PREP_RESEARCH[prep].knowledgeLevel as CardGrade;
+  }
+  return 0;
 }
 
 /** 어느 준비도에서든 목표 결말에 닿은 적이 있는가 */
@@ -156,17 +177,16 @@ export interface RunRecord {
   unlockedPrep: PrepId | null;
   /** 이번에 더 강한 근거를 확보한 기본 취약점 id (권역별 중복 제외) */
   verified: string[];
+  previousBioResearch: ResearchInsight | null;
 }
 
 /** 한 판의 결과를 도감과 기록에 더한다. */
 export function recordRun(w: World, v: Verdict): RunRecord {
   const c = loadCodex(true);
+  const previousBioResearch = w.cfg.family === 'bio' ? c.lastBioResearch ?? null : null;
+  if (w.cfg.family === 'bio') c.lastBioResearch = researchTotals(w.researchInsight);
   const fresh: string[] = [];
   const verified: string[] = [];
-  for (const id of Object.keys(w.found)) {
-    if (!c.found[id]) fresh.push(id);
-    c.found[id] = (c.found[id] ?? 0) + 1;
-  }
   for (const id of w.owned) c.nodes[id] = (c.nodes[id] ?? 0) + 1;
   c.runs++;
 
@@ -192,22 +212,17 @@ export function recordRun(w: World, v: Verdict): RunRecord {
       firstClear: prev?.firstClear || (v.cleared ? today() : ''),
       plays: (prev?.plays ?? 0) + 1,
     };
+    const oldGrade = stageCardGrade(stage, c.stages);
     c.stages[key] = rec;
-    if (v.cleared) {
-      const strength = PREP_RESEARCH[w.cfg.prep].knowledgeLevel;
-      for (const base of new Set(Object.keys(w.found).map(id => id.split(':')[0]))) {
-        if (strength <= (c.evidence[base] ?? 1)) continue;
-        c.evidence[base] = strength;
-        verified.push(base);
-      }
-    }
+    const newGrade = stageCardGrade(stage, c.stages);
+    if (newGrade > oldGrade) (oldGrade === 0 ? fresh : verified).push(stage);
     save(c);
     if (next && !wasOpen && stageUnlocked(next.id)) unlocked = next.id;
     if (nextPrep && !wasPrepOpen && prepUnlocked(stage, nextPrep)) unlockedPrep = nextPrep;
   } else {
     save(c);
   }
-  return { fresh, prev, rec, unlocked, unlockedPrep, verified };
+  return { fresh, prev, rec, unlocked, unlockedPrep, verified, previousBioResearch };
 }
 
 /** 등급 비교 (높을수록 큼) */
@@ -216,6 +231,10 @@ export const bandRank = (b: Band): number => BANDS.indexOf(b);
 /** 살아남기(방어선)로 건너가는 지식: 찾은 취약점(기본 id), 써 본 특성, 리허설 횟수 */
 export function knowledge(): { found: string[]; evidence: Record<string, number>; nodes: string[]; runs: number } {
   const c = loadCodex();
-  const found = [...new Set(Object.keys(c.found).map((id) => id.split(':')[0]))];
-  return { found, evidence: { ...c.evidence }, nodes: Object.keys(c.nodes), runs: c.runs };
+  const evidence: Record<string, number> = {};
+  for (const stage of Object.keys(STAGE_CARDS)) {
+    const grade = stageCardGrade(stage, c.stages);
+    if (grade) evidence[stage] = grade;
+  }
+  return { found: Object.keys(evidence), evidence, nodes: Object.keys(c.nodes), runs: c.runs };
 }

@@ -4,6 +4,7 @@ import { App } from './App';
 import * as audio from './audio';
 import { installBackButton } from './backButton';
 import { initSettings } from './settings';
+import { syncDocumentLocale } from './i18n/locale';
 import { startPayments } from './pay';
 import './styles.css';
 import './v2.css';
@@ -14,6 +15,7 @@ import './defense.css';
 import './shop.css';
 
 initSettings();
+syncDocumentLocale();
 startPayments();
 audio.installAudio();
 audio.wireClickSounds();

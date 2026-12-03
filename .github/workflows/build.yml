@@ -58,7 +58,7 @@ jobs:
         uses: actions/deploy-pages@v5
 
   android:
-    name: Android APK
+    name: Android APK · Play 업로드 번들
     needs: web
     runs-on: ubuntu-latest
     steps:
@@ -86,15 +86,16 @@ jobs:
         run: |
           sed -i -E "s/versionCode [0-9]+/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"2.0.${GITHUB_RUN_NUMBER}\"/" android/app/build.gradle
           grep -nE "versionCode|versionName" android/app/build.gradle
-      - name: APK 빌드
+      - name: APK와 릴리스 App Bundle 빌드
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew :app:assembleDebug :app:bundleRelease --no-daemon
       - name: APK 꺼내기
         run: cp android/app/build/outputs/apk/debug/app-debug.apk last-simulation-2.apk
       # 저장소 비밀값(ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD)의 서명 키로 다시 서명한다.
       # 늘 같은 키로 서명해야 새 버전을 기존 앱 위에 덮어 깔 수 있고, 앱에 쌓인 기록이 남는다.
       # (비밀값이 없으면 빌드마다 바뀌는 디버그 키 그대로다 — 새 버전을 깔 때 기존 앱을 지워야 한다)
       - name: 고정 키로 서명
+        id: signing
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -103,16 +104,32 @@ jobs:
             echo "등록된 서명 키가 없습니다. 디버그 키로 서명된 APK 를 그대로 씁니다."
             exit 0
           fi
-          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/sign.p12"
+          umask 077
+          KS="$RUNNER_TEMP/sign.p12"
+          trap 'rm -f "$KS" signed.apk.idsig' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
           TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          "$TOOLS/apksigner" sign --ks "$RUNNER_TEMP/sign.p12" --ks-type PKCS12 --ks-pass env:KEYSTORE_PASS --out signed.apk last-simulation-2.apk
+          "$TOOLS/apksigner" sign --ks "$KS" --ks-type PKCS12 --ks-pass env:KEYSTORE_PASS --out signed.apk last-simulation-2.apk
           mv signed.apk last-simulation-2.apk
-          rm -f "$RUNNER_TEMP/sign.p12" signed.apk.idsig
           "$TOOLS/apksigner" verify --print-certs last-simulation-2.apk
+          # AAB는 JAR 서명을 사용한다. 같은 키가 발행한 모든 항목의 서명을 확인한 뒤에만 보관한다.
+          ALIAS="$(keytool -J-Duser.language=en -list -v -keystore "$KS" -storetype PKCS12 -storepass:env KEYSTORE_PASS | sed -n 's/^Alias name: //p')"
+          test -n "$ALIAS"
+          jarsigner -keystore "$KS" -storetype PKCS12 -storepass:env KEYSTORE_PASS \
+            -signedjar last-simulation-2.aab android/app/build/outputs/bundle/release/app-release.aab "$ALIAS"
+          jarsigner -verify -strict -keystore "$KS" -storetype PKCS12 -storepass:env KEYSTORE_PASS last-simulation-2.aab "$ALIAS"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
           name: android-apk
           path: last-simulation-2.apk
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: steps.signing.outputs.signed == 'true'
+        with:
+          name: android-play-bundle
+          path: last-simulation-2.aab
           if-no-files-found: error
           retention-days: 30
 

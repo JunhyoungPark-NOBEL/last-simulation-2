@@ -21,6 +21,7 @@ import {
   answer,
   buy,
   closeGraph,
+  enterLobby,
   focusNode,
   openGraph,
   requestVerdict,
@@ -197,7 +198,7 @@ export function Play({ version }: { version: number }) {
           autoPause={S.autoPause}
           onAutoPause={setAutoPause}
           onVerdict={requestVerdict}
-          onQuit={toSetup}
+          onQuit={() => { toSetup(); enterLobby(); }}
           onClose={close}
         />
       )}

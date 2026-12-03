@@ -90,6 +90,8 @@ export interface PrepDef {
 // ───────── 생물 계열 ─────────
 
 export interface BioTraits {
+  /** 가상 연구 모형의 관측 주기당 추가 통찰 */
+  studyBonus: number;
   /** 하루 전파율 */
   beta: number;
   /** 기본 치명률 (감염자 중 사망 비율) */
@@ -186,6 +188,7 @@ export type Grade = 'D' | 'C' | 'B' | 'A' | 'S';
 export const GRADE_RANK: Record<Grade, number> = { D: 0, C: 1, B: 2, A: 3, S: 4 };
 
 export type Branch =
+  | 'research'
   // 역병
   | 'origin'
   | 'spread'
@@ -230,6 +233,7 @@ export type Trigger =
 export type Reality = 'case' | 'lab' | 'partial' | 'hypo';
 
 export interface NodeDef {
+  researchStep?: 'benchmark' | 'adoption' | 'piece' | 'variant';
   id: string;
   /** 계열 (생략하면 역병) */
   family?: Family;
@@ -623,6 +627,12 @@ export interface WorldStats {
   refugeAlive: number;
 }
 
+/** 역병 연구가 실제 구매와 정산에서 만든 통찰 차이. */
+export interface ResearchInsight {
+  saved: number;
+  income: number;
+}
+
 export interface World {
   v: 2;
   cfg: RunConfig & { horizon: number; family: Family };
@@ -634,6 +644,7 @@ export interface World {
   /** 배율 때문에 생긴 통찰의 소수 부분 (다음 발견으로 넘긴다) */
   insightCarry: number;
   insightSpent: number;
+  researchInsight?: ResearchInsight;
   exposure: number;
   alert: AlertLevel;
   /** 각 경보 단계에 처음 도달한 틱 (-1 = 아직) */

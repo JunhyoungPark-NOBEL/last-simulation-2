@@ -6,6 +6,7 @@ import {
 import type { BoxId, CashProduct, PremiumItem, RewardLine } from '@lr/meta';
 import { Glyph } from '../components/Glyphs';
 import { FundArt } from '../components/FundArt';
+import { getLocale } from '../i18n/locale';
 import { CurrencyIcon, ShopGoodsArt } from '../components/ShopGoodsArt';
 import { FundCard, PackCard, PackContents, ResourceCard, fundTotal, priceLabel } from '../components/ShopProductCards';
 import { ShopDialog } from '../components/ShopDialog';
@@ -178,7 +179,7 @@ function ShopSheet({ section: initial, product, onClose }: { section: ShopSectio
         {overlay.kind === 'history' && <>
           {!view.log.length && <p>아직 기록이 없습니다.</p>}
           <ol className="shop-history">{[...view.log].reverse().map(l =>
-            <li key={l.no}><small>{new Date(l.time).toLocaleString('ko-KR')} · {l.no}</small>
+            <li key={l.no}><small>{new Date(l.time).toLocaleString(getLocale())} · {l.no}</small>
               <b>{l.kind === 'spend' && hasTickets(l.grants) ? `${CURRENCY[l.grants[0].id].name} ${num(l.grants[0].amount)}장` : productName(l.product)}</b>
               <span>{l.priceKrw ? `${priceLabel(l.priceKrw)} · ` : ''}{l.premium > 0 ? '+' : ''}{num(l.premium)} 기금</span><ContentsList grants={l.grants} /></li>)}</ol>
           <button className="btn" disabled={busy} onClick={() => void perform(async () => {

@@ -1,37 +1,30 @@
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { PREP_RESEARCH, premiumOf, num } from '@lr/meta';
 import { OpenShop } from '../shopNavigation';
 import { getMeta } from '../metaStore';
 import { shopEnabled } from '../pay';
 import { Glyph } from '../components/Glyphs';
 import { BAND_FLOOR, BAND_GATE, BAND_LABEL, BANDS, OUTCOME_RANK } from '@lr/sim-core';
+import { STAGE_CARDS } from '@lr/defense';
 import type { Family, StageDef } from '@lr/sim-core';
 import { content, FAMILY_BLURB, FAMILY_NAME, goalText, PREP_ORDER, regionNameOf } from '@lr/content';
 import { bandRank, familyStages, frontierStage, prepUnlocked, stageCleared, stageRecord, stageUnlocked } from '../codex';
-import { Deck } from '../components/Deck';
+import { Entry, LobbyCategories, LobbyHome } from '../components/Lobby';
+import { handleBack } from '../backButton';
 import { SettingsSheet } from '../components/Hud';
 import { Icon } from '../components/Icons';
-import type { IconName } from '../components/Icons';
+
 import { Purse } from '../components/Loot';
 import { ModeGuideButton } from '../components/ModeGuide';
 import { ScenarioArt } from '../components/ScenarioArt';
 import { StageChain } from '../components/StageChain';
 import type { ChainNode } from '../components/StageChain';
 import { metaPort } from '../metaView';
-import { S, selectStage, setConfig, setTab, startRun } from '../session';
-import type { Tab } from '../session';
+import { S, selectStage, setConfig, startRun } from '../session';
+
 import { Armory } from './Armory';
 import { Supply } from './Supply';
 import { SurviveTab } from './SurviveTab';
-
-const FAMILIES: Family[] = ['bio', 'ai', 'war'];
-
-const TABS: Array<{ id: Tab; name: string; icon: IconName }> = [
-  { id: 'destroy', name: '멸망 설계', icon: 'graph' },
-  { id: 'survive', name: '살아남기', icon: 'shield' },
-  { id: 'supply', name: '보급', icon: 'crate' },
-  { id: 'armory', name: '강화', icon: 'upgrade' },
-];
 
 /** 별 다섯 칸: 같은 준비도에서의 상대 난이도 */
 function Stars({ n }: { n: number }) {
@@ -57,22 +50,36 @@ function recordLine(stage: string): string {
   return `${head} · ${BAND_LABEL[next]}등급까지 ${Math.max(0, BAND_FLOOR[next] - rec.score).toLocaleString('ko-KR')}점`;
 }
 
-/**
- * 시작 화면. 아래 탭(넓은 화면·가로 화면에서는 왼쪽 막대)으로 멸망 설계 · 살아남기 · 보급 · 강화를 오간다.
- * 위 막대에는 재화가 늘 보인다.
- */
+/** 타이틀 → 홈 → 갈래 → 스테이지. 보급과 장착은 홈의 양쪽에서 연다. */
 export function Setup() {
   const [settings, setSettings] = useState(false);
   const tab = S.tab;
   const meta = metaPort();
-  const alerts = meta.alerts();
+  const page = S.lobbyPage;
   const openShop = useContext(OpenShop);
   const balance = premiumOf(getMeta());
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[role="dialog"], .scrim')) return;
+      if (S.lobbyPage !== 'home' && S.lobbyPage !== 'entry') {
+        event.preventDefault();
+        handleBack();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  if (page === 'entry') return <>
+    <Entry settings={() => setSettings(true)} />
+    {settings && <SettingsSheet onClose={() => setSettings(false)} />}
+  </>;
 
   return (
-    <div className={`home tab-${tab}`}>
+    <div className={`home lobby-shell tab-${tab} page-${page}`}>
       <header className="home-top">
-        <span className="home-brand">라스트시뮬레이션</span>
+        {page === 'home' ? <div className="lobby-brand"><Icon name="globe" size={19} /><b>라스트 시뮬레이션</b></div> :
+          <button className="lobby-back" onClick={handleBack} aria-label="뒤로 가기" data-sfx="back"><Icon name="chevron" size={18} /><span>뒤로</span></button>}
         <div className="home-purses">
           {meta.purses(tab).map((p) => (
             <Purse key={p.id} id={p.id} glyph={p.icon} name={p.name} amount={p.amount} hint={p.desc} />
@@ -82,56 +89,30 @@ export function Setup() {
           <Glyph name="token" size={17} /><b>{num(balance.total)}</b><small>기금</small><strong aria-hidden="true">+</strong>
           {getMeta().shop.fresh.length > 0 && <i aria-label="새 패키지" />}
         </button>}
-        {tab === 'destroy' && <ModeGuideButton mode="destroy" family={S.cfg.family ?? 'bio'} />}
-        {tab === 'survive' && <ModeGuideButton mode="survive" />}
+        {page === 'stages' && tab === 'destroy' && <ModeGuideButton mode="destroy" family={S.cfg.family ?? 'bio'} />}
+        {page === 'stages' && tab === 'survive' && <ModeGuideButton mode="survive" />}
         <button className="icon-btn" onClick={() => setSettings(true)} aria-label="설정" title="설정" data-sfx="open">
           <Icon name="settings" />
         </button>
       </header>
 
-      <nav className="home-nav" aria-label="메뉴">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            className={`home-tab t-${t.id}${t.id === tab ? ' on' : ''}`}
-            aria-current={t.id === tab ? 'page' : undefined}
-            onClick={() => t.id !== tab && setTab(t.id)}
-          >
-            <span className="home-tab-ic">
-              <Icon name={t.icon} size={22} />
-              {(t.id === 'supply' ? alerts.supply : t.id === 'armory' ? alerts.armory : false) && <i className="tab-dot" aria-hidden="true" />}
-            </span>
-            <span className="home-tab-t">{t.name}</span>
-          </button>
-        ))}
-      </nav>
-
-      <main className="home-main">
-        {tab === 'destroy' ? <DestroyTab /> : tab === 'survive' ? <SurviveTab /> : tab === 'supply' ? <Supply /> : <Armory />}
+      <main className="home-main" key={page + '-' + tab}>
+        {page === 'home' ? <LobbyHome /> : page === 'categories' ? <LobbyCategories /> :
+          tab === 'destroy' ? <DestroyTab /> : tab === 'survive' ? <SurviveTab /> : tab === 'supply' ? <Supply /> : <Armory />}
       </main>
-
       {settings && <SettingsSheet onClose={() => setSettings(false)} />}
 
     </div>
   );
 }
 
-/* ───────── 멸망 설계: 시나리오 카드(좌우로 넘김) · 스테이지 체인 · 고른 스테이지 ───────── */
+/* ───────── 멸망 설계: 고른 시나리오의 스테이지 ───────── */
 
 function DestroyTab() {
   const cfg = S.cfg;
   const family: Family = cfg.family ?? 'bio';
   const list = familyStages(family);
   const stage: StageDef | undefined = list.find((s) => s.id === cfg.stage) ?? list[0];
-  const [dir, setDir] = useState<1 | -1>(1);
-
-  const pickFamily = (f: Family, d: 1 | -1): void => {
-    if (f === family) return;
-    setDir(d);
-    const target = frontierStage(f) ?? familyStages(f)[0];
-    if (target) selectStage(target.id);
-  };
-
   const nodes: ChainNode[] = list.map((s) => {
     const rec = stageRecord(s.id, cfg.prep);
     return {
@@ -150,7 +131,7 @@ function DestroyTab() {
   return (
     <div className={`dtab f-${family}`}>
       <div className="dtab-body">
-        <ScenarioCarousel family={family} dir={dir} onPick={pickFamily} />
+        <section className="stage-cover"><ScenarioArt family={family} still /><h2>{FAMILY_NAME[family]}</h2><p>{FAMILY_BLURB[family]}</p></section>
         <div className="dtab-side">
           <StageChain
             nodes={nodes}
@@ -164,35 +145,6 @@ function DestroyTab() {
       </div>
       {stage && <StartDock stage={stage} />}
     </div>
-  );
-}
-
-/** 시나리오 카드: 손가락으로 좌우로 밀거나 화살표·점을 눌러 넘긴다 */
-function ScenarioCarousel({ family, dir, onPick }: { family: Family; dir: 1 | -1; onPick: (f: Family, d: 1 | -1) => void }) {
-  const i = FAMILIES.indexOf(family);
-  const list = familyStages(family);
-  const cleared = list.filter((s) => stageCleared(s.id)).length;
-  return (
-    <Deck
-      items={FAMILIES.map((f) => ({ key: f, cls: `f-${f}`, label: FAMILY_NAME[f] }))}
-      index={i}
-      dir={dir}
-      onGo={(k, d) => onPick(FAMILIES[k], d)}
-      label="시나리오"
-      noun="시나리오"
-    >
-      <ScenarioArt family={family} />
-      <div className="scn-cap">
-        <div className="scn-name">
-          <small>시나리오 {i + 1}</small>
-          <h2>{FAMILY_NAME[family]}</h2>
-        </div>
-        <p className="scn-hook">{FAMILY_BLURB[family]}</p>
-        <span className="scn-prog" aria-label={`${list.length}개 가운데 ${cleared}개 클리어`}>
-          클리어 <b>{cleared}</b>/{list.length}
-        </span>
-      </div>
-    </Deck>
   );
 }
 
@@ -251,11 +203,12 @@ function StageInfo({ stage }: { stage: StageDef }) {
       <p className="sbar-note">
         {prep.blurb} <span className="dim">되감기 {prep.tokens}회</span>
       </p>
+      <p className="sbar-note"><Icon name="shield" size={15} /> 클리어 보상 · {STAGE_CARDS[stage.id].title} {PREP_RESEARCH[cfg.prep].knowledgeLevel}등급</p>
       <details className="prep-rewards">
         <summary>난이도 해금과 연구 보상</summary>
-        <p>이 스테이지의 목표를 달성하면 다음 난이도가 열립니다. 이긴 판에서 발견한 취약점은 증거로 남아 살아남기 대응 카드를 강화합니다. 같은 취약점은 가장 높은 증거만 셉니다.</p>
+        <p>이 스테이지에서 처음 이기면 카드 한 장을 얻어요. 다음 난이도에서 이기면 같은 카드의 살아남기 효과가 강해져요.</p>
         <table>
-          <thead><tr><th scope="col">난이도</th><th scope="col">판 노트</th><th scope="col">첫 승리</th><th scope="col">증거</th></tr></thead>
+          <thead><tr><th scope="col">난이도</th><th scope="col">판 노트</th><th scope="col">첫 승리</th><th scope="col">카드 등급</th></tr></thead>
           <tbody>{PREP_ORDER.map((id) => {
             const reward = PREP_RESEARCH[id];
             return <tr key={id} className={id === cfg.prep ? 'selected' : ''}>

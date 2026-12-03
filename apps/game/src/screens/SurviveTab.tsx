@@ -1,7 +1,7 @@
-import { useState } from 'react';
+
 import { CHAPTERS } from '@lr/defense';
 import type { ChapterDef, LevelDef } from '@lr/defense';
-import { Deck } from '../components/Deck';
+
 import { Glyph } from '../components/Glyphs';
 import { Icon } from '../components/Icons';
 import { RewardList } from '../components/RewardList';
@@ -10,8 +10,6 @@ import { StageChain } from '../components/StageChain';
 import type { ChainNode } from '../components/StageChain';
 import {
   chapterLevels,
-  chapterOpen,
-  chapterStars,
   frontierLevel,
   hardOn,
   isHardOpen,
@@ -26,7 +24,7 @@ import { fieldTeam, metaPort } from '../metaView';
 import { setTab } from '../session';
 
 /*
- * 살아남기: 장 카드(좌우로 넘김) · 레벨 사슬 · 고른 레벨 · 시작.
+ * 살아남기: 선택한 장의 레벨 사슬 · 고른 레벨 · 시작.
  * 멸망 설계 탭과 같은 틀(dtab)을 써서, 두 모드가 같은 손놀림으로 움직인다.
  */
 
@@ -35,19 +33,10 @@ const fam = (f: ChapterDef['family'] | LevelDef['family']): string => `f-${f}`;
 export function SurviveTab() {
   const level = selectedLevel();
   const ch = CHAPTERS[level.chapter - 1] ?? CHAPTERS[0];
-  const [dir, setDir] = useState<1 | -1>(1);
+
   const hard = hardOn();
   const levels = chapterLevels(ch.n);
   const frontier = frontierLevel(ch.n);
-  const stars = chapterStars(ch.n);
-  const open = chapterOpen(ch.n);
-
-  const pickChapter = (k: number, d: 1 | -1): void => {
-    setDir(d);
-    const target = frontierLevel(k + 1);
-    if (target) selectLevel(target.id);
-  };
-
   const nodes: ChainNode[] = levels.map((l) => {
     const r = levelRec(l.id);
     return {
@@ -63,32 +52,7 @@ export function SurviveTab() {
   return (
     <div className={`dtab stab2 ${fam(ch.family)}${hard ? ' hard' : ''}`}>
       <div className="dtab-body">
-        <Deck
-          items={CHAPTERS.map((c) => ({ key: c.id, cls: fam(c.family), label: `${c.n}장 ${c.name}` }))}
-          index={ch.n - 1}
-          dir={dir}
-          onGo={pickChapter}
-          label="살아남기 장"
-          noun="장"
-        >
-          <ScenarioArt family={ch.family} guard />
-          <div className="scn-cap">
-            <div className="scn-name">
-              <small>{ch.n}장</small>
-              <h2>{ch.name}</h2>
-            </div>
-            <p className="scn-hook">{ch.line}</p>
-            {open ? (
-              <span className="scn-prog" aria-label={`별 ${stars.max}개 가운데 ${stars.got}개`}>
-                <i className="scn-star" aria-hidden="true" /> <b>{stars.got}</b>/{stars.max}
-              </span>
-            ) : (
-              <span className="scn-prog locked">
-                <Icon name="lock" size={14} /> 잠김
-              </span>
-            )}
-          </div>
-        </Deck>
+        <section className="stage-cover"><ScenarioArt family={ch.family} guard still /><h2>{ch.n}장 {ch.name}</h2><p>{ch.line}</p></section>
         <div className="dtab-side">
           <StageChain nodes={nodes} selected={level.id} frontier={frontier?.id ?? null} onPick={selectLevel} maxCols={4} label={`${ch.n}장 레벨`} />
           <LevelInfo level={level} hard={hard} />

@@ -4,6 +4,7 @@ import { FundArt } from './FundArt';
 import { Glyph } from './Glyphs';
 import { ShopGoodsArt } from './ShopGoodsArt';
 import { ShopPackArt } from './ShopPackArt';
+import { getLocale } from '../i18n/locale';
 
 export const priceLabel = (price: number) => `예정가 ${num(price)}원`;
 export const fundTotal = (product: CashProduct) => product.grants.reduce((sum, grant) => sum + grant.amount, 0);
@@ -15,7 +16,7 @@ export function PackContents({ product }: { product: CashProduct }) {
     {product.grants.map(grant => <li key={grant.id}>
       <ShopGoodsArt id={grant.id} />
       <span>{CURRENCY[grant.id].name}</span>
-      <b>{num(grant.amount)}{isTicket(grant.id) && <small>장</small>}</b>
+      <b>{num(grant.amount)}{getLocale() === 'ko' && isTicket(grant.id) && <small>장</small>}</b>
     </li>)}
   </ul>;
 }
@@ -28,7 +29,7 @@ export function PackCard({ product, unlocked, owned, onBuy, onOdds }: {
     <div className="pack-display">
       <header><h3>{product.name}</h3>
         <span className="pack-multiplier" aria-label={`같은 값의 일반 기금 구매 대비 ${product.claim}배`}>
-          <small>×</small> {product.claim}<small>배</small>
+          <small>×</small> {product.claim}{getLocale() === 'ko' && <small>배</small>}
         </span>
       </header>
       <ShopPackArt id={product.id} />

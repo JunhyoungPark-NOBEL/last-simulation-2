@@ -155,5 +155,6 @@ export function backToSurvive(): void {
   S.screen = 'setup';
   S.tab = 'survive';
   S.mode = 'survive';
+  S.lobbyPage = 'stages';
   touch();
 }

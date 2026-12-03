@@ -51,8 +51,9 @@ export type Fight = (q: {
   index: number;
   hard: boolean;
   bonus: DefenseBonus;
-  /** 멸망 설계에서 드러낸 취약점 가짓수 */
+  /** 이긴 스테이지마다 한 장, 가장 높이 깬 난이도가 카드 등급이다. */
   found: number;
+  cardGrades: Record<string, number>;
   /** 이 레벨을 몇 번째 하는가 (0 부터) */
   attempt: number;
   seed: number;
@@ -64,6 +65,7 @@ export interface CurveRow {
   attempts: number;
   wins: number;
   destroyRuns: number;
+  cardGrades: Record<string, number>;
   /** 깬 레벨 수 (보통 · 어려움), 모은 별 */
   cleared: number;
   hardCleared: number;
@@ -340,13 +342,12 @@ export function simulate(opts: CurveOptions = {}): CurveRow[] {
   const hStars = new Array<number>(LEVELS).fill(0);
   const tries = new Map<string, number>();
   const bands = new Map<string, number>();
-  const stageClear = new Set<string>();
+  const stageClear = new Map<string, number>();
   let t = 0;
   let tDef = 0;
   let attempts = 0;
   let wins = 0;
   let xRuns = 0;
-  let found = 0;
   const rows: CurveRow[] = [];
   let k = 0;
   const earned: Record<CurrencyId, number> = { funds: 0, plans: 0, notes: 0, medals: 0, ticket: 0, special: 0 };
@@ -427,7 +428,7 @@ export function simulate(opts: CurveOptions = {}): CurveRow[] {
       let stars = 0;
       let progress: number;
       if (opts.fight) {
-        const r = opts.fight({ levelId: levelId(L), chapter: c, index: i, hard, bonus: computeBonus(s), found, attempt: n, seed: 1 + Math.floor(rand() * 1e9) });
+        const r = opts.fight({ levelId: levelId(L), chapter: c, index: i, hard, bonus: computeBonus(s), found: stageClear.size, cardGrades: Object.fromEntries(stageClear), attempt: n, seed: 1 + Math.floor(rand() * 1e9) });
         win = r.win;
         stars = win ? clamp(Math.round(r.stars), 1, 3) : 0;
         progress = win ? 1 : clamp(r.progress, 0, 1);
@@ -472,11 +473,10 @@ export function simulate(opts: CurveOptions = {}): CurveRow[] {
       const bi = clamp(Math.round(1 + 0.25 * skill + prepK + 2 * rand() - 0.5), 0, 5);
       const BANDS = ['D', 'C', 'B', 'A', 'S', 'SP'] as const;
       const cleared = bi >= 2;
-      if (cleared) stageClear.add(stage);
+      if (cleared) stageClear.set(stage, Math.max(stageClear.get(stage) ?? 0, 1 + PREPS.indexOf(prep)));
       const bk = `${stage}:${prep}`;
       bands.set(bk, Math.max(bands.get(bk) ?? -1, bi));
-      found = Math.min(100, found + 3);
-      take(grantDestroyResult(s, { stageId: stage, prep, band: BANDS[bi], cleared, found }), 'destroy');
+      take(grantDestroyResult(s, { stageId: stage, prep, band: BANDS[bi], cleared, found: stageClear.size }), 'destroy');
       xRuns += 1;
       t += xMin;
     }
@@ -485,7 +485,7 @@ export function simulate(opts: CurveOptions = {}): CurveRow[] {
     if (opts.afterRun) s = opts.afterRun(s, t);
     s = botSpend(s);
     while (k < hours.length && t >= hours[k] * 60) {
-      rows.push({ ...row(s, hours[k], { attempts, wins, xRuns, nStars, hStars }), earned: { ...earned } });
+      rows.push({ ...row(s, hours[k], { attempts, wins, xRuns, nStars, hStars }), cardGrades: Object.fromEntries(stageClear), earned: { ...earned } });
       k += 1;
     }
   }
@@ -496,7 +496,7 @@ function row(
   s: MetaState,
   hours: number,
   p: { attempts: number; wins: number; xRuns: number; nStars: number[]; hStars: number[] },
-): Omit<CurveRow, 'earned'> {
+): Omit<CurveRow, 'earned' | 'cardGrades'> {
   const b = computeBonus(s);
   const gs = b.guardians as ScientistId[];
   const g = (f: 'power' | 'cooldown' | 'recover'): number => (gs.length ? mean(gs.map((id) => b.guardian[id]?.[f] ?? 1)) : 1);

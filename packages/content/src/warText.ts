@@ -224,6 +224,10 @@ export function warLog(c: Content, e: LogEntry): string | null {
   const n = (k: string): number => Number(a[k] ?? 0);
   const where = (): string => regionName(c, s('region'));
   switch (e.code) {
+    case 'warAdoptionReview': {
+      const card = c.war.nodes.find(node => node.id === s('node'));
+      return `‘${card?.name ?? 'AI 연구'}’ 선택 후 ${n('days')}일 · 진영 평균 AI 의존도 ${s('initial')} → ${s('current')} (5점 만점)`;
+    }
     case 'warCrisis':
       return `위기 발생 — ${where()}, ${gwa(warBlocName(c, s('a')))} ${warBlocName(c, s('b'))}`;
     case 'warUp':

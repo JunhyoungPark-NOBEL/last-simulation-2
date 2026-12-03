@@ -1,3 +1,4 @@
+import { t, useLocale } from '../i18n/locale';
 import { useEffect, useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent, WheelEvent as ReactWheelEvent } from 'react';
 import { geoDistance, geoGraticule10, geoOrthographic, geoPath } from 'd3-geo';
@@ -130,6 +131,7 @@ const clampZoom = (z: number): number => Math.max(0.7, Math.min(3.2, z));
  * 색 정보에는 모양을 함께 쓴다 — 붕괴는 가위표, 국경 통제는 점선 테, 피난처는 마름모.
  */
 export function Globe({ world, marks: given, center: centerId, content, version, selected, onSelect }: Props) {
+  const locale = useLocale();
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -361,9 +363,9 @@ export function Globe({ world, marks: given, center: centerId, content, version,
         const tx = x + rr + 9;
         ctx.strokeStyle = `rgba(${BASE},0.85)`;
         ctx.lineWidth = 3.5;
-        ctx.strokeText(d.name, tx, y);
+        ctx.strokeText(t(d.name), tx, y);
         ctx.fillStyle = `rgba(${INK},${isSel || isHover ? 1 : 0.82})`;
-        ctx.fillText(d.name, tx, y);
+        ctx.fillText(t(d.name), tx, y);
       }
     }
 
@@ -394,9 +396,9 @@ export function Globe({ world, marks: given, center: centerId, content, version,
       if (v.hover === d.id) {
         ctx.strokeStyle = `rgba(${BASE},0.85)`;
         ctx.lineWidth = 3.5;
-        ctx.strokeText(d.name, x + 10, y);
+        ctx.strokeText(t(d.name), x + 10, y);
         ctx.fillStyle = `rgba(${INK},1)`;
-        ctx.fillText(d.name, x + 10, y);
+        ctx.fillText(t(d.name), x + 10, y);
       }
     }
     v.pts = pts;
@@ -410,7 +412,7 @@ export function Globe({ world, marks: given, center: centerId, content, version,
   useEffect(() => {
     fxEng.current?.sync(worldRef.current);
     drawRef.current();
-  }, [version, selected]);
+  }, [version, selected, locale]);
 
   // 크기 변화
   useEffect(() => {

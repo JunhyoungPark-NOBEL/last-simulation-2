@@ -151,6 +151,8 @@ export type CardId =
   | 'weakDrain'
   | 'weakCamo'
   | 'weakJam'
+  | 'weakBio'
+  | 'weakWar'
   | 'sealOne'
   | 'sealBoss'
   | 'unlockDetect'
@@ -178,7 +180,7 @@ export interface CardDef {
 /** 도감에서 열린 카드 하나 */
 export interface CardOffer {
   id: CardId;
-  /** 1..3 — 같은 카드를 여는 취약점이 많을수록 세다 */
+  /** 1..4 — 해당 스테이지의 최고 승리 난이도. 0은 기본 대응 수단이다. */
   level: number;
   /** 이 카드를 연 취약점 id (기본 id) */
   from: string[];
@@ -458,6 +460,8 @@ export interface DefStats {
   spent: number;
   kills: number;
   leaks: number;
+  /** One counter per enemy kind on each map route. Older snapshots have only the total. */
+  leaksByRoute?: Partial<Record<EnemyId, number>>[];
   trustLost: number;
   /** 누출 없이 넘긴 물결 */
   clean: number;
@@ -486,7 +490,7 @@ export interface DefConfig {
   seed: number;
   /** 도감의 취약점 id. 카드가 열리고 등급이 정해진다 */
   found?: string[];
-  /** 발견한 기본 취약점별로 검증한 가장 높은 방어 지식(1~4). 옛 저장은 각각 1이다. */
+  /** 각 스테이지에서 클리어한 최고 난이도(1~4) */
   evidence?: Readonly<Record<string, number>>;
   /** 방어선 밖에서 들어오는 강화 (기본 NO_BONUS) */
   bonus?: Partial<DefenseBonus>;

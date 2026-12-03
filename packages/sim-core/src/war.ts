@@ -568,6 +568,19 @@ export function warRecompute(w: World, c: Content): void {
 
 // ───────── 한 틱 ─────────
 
+function meanDependence(st: WarState): number {
+  return st.blocs.length ? st.blocs.reduce((sum, bloc) => sum + bloc.dep, 0) / st.blocs.length : 0;
+}
+
+export function trackWarAdoption(w: World, node: string): void {
+  const st = w.war;
+  if (!st) return;
+  const watches = st.adoptionWatches ??= [];
+  const day = watches.find(watch => watch.day === w.tick);
+  if (day) day.node = node;
+  else watches.push({ day: w.tick, node, initial: meanDependence(st) });
+}
+
 export function warTick(w: World, c: Content): void {
   const st = w.war;
   if (!st) return;
@@ -576,6 +589,12 @@ export function warTick(w: World, c: Content): void {
   projectTick(w, c, st);
   const h = humOf(w);
   blocTick(w, c, st, h);
+  const watches = st.adoptionWatches;
+  if (watches?.length && w.tick >= watches[0].day + 30) {
+    const due = watches.shift()!;
+    pushLog(w, 'info', 'warAdoptionReview', { node: due.node, days: w.tick - due.day,
+      initial: due.initial.toFixed(2), current: meanDependence(st).toFixed(2) });
+  }
   tensionTick(w, c, g, st, m, h);
   spawnTick(w, c, g, st, m);
   for (const k of st.crises) {

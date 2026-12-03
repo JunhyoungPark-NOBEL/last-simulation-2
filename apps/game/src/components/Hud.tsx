@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+import { LanguageRow } from '../i18n/LanguageRow';
 import { PILLAR_IDS, T, famContent, goalOf } from '@lr/sim-core';
 import type { Content, Family, Outcome, World } from '@lr/sim-core';
 import { ALERT_NAME, LAYER_NAME, OUTCOME_NAME, PILLAR_NAME, exposureName, formatLog, phaseName, withJosa } from '@lr/content';
@@ -112,6 +113,7 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title="설정" side="center" onClose={onClose}>
       <div className="menu-list">
+        <LanguageRow />
         <ThemeRow />
         <SoundRows />
         {shopEnabled && <TestPaymentSettings />}
@@ -721,6 +723,7 @@ export function MenuSheet({
               </span>
               <input type="checkbox" checked={autoPause} onChange={(e) => onAutoPause(e.target.checked)} />
             </label>
+            <LanguageRow />
             <ThemeRow />
             <SoundRows />
             <button className="menu-item" onClick={() => setAsk('quit')}>

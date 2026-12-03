@@ -3,7 +3,7 @@
  * 시드를 여럿 주면 평균도 함께 찍는다. 두 모드 모두 1배속으로 보아 방어선 한 판 5분 · 멸망 설계 한 판 30분이다 (src/curve.ts 의 기본값).
  * --sim: 판의 승패를 모형 대신 방어선 봇(@lr/defense runBot)으로 정한다. 시드마다 10~20초 걸린다. 이쪽이 기준이다.
  */
-import { MAX_FOUND, runBot } from '@lr/defense';
+import { runBot } from '@lr/defense';
 import { simulate, type CurveRow, type Fight } from '../src/curve';
 import { grantPurchase, markUnlocks } from '../src/shop';
 import type { MetaState } from '../src/types';
@@ -26,11 +26,8 @@ function buyPacks(state: MetaState, elapsedMinutes: number): MetaState {
   return next;
 }
 
-/** 드러낸 취약점 가짓수 → 방어선 카드에 넘길 id (가짓수 60 이면 예시 목록 전부) */
-const foundIds = (n: number): string[] => MAX_FOUND.slice(0, Math.round(MAX_FOUND.length * Math.min(1, n / 60)));
-
 const fight: Fight = (q) => {
-  const v = runBot({ level: q.levelId, seed: q.seed, hard: q.hard, bonus: q.bonus, found: foundIds(q.found) }).verdict;
+  const v = runBot({ level: q.levelId, seed: q.seed, hard: q.hard, bonus: q.bonus, found: Object.keys(q.cardGrades), evidence: q.cardGrades }).verdict;
   return { win: v.win, stars: v.stars, progress: v.waves ? v.cleared / v.waves : 0 };
 };
 

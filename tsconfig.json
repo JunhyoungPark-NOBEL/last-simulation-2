@@ -19,7 +19,8 @@
       "@lr/balance": ["./packages/balance/src/index.ts"],
       "@lr/survival": ["./packages/survival/src/index.ts"],
       "@lr/defense": ["./packages/defense/src/index.ts"],
-      "@lr/meta": ["./packages/meta/src/index.ts"]
+      "@lr/meta": ["./packages/meta/src/index.ts"],
+      "@lr/i18n-jsx/*": ["./apps/game/src/i18n/*"]
     }
   },
   "include": ["packages", "apps", "vite.config.ts", "vitest.config.ts"]

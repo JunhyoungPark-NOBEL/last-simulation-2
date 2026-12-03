@@ -300,6 +300,8 @@ export const CARD_NAME: Record<CardId, string> = {
   weakDrain: '예산 잠식 약점',
   weakCamo: '위장 약점',
   weakJam: '오작동 유발 약점',
+  weakBio: '역병 대응 훈련',
+  weakWar: '전쟁 대응 훈련',
   sealOne: '봉쇄',
   sealBoss: '보스 봉쇄',
   unlockDetect: '감시소 할인',
@@ -310,7 +312,7 @@ export const CARD_NAME: Record<CardId, string> = {
 
 const FAMILY_NAME = { bio: '역병', ai: 'AI', war: '전쟁' } as const;
 
-/** 카드 설명 (등급 1..3 의 수치로) */
+/** 카드 설명 (등급 1..4 의 수치로) */
 export function cardDesc(id: CardId, level = 1): string {
   const d = CARDS[id];
   switch (d.kind) {
@@ -322,6 +324,7 @@ export function cardDesc(id: CardId, level = 1): string {
       return `${t}초 동안 숨은 위협을 모두 드러냅니다. ${mark}`;
     }
     case 'weak':
+      if (d.family) return `${FAMILY_NAME[d.family]} 위협이 받는 피해 +${pct(CARD_FX.familyWeakK(level))}`;
       return `${TRAIT_NAME[d.trait ?? 'big']} 위협이 받는 피해 +${pct(CARD_FX.weakK(level))}`;
     case 'seal':
       return d.boss

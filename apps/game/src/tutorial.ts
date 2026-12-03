@@ -6,7 +6,7 @@ import { D, startDefense } from './defenseRun';
 import { hardOn, isOpen, selectedLevel } from './defenseStore';
 import { S, startRun, touch, watch } from './session';
 import type { Session } from './session';
-import { aiGuideSignals } from './aiGuide';
+import { designLessons } from './designLessons';
 
 export interface TutStep {
   id: string;
@@ -39,15 +39,11 @@ function walkthrough(w: World): TutStep[] {
   const family = w.cfg.family ?? 'bio';
   const goal = goalOf(w, content);
   const initialCards = w.owned.length;
-  const hasChoice = famContent(content, family).nodes.some(n => canPurchase(w, content, n.id).ok);
-  const gauges: TutStep[] = w.ai
-    ? aiGuideSignals(goal, w.ai.revealed).map(({ id, label, help }) => ({
+  const hasChoice = famContent(content, family).nodes.some(n => n.branch !== 'research' && canPurchase(w, content, n.id).ok);
+  const gauges: TutStep[] = designLessons(family, goal, w.ai?.revealed).map(({ id, label, help }) => ({
         id: `gauge-${id}`, screen: 'play', target: `[data-guide="signals"] [data-signal="${id}"]`,
         title: label, body: help,
-      }))
-    : [{ id: 'gauge', screen: 'play', target: '[data-guide="signals"]', title: '이 숫자 세 개부터 보세요',
-        body: family === 'war' ? '‘다음 단계까지’가 100%면 싸움이 한 단계 커져요. ‘대기’면 아직 위기가 없어요.'
-          : '전파력은 퍼지는 힘, 발각도는 들키기 쉬운 정도, 기본 치명률은 병의 위험도예요.' }];
+      }));
   return [
     { id: 'goal', screen: 'play', target: '.chip-card.goal', title: `이번 목표는 ${withJosa('‘' + OUTCOME_NAME[goal] + '’', '이에요/예요')}`,
       body: guideGoal(goal) },
@@ -61,8 +57,7 @@ function walkthrough(w: World): TutStep[] {
       title: '카드 한 장을 눌러 보세요', body: '첫 번째 터치는 미리 보기예요. 아직 점수를 쓰지 않아요.',
       done: s => s.graphOpen && !!s.focusNode, back: s => !s.graphOpen },
     { id: 'detail', screen: 'play', target: '[data-guide="design-signals"]', title: '카드를 고르면 무엇이 달라질까요?',
-      body: family === 'ai' ? '설계 화면에도 같은 숫자가 있어요. 카드를 얻은 뒤 어떤 수치가 움직이는지 비교해 보세요.'
-        : '여기서 내 설계를 확인해요. 카드마다 바꾸는 숫자가 달라요.',
+      body: '설계 화면에도 같은 숫자가 있어요. 카드를 얻은 뒤 어떤 수치가 움직이는지 비교해 보세요.',
       back: s => !s.graphOpen || !s.focusNode },
     { id: 'buy', screen: 'play', target: '.detail-buy', scroll: true, title: '마음에 들면 ‘획득’을 누르세요',
       body: '버튼이 흐리면 아직 살 수 없어요. 지금은 통찰을 아껴도 돼요.', optional: '지금은 넘어가기',

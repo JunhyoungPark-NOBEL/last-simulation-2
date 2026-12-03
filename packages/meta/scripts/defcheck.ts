@@ -13,16 +13,14 @@ const SEEDS = args[0] ?? 3;
 const CURVE_SEED = args[1] ?? 7;
 const HOURS = [1, 5, 15, 25, 40, 60, 80];
 
-const foundIds = (n: number): string[] => MAX_FOUND.slice(0, Math.round(MAX_FOUND.length * Math.min(1, n / 60)));
-
 const rows = simulate({ hours: HOURS, seed: CURVE_SEED });
 const maxed = { ...computeBonus(maxedState()), guardians: [] };
-const profiles: { label: string; bonus: DefenseBonus; found: string[] }[] = [
+const profiles: { label: string; bonus: DefenseBonus; found: string[]; evidence?: Record<string, number> }[] = [
   { label: '방어선 기준: 없음', bonus: NO_BONUS, found: [] },
   { label: '방어선 기준: 중간', bonus: MID_BONUS, found: MID_FOUND },
   { label: '방어선 기준: 최대 (= CAP 전부)', bonus: MAX_BONUS, found: MAX_FOUND },
-  ...rows.map((r) => ({ label: `성장 곡선 ${r.hours}시간`, bonus: { ...r.bonus, guardians: [] }, found: foundIds(3 * r.destroyRuns) })),
-  { label: '다 키운 상태 (모두 신화·★5)', bonus: maxed, found: MAX_FOUND },
+  ...rows.map((r) => ({ label: `성장 곡선 ${r.hours}시간`, bonus: { ...r.bonus, guardians: [] }, found: Object.keys(r.cardGrades), evidence: r.cardGrades })),
+  { label: '다 키운 상태 (모두 신화·★5)', bonus: maxed, found: MAX_FOUND, evidence: Object.fromEntries(MAX_FOUND.map((id) => [id, 4])) },
 ];
 
 const t0 = Date.now();
@@ -36,7 +34,7 @@ for (const p of profiles) {
     for (const l of LEVELS.filter((x) => x.chapter === chapter))
       for (let s = 1; s <= SEEDS; s++) {
         runs++;
-        if (runBot({ level: l.id, seed: s * 7919, hard, bonus: p.bonus, found: p.found }).verdict.win) wins++;
+        if (runBot({ level: l.id, seed: s * 7919, hard, bonus: p.bonus, found: p.found, evidence: p.evidence }).verdict.win) wins++;
       }
     return `${wins}/${runs}`;
   };

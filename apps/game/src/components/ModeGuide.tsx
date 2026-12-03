@@ -4,7 +4,7 @@ import type { Family, Outcome } from '@lr/sim-core';
 import { AGENCY_LOST, AI_TUNE } from '@lr/sim-core';
 import { content, FAMILY_NAME, OUTCOME_NAME } from '@lr/content';
 import { CHAPTERS } from '@lr/defense';
-import { aiGuideSignals } from '../aiGuide';
+import { designLessons } from '../designLessons';
 import { stageUnlocked } from '../codex';
 import { defenseGuidePages } from '../defenseGuide';
 import { isOpen, selectedLevel } from '../defenseStore';
@@ -12,6 +12,7 @@ import { S } from '../session';
 import { guideGoal, startDefenseTutorial, startTutorial } from '../tutorial';
 import { Icon } from './Icons';
 import { useDialogKeys } from './ShopDialog';
+import { useLocale } from '../i18n/locale';
 import './modeGuide.css';
 
 type Guide = Family | 'survive';
@@ -25,7 +26,7 @@ interface Page {
   detail?: { label: string; text: string };
 }
 
-const pictures = import.meta.glob<string>('./guide-pictures/*.webp', { eager: true, import: 'default' });
+const pictures = import.meta.glob<string>('./guide-pictures/**/*.webp', { eager: true, import: 'default' });
 
 function designPages(guide: Family, goal: Outcome): Page[] {
   const autoEnd = goal === 'subjugation' || goal === 'extinction';
@@ -33,18 +34,18 @@ function designPages(guide: Family, goal: Outcome): Page[] {
     dependence: ['ai-signals', '사람들은 어떤 일까지 AI에 맡길까요?'],
     trust: ['ai-trust', 'AI를 믿으면 뭐가 달라질까요?'],
     agency: ['ai-agency', '마지막 결정은 누가 내릴까요?'],
+    spread: ['bio-spread', '전파력 1배는 무슨 뜻일까요?'],
+    exposure: ['bio-exposure', '세상은 얼마나 눈치챘을까요?'],
+    fatality: ['bio-fatality', '이 비율이 곧 사망자 수일까요?'],
+    tension: ['war-tension', '아직 평온한데 왜 긴장이 높을까요?'],
+    rung: ['war-rung', '어느 권역의 위기가 가장 클까요?'],
+    progress: ['war-progress', '다음 단계는 언제 시작될까요?'],
   } as const;
-  const signals: Page[] = guide === 'ai' ? aiGuideSignals(goal).map(signal => {
+  const signals: Page[] = designLessons(guide, goal).map(signal => {
     const [picture, title] = signalPictures[signal.id];
-    return { label: signal.label, title, picture, alt: '반역 지도에서 ' + signal.label + ' 수치를 강조한 화면', text: signal.help,
+    return { label: signal.label, title, picture, alt: FAMILY_NAME[guide] + ' 지도에서 ' + signal.label + ' 수치를 강조한 화면', text: signal.help,
       detail: signal.id === 'trust' ? { label: '최종 점수에도 들어가나요?', text: '네. AI의 정체가 드러난 순간의 신뢰도로 ‘끝까지 믿음’ 점수를 매겨요. 끝까지 정체를 숨겼다면 판이 끝날 때의 신뢰도를 써요.' } : undefined };
-  }) : [{
-    label: '볼 숫자', picture: guide + '-signals',
-    alt: guide === 'bio' ? '역병 지도 아래의 감염 중 인원과 사망자 수' : '전쟁 지도 위의 진영 긴장, 충돌 단계, 다음 단계까지의 진행률',
-    title: guide === 'bio' ? '감염 중과 사망을 같이 봐요' : '싸움이 얼마나 커졌는지 봐요',
-    text: guide === 'bio' ? '지금 아픈 사람이 적은데 사망만 늘면 더 퍼지기 어려워요. 지도 아래 두 숫자를 같이 보세요.'
-      : '게임 속 AI 경쟁으로 긴장이 쌓여요. 위기가 생기면 ‘다음 단계까지’가 찰 때마다 핵전쟁에 한 단계 가까워져요.',
-  }];
+  });
   let finishText = autoEnd ? '결과 화면에서 ‘목표 달성’을 확인하세요.' : '‘계속’을 고르면 같은 판을 더 해 볼 수 있어요.';
   if (guide === 'ai') {
     finishText = goal === 'subjugation'
@@ -55,13 +56,14 @@ function designPages(guide: Family, goal: Outcome): Page[] {
     { label: '목표', picture: guide + '-goal' + (goal === 'catastrophe' ? '' : '-' + goal), alt: FAMILY_NAME[guide] + ' 지도 위에 표시된 목표 ' + OUTCOME_NAME[goal],
       title: '이번 판의 목표는 ‘' + OUTCOME_NAME[goal] + '’', text: (guide === 'ai' ? '이 판에서는 AI로 플레이해요. ' : '') + guideGoal(goal) },
     ...signals,
-    { label: guide === 'ai' ? '판정' : '판 끝내기', picture: autoEnd ? 'result' : 'finish', alt: autoEnd ? '목표 달성이 찍힌 실제 결과 화면 예시' : '목표를 이루었을 때 나오는 판정 받기와 계속 버튼',
+    { label: '판정', picture: autoEnd ? 'result' : 'finish', alt: autoEnd ? '목표 달성이 찍힌 실제 결과 화면 예시' : '목표를 이루었을 때 나오는 판정 받기와 계속 버튼',
       title: goal === 'subjugation' ? '언제 ‘영구 종속’으로 이길까요?' : autoEnd ? '목표에 닿으면 판이 끝나요' : '목표 달성이 뜨면 ‘판정 받기’를 눌러요',
-      text: finishText },
+      text: guide !== 'ai' ? guideGoal(goal) + ' ' + finishText : finishText },
   ];
 }
 
 function GuideSheet({ guide, close }: { guide: Guide; close: () => void }) {
+  const locale = useLocale();
   const [i, setIndex] = useState(0);
   const [error, setError] = useState('');
   const ref = useDialogKeys<HTMLElement>(close);
@@ -69,6 +71,8 @@ function GuideSheet({ guide, close }: { guide: Guide; close: () => void }) {
   const level = selectedLevel();
   const pages: Page[] = guide === 'survive' ? defenseGuidePages(level) : designPages(guide, stage?.goal ?? 'catastrophe');
   const page = pages[i];
+  const imageFile = page.picture + '.webp';
+  const source = pictures[`./guide-pictures/${locale}/${imageFile}`] ?? pictures['./guide-pictures/' + imageFile];
   const locked = guide === 'survive' ? !isOpen(level.id) : !!stage && !stageUnlocked(stage.id);
   const practice = () => {
     if (guide === 'survive') {
@@ -88,7 +92,7 @@ function GuideSheet({ guide, close }: { guide: Guide; close: () => void }) {
         {pages.map((p, index) => <button key={p.label} aria-pressed={index === i} onClick={() => setIndex(index)}>{p.label}</button>)}
       </div>
       <div className="mode-guide-body" key={page.label} aria-live="polite">
-        <figure><img className="guide-picture" src={pictures['./guide-pictures/' + page.picture + '.webp']} alt={page.alt} width="390" height="178" />
+        <figure><img className="guide-picture" src={source} alt={page.alt} width="390" height="178" />
           {page.caption && <figcaption>{page.caption}</figcaption>}
         </figure>
         <h3>{page.title}</h3><p>{page.text}</p>

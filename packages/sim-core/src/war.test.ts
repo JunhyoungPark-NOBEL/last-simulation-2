@@ -611,7 +611,8 @@ describe('전쟁 — 콘텐츠', () => {
   });
 
   it('노드는 28~36개이고, 모두 현실 근거를 달고, 선행 노드는 바로 왼쪽 열에 있다', () => {
-    const nodes = content.war.nodes.filter((n) => !n.isOrigin);
+    const nodes = content.war.nodes.filter((n) => !n.isOrigin && n.branch !== 'research');
+    expect(content.war.nodes.filter(n => n.branch === 'research')).toHaveLength(3);
     expect(nodes.length).toBeGreaterThanOrEqual(28);
     expect(nodes.length).toBeLessThanOrEqual(36);
     const pos = new Map(content.war.nodes.map((n) => [n.id, n.pos]));

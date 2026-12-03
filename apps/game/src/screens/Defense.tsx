@@ -36,6 +36,7 @@ import {
 import type { CardKind, CmdResult, DefEvent, DefVerdict, EnemyId, FacilityId, Reason, ThreatFamily } from '@lr/defense';
 import { sfx } from '../audio';
 import { DefenseMap } from '../components/DefenseMap';
+import { drawEnemy } from '../components/battleFx';
 import type { DefenseMapHandle, MapBox, MapSel } from '../components/DefenseMap';
 import { FAC_ICON, GUARD_ICON } from '../components/defenseIcons';
 import { SettingsSheet } from '../components/Hud';
@@ -550,7 +551,7 @@ function DefenseRun() {
         <div
           className="def-ring"
           data-back="ring"
-          style={{ left: clamp(menu.x, 86, W - 86), top: clamp(menu.y, 132, H - 118) }}
+          style={{ left: clamp(menu.x, 98, W - 98), top: clamp(menu.y, 132, H - 118) }}
           role="menu"
           aria-label={HUD_TEXT.build}
           onPointerDown={(e) => (tapType.current = e.pointerType)}
@@ -1224,10 +1225,24 @@ function PauseSheet() {
 
 // ───────── 결과 ─────────
 
+function LeakedEnemy({ kind }: { kind: EnemyId }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const c = el?.getContext('2d');
+    if (!c || !el) return;
+    c.clearRect(0, 0, el.width, el.height);
+    drawEnemy(c, kind, 22, 22, 13, 0, 0, getComputedStyle(el).color, '#101b28', '#233247', true);
+  }, [kind]);
+  return <canvas ref={ref} className={'leaked-enemy f-' + ENEMIES[kind].family} width={44} height={44} aria-hidden="true" />;
+}
+
 function ResultPanel({ v, lost, rec, rewards }: { v: DefVerdict; lost: number | null; rec: DefRecordResult | null; rewards: RewardLine[] | null }) {
   const instant = reduced();
   const [k, setK] = useState<number>(instant ? v.stars : 0);
   const next = v.win ? nextDefenseLevel() : null;
+  const report = v.leakReport;
+  const path = report && levelMapView(v.level).routes[report.route]?.nodes.map(n => n.name).join(' → ');
   useEffect(() => {
     if (!v.win) sfx('lose');
   }, []);
@@ -1270,6 +1285,12 @@ function ResultPanel({ v, lost, rec, rewards }: { v: DefVerdict; lost: number | 
             <dd>{v.leaks}</dd>
           </div>
         </dl>
+        {report && path && <p className="def-leak-report">
+          <strong>{report.tiedRoute ? '놓침 공동 1위 경로' : '놓침이 가장 많았던 경로'}</strong>
+          <span>{path}</span><b>×{report.count}</b>
+          <span className="def-leak-group"><LeakedEnemy kind={report.enemy} />{ENEMY_NAME[report.enemy]} <b>×{report.enemyCount}</b></span>
+          {report.tiedEnemy && <small>적 종류 공동 1위</small>}
+        </p>}
         {(rec?.unlocked || rec?.hardOpened) && (
           <div className="def-unlocks">
             {rec.unlocked && (

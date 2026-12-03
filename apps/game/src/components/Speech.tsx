@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CHAR_SEC, hush, speak } from '../audio';
+import { t } from '../i18n/locale';
 
 const reduced = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -9,7 +10,7 @@ const reduced = (): boolean => typeof matchMedia === 'function' && matchMedia('(
  * restart 가 있으면 그 값이 바뀔 때만 처음부터 다시 찍는다 (숫자만 바뀐 줄은 찍던 자리에서 이어 보인다).
  */
 export function Typewriter({
-  text,
+  text: source,
   restart,
   creep = 0,
   voice = true,
@@ -21,6 +22,7 @@ export function Typewriter({
   voice?: boolean;
   className?: string;
 }) {
+  const text = t(source);
   const key = restart ?? text;
   // 다시 찍지 않고 글만 바뀌었을 때도 찍는 길이는 지금 글에 맞춘다
   const latest = useRef(text);

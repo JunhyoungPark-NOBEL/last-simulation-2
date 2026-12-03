@@ -32,16 +32,20 @@ export interface Profile {
   label: string;
   bonus?: DefenseBonus;
   found: string[];
+  evidence?: Record<string, number>;
 }
+
+const tierGrades = (upgraded: number, tier: number): Record<string, number> =>
+  Object.fromEntries(MAX_FOUND.slice(0, upgraded).map(id => [id, tier]));
 
 export const PROFILES: Profile[] = [
   { id: 'none', label: '없음', found: [] },
   { id: 'h5', label: '5시간', bonus: H5_BONUS, found: MID_FOUND },
   { id: 'h15', label: '15시간', bonus: H15_BONUS, found: H15_FOUND },
-  { id: 'h25', label: '25시간', bonus: H25_BONUS, found: MAX_FOUND },
-  { id: 'h40', label: '40시간', bonus: H40_BONUS, found: MAX_FOUND },
-  { id: 'full', label: '다 키움', bonus: FULL_BONUS, found: MAX_FOUND },
-  { id: 'max', label: '상한', bonus: MAX_BONUS, found: MAX_FOUND },
+  { id: 'h25', label: '25시간', bonus: H25_BONUS, found: MAX_FOUND.slice(0, 12), evidence: tierGrades(3, 2) },
+  { id: 'h40', label: '40시간', bonus: H40_BONUS, found: MAX_FOUND, evidence: tierGrades(6, 2) },
+  { id: 'full', label: '다 키움', bonus: FULL_BONUS, found: MAX_FOUND, evidence: tierGrades(18, 4) },
+  { id: 'max', label: '상한', bonus: MAX_BONUS, found: MAX_FOUND, evidence: tierGrades(18, 4) },
 ];
 
 const profile = (id: string): Profile => PROFILES.find((p) => p.id === id)!;
@@ -60,7 +64,7 @@ export function cellOf(level: string, p: Profile, seeds: number, hard = false, i
   const c: Cell = { wins: 0, runs: 0, stars: 0, trust: 0, reached: 0, time: 0 };
   let lost = 0;
   for (let s = 1; s <= seeds; s++) {
-    const { verdict: v } = runBot({ level, seed: s * 7919, hard, bonus: p.bonus, found: p.found }, { idle, casual });
+    const { verdict: v } = runBot({ level, seed: s * 7919, hard, bonus: p.bonus, found: p.found, evidence: p.evidence }, { idle, casual });
     c.runs++;
     if (v.win) {
       c.wins++;
@@ -153,7 +157,8 @@ export function growthAt(h: number): Profile {
     if (t >= 1) return b.p;
     const bonus = mixBonus(a.p.bonus ?? NO_BONUS, b.p.bonus ?? NO_BONUS, t);
     const found = FOUND_ORDER.slice(0, Math.round(lerp(a.p.found.length, b.p.found.length, t)));
-    return { id: `h${x}`, label: `${x}시간`, bonus, found };
+    const evidence = Object.fromEntries(found.map(id => [id, Math.round(lerp(a.p.evidence?.[id] ?? 1, b.p.evidence?.[id] ?? 1, t))]));
+    return { id: `h${x}`, label: `${x}시간`, bonus, found, evidence };
   }
   return ANCHORS[ANCHORS.length - 1].p;
 }
@@ -202,7 +207,7 @@ function sampleAt(l: LevelDef, ps: Profile[], hp: number, seeds: number, casual:
     let midWins = 0;
     ps.forEach((p, i) => {
       for (let s = 1; s <= seeds; s++) {
-        const v = runBot({ level: l.id, seed: s * CAL_SEED, bonus: p.bonus, found: p.found }, { casual }).verdict;
+        const v = runBot({ level: l.id, seed: s * CAL_SEED, bonus: p.bonus, found: p.found, evidence: p.evidence }, { casual }).verdict;
         runs++;
         if (v.win) {
           wins++;

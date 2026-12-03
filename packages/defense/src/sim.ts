@@ -432,6 +432,7 @@ export function createDefense(cfg: DefConfig): DefWorld {
       spent: 0,
       kills: 0,
       leaks: 0,
+      leaksByRoute: geo.routes.map(() => ({})),
       trustLost: 0,
       clean: 0,
       earlySec: 0,
@@ -1021,6 +1022,8 @@ function leak(w: DefWorld, ctx: Ctx, e: Enemy): void {
   w.leader.waveLoss += loss;
   if (e.wave >= 0) w.waves.leaks[e.wave]++;
   w.stats.leaks++;
+  const counts = w.stats.leaksByRoute?.[e.route];
+  if (counts) counts[e.kind] = (counts[e.kind] ?? 0) + 1;
   if (ctx.nm.report && !w.reported.includes(e.kind)) w.reported.push(e.kind);
   emit(w, { type: 'leak', uid: e.uid, enemy: e.kind, region: w.regions[ri].id, loss: round1(loss) });
   retire(w, e);
@@ -1043,6 +1046,7 @@ function takenK(w: DefWorld, e: Enemy, nm: NormMods): number {
   for (const c of w.cards) {
     const d = CARDS[c.id];
     if (d.kind === 'weak' && d.trait && tr & TRAIT_BIT[d.trait]) k *= 1 + CARD_FX.weakK(c.level);
+    if (d.kind === 'weak' && d.family === ENEMIES[e.kind].family) k *= 1 + CARD_FX.familyWeakK(c.level);
   }
   const vs = w.cfg.bonus.vsTrait;
   for (const t in vs) {

@@ -625,7 +625,7 @@ export const CURRENCIES: CurrencyDef[] = [
   { id: 'notes', name: '연구 노트', short: '노트', desc: '멸망 설계에서 받습니다. 과학자 레벨을 올릴 때 연구비와 함께 씁니다.', icon: 'book', wallet: true },
   { id: 'medals', name: '훈장', short: '훈장', desc: '살아남기의 첫 클리어와 별 보상, 수집 보상으로 받습니다. 보급권이나 특별 보급권이 모자랄 때 대신 씁니다.', icon: 'medal', wallet: true },
   { id: 'ticket', name: '보급권', short: '보급권', desc: '한 장으로 장비 보급이나 인재 영입을 한 번 엽니다.', icon: 'ticket', wallet: true },
-  { id: 'special', name: '특별 보급권', short: '특별 보급권', desc: '특별 보급을 한 번 엽니다. 보스 레벨 첫 클리어, 장마다 모은 별, 멸망 설계 S′(각성·요새), 취약점 발견과 수집 보상에서 받습니다.', icon: 'ticket', wallet: true },
+  { id: 'special', name: '특별 보급권', short: '특별 보급권', desc: '특별 보급을 한 번 엽니다. 보스 첫 승리, 장 별 상자, 어려움 보상, 각성·요새 S′, 취약점 18장과 장비·인물 수집으로 얻어요.', icon: 'ticket', wallet: true },
   { id: 'premium', name: '기금', short: '기금', desc: '상점에서 받는 재화입니다. 보급권과 강화 재료를 살 때 씁니다.', icon: 'token', wallet: false },
   { id: 'shard', name: '조각', short: '조각', desc: '같은 인물이 또 나오면 조각이 됩니다. 모아서 영입하거나 별을 올립니다.', icon: 'shard', wallet: false },
   { id: 'mileage', name: '마일리지', short: '마일리지', desc: '보급을 열 때마다 쌓입니다. 다 모으면 원하는 전설 하나를 고릅니다.', icon: 'box', wallet: false },
@@ -904,13 +904,7 @@ export const CODEX_STEPS: { n: number; give: Bundle }[] = [
   { n: 6, give: { ticket: 1 } },
   { n: 10, give: { ticket: 1 } },
   { n: 15, give: { ticket: 2 } },
-  { n: 20, give: { special: 1 } },
-  { n: 30, give: { ticket: 1 } },
-  { n: 40, give: { ticket: 3 } },
-  { n: 50, give: { special: 1 } },
-  { n: 65, give: { ticket: 2 } },
-  { n: 80, give: { special: 2 } },
-  { n: 100, give: { special: 3 } },
+  { n: 18, give: { special: 1 } },
 ];
 
 /** 장비 도감 (본 장비 가짓수) · 인물 도감 (영입한 인물 수) */

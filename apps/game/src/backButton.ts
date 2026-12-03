@@ -1,7 +1,7 @@
 import type { AppPlugin } from '@capacitor/app';
 import { D, quitDefense, setPaused } from './defenseRun';
 import { backToSurvive } from './defenseStore';
-import { S, closeGraph, selectRegion, setTab, setView, toSetup, togglePause } from './session';
+import { S, backInLobby, closeGraph, selectRegion, setView, toSetup, togglePause } from './session';
 import type { World } from '@lr/sim-core';
 import { Tut, currentStep, endTutorial } from './tutorial';
 
@@ -159,12 +159,7 @@ function backInSetup(): BackResult {
   // 흔들리는 상자 → 바로 열기, 카드 → 「모두 열기」, 다 뒤집었으면 「확인」(상자 앞으로). 뚜껑이 열리는 짧은 사이는 기다린다
   const sup = document.querySelector<HTMLElement>('[data-back="supply"]');
   if (sup && sup.dataset.phase !== 'idle') return press(sup.querySelector('[data-back="next"]')) ? 'supply' : 'wait';
-  // 살아남기 · 보급 · 강화 탭 → 처음 탭(멸망 설계)
-  if (S.tab !== 'destroy') {
-    setTab('destroy');
-    return 'up';
-  }
-  return 'exit';
+  return backInLobby() ? 'up' : 'exit';
 }
 
 /** 뒤로 가기 한 번. 앱을 내려야 하면 'exit' 을 돌려준다 (내리는 것은 부른 쪽이 한다) */

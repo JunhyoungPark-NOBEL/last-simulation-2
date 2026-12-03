@@ -29,6 +29,7 @@ import {
   warLocked,
   warRecompute,
   warStress,
+  trackWarAdoption,
   warTick,
   warTrigger,
 } from './war';
@@ -173,6 +174,7 @@ export function createWorld(c: Content, cfg: RunConfig): World {
     insightEarned: insight0,
     insightCarry: 0,
     insightSpent: 0,
+    ...(family === 'bio' ? { researchInsight: { saved: 0, income: 0 } } : {}),
     exposure: 0,
     alert: 0,
     alertAt: [0, -1, -1, -1, -1],
@@ -333,8 +335,12 @@ export function step(w: World, c: Content): void {
   discoveryTick(w, c);
 
   if (w.tick % T.insight.trickleEvery === 0) {
-    w.insight++;
-    w.insightEarned++;
+    const points = 1 + (w.traits.studyBonus ?? 0);
+    w.insight += points;
+    w.insightEarned += points;
+    if (w.researchInsight && w.traits.studyBonus > 0) {
+      w.researchInsight.income += w.traits.studyBonus - withoutResearch(w, c).studyBonus;
+    }
   }
 
   stampReached(w, c);
@@ -423,8 +429,15 @@ export function costMult(w: World): number {
   return f === 'ai' ? aiCostMult(w) : f === 'war' ? warCostMult(w) : w.traits.costMult;
 }
 
+const priceAt = (base: number, factor: number): number => Math.max(1, Math.round(base * factor));
+
+function withoutResearch(w: World, c: Content) {
+  const nodes = ix(c).node;
+  return computeTraits(c, w.cfg.originId, w.owned.filter(id => nodes.get(id)?.branch !== 'research'));
+}
+
 export function nodeCost(w: World, node: NodeDef): number {
-  return Math.max(1, Math.round(node.cost * costMult(w)));
+  return priceAt(node.cost, costMult(w));
 }
 
 /** 개연성 비용. 연접 규칙: 사변(T4) 노드를 겹칠수록 가정이 곱해져 더 많이 깎인다. */
@@ -470,11 +483,16 @@ export function purchase(w: World, c: Content, id: string): boolean {
   if (!chk.ok) return false;
   const node = ix(c).node.get(id);
   if (!node) return false;
+  if (w.researchInsight) {
+    const baseline = priceAt(node.cost, withoutResearch(w, c).costMult);
+    w.researchInsight.saved += baseline - chk.cost;
+  }
   w.insight -= chk.cost;
   w.insightSpent += chk.cost;
   w.plausibility = Math.max(0, w.plausibility - plausibilityCost(w, node));
   if (node.tier === 4) w.t4Count++;
   w.owned.push(id);
+  if (w.war && node.effects.some(effect => effect.trait === 'auto' || effect.trait === 'race')) trackWarAdoption(w, id);
   const fam = w.cfg.family;
   if (fam === 'bio') w.traits = computeTraits(c, w.cfg.originId, w.owned);
   else if (fam === 'ai') aiRecompute(w, c);

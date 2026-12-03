@@ -18,10 +18,11 @@ describe('콘텐츠 스키마', () => {
     expect(validateContent(content)).toEqual([]);
   });
 
-  it('권역 24, 피난처 12, 생물 노드 27(발원 3 포함)', () => {
+  it('권역 24, 피난처 12, 기존 역병 노드 27 및 연구 카드 9', () => {
     expect(content.regions.length).toBe(24);
     expect(content.refuges.length).toBe(12);
-    expect(content.bio.nodes.length).toBe(27);
+    expect(content.bio.nodes.filter(n => n.branch !== 'research').length).toBe(27);
+    expect(content.bio.nodes.filter(n => n.branch === 'research').length).toBe(9);
     expect(content.bio.nodes.filter((n) => n.isOrigin).length).toBe(3);
   });
 

@@ -1,10 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { canPurchase, famContent, plausibilityCost } from '@lr/sim-core';
+import { canPurchase, famContent, nodeCost, plausibilityCost } from '@lr/sim-core';
 import type { Content, NodeDef, PurchaseBlock, World } from '@lr/sim-core';
 import { BRANCH_NAME, REALITY_DESC, REALITY_LABEL, TIER_NAME, effectLines, exposureName, lockText } from '@lr/content';
 import { Icon } from './Icons';
 import { ScenarioSignals } from './ScenarioSignals';
 import { scenarioSignals } from '../scenarioSignals';
+import { useLocale } from '../i18n/locale';
+import { ResearchDetails, researchReceipt } from './ResearchDetails';
 
 const CW = 196;
 const CH = 86;
@@ -116,11 +118,20 @@ interface Props {
  * 인류의 방어층(예방·대응·회복력)과 맞물린다. 티어는 현실의 증거 수준이다.
  */
 export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: Props) {
+  const locale = useLocale();
   const fam = world.cfg.family;
-  const nodes = famContent(content, fam).nodes;
-  const [W, H] = size(nodes);
-  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const all = famContent(content, fam).nodes;
+  const byId = new Map(all.map(n => [n.id, n]));
   const sel = focus ? byId.get(focus) ?? null : null;
+  const [research, setResearch] = useState(sel?.branch === 'research');
+  const visible = all.filter(n => (n.branch === 'research') === research);
+  const nodes = research ? visible.map(n => ({ ...n, pos: [n.pos[0] - 1, n.pos[1] - 15] as [number, number] })) : visible;
+  const [W, H] = size(nodes);
+  function switchTree(next: boolean): void {
+    if (research === next) return;
+    setResearch(next);
+    onFocus(null);
+  }
   const selState = sel ? nodeState(world, content, sel) : null;
   const need = sel ? [...(sel.requires ?? [])] : [];
   const needAny = sel ? [...(sel.requiresAny ?? [])] : [];
@@ -134,8 +145,9 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
   const branchCount = sel ? nodes.filter(n => !n.isOrigin && n.branch === sel.branch && world.owned.includes(n.id)).length : 0;
   function take(node: NodeDef): void {
     const before = scenarioSignals(world, content);
+    const researchPrices = node.researchStep ? visible.map(n => nodeCost(world, n)) : [];
     if (!onBuy(node.id)) return;
-    const changes = scenarioSignals(world, content).flatMap((s, i) =>
+    const changes = node.researchStep ? researchReceipt(world, node, visible, researchPrices) : scenarioSignals(world, content).flatMap((s, i) =>
       s.value === before[i].value ? [] : [`${s.label} ${before[i].value} → ${s.value}`],
     );
     setReceipt({ id: node.id, changes });
@@ -149,12 +161,12 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
   return (
     <div className="overlay" role="dialog" aria-label="인과 그래프">
       <header className="graph-head">
-        <div className="graph-title">
-          <h2>설계</h2>
-          <span>원인은 왼쪽, 결과는 오른쪽</span>
-        </div>
+        <nav className="graph-folders" aria-label="설계 분야">
+          <button aria-pressed={!research} onClick={() => switchTree(false)}>설계</button>
+          <button aria-pressed={research} onClick={() => switchTree(true)}>AI 연구</button>
+        </nav>
         <div className="graph-wallet">
-          <span className="wallet-insight" title="통찰: 새 취약점을 발견할 때 쌓입니다">
+          <span className="wallet-insight" title="새로운 현상을 관측하면 통찰이 쌓입니다">
             <small>통찰</small>
             <i className="gem" />
             <b>{world.insight}</b>
@@ -170,14 +182,15 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
       <div className="graph-signals">
         <ScenarioSignals world={world} content={content} design />
         {sel && !sel.isOrigin && <p className="graph-choice" aria-live="polite">
-          <b>{BRANCH_NAME[sel.branch]} 설계</b>{' '}
+          <b>{sel.researchStep ? 'AI 연구' : BRANCH_NAME[sel.branch] + ' 설계'}</b>{' '}
           {receipt?.id === sel.id && selState?.state === 'owned'
-            ? `획득 · ${receipt.changes.join(' · ') || '지금 수치는 같아요. 재생한 뒤 변화를 보세요.'}`
+            ? <>{'획득'} · {receipt.changes.length ? receipt.changes.map((change, i) => <span key={change}>{i > 0 && ' · '}{change}</span>)
+              : '지금 수치는 같아요. 재생한 뒤 변화를 보세요.'}</>
             : selState?.state === 'open' ? `${branchCount} → ${branchCount + 1}개` : `${branchCount}개 보유`}
         </p>}
       </div>
       <div className="graph-body">
-        <div className="graph-canvas">
+        <div className="graph-canvas" key={research ? 'research' : 'scenario'}>
           <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMin meet" style={{ minWidth: W * 0.72, minHeight: H * 0.72 }}>
             {edgesOf(nodes).map((e) => {
               const lit = world.owned.includes(e.from.id);
@@ -208,9 +221,11 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
                 >
                   <rect width={NW} height={NH} rx={10} className="g-box" />
                   <rect width={5} height={NH - 20} x={0} y={10} rx={2.5} className="g-stripe" />
-                  <text x={16} y={27} className="g-name">
-                    {n.name}
-                  </text>
+                  {locale === 'ko'
+                    ? <text x={16} y={27} className="g-name">{n.name}</text>
+                    : <foreignObject x={15} y={3} width={NW - 24} height={35} pointerEvents="none">
+                        <div className="g-local-name">{n.name}</div>
+                      </foreignObject>}
                   <text x={16} y={49} className="g-cost">
                     {state === 'owned' ? (isArmed(n) ? '준비됨' : '획득함') : n.isOrigin ? '다른 발원' : `◆ ${cost}`}
                   </text>
@@ -243,7 +258,7 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
                 </li>
               </ul>
               <p className="dim">
-                통찰 <i className="gem" />은 새 취약점을 발견할 때 쌓입니다. 「가설」 {fam === 'bio' ? '특성은' : '노드는'} 개연성을 깎습니다.
+                통찰 <i className="gem" />은 새로운 현상을 관측할 때 쌓입니다. 「가설」 {fam === 'bio' ? '특성은' : '노드는'} 개연성을 깎습니다.
               </p>
             </div>
           )}
@@ -266,6 +281,7 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
                 </button>
               </div>
               <p className="detail-causal">{sel.causal}</p>
+              {sel.researchStep && <ResearchDetails node={sel} nodes={visible} owned={world.owned} select={onFocus} />}
               <p className="detail-desc">{sel.desc}</p>
               <ul className="detail-fx">
                 {effectLines(content, sel.id).map((line) => (
@@ -307,7 +323,7 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
                 ) : (
                   <>
                     <button className="btn primary big" disabled={selState.state !== 'open'} onClick={() => take(sel)}>
-                      획득 · 통찰 <i className="gem" /> {selState.cost}
+                      {sel.researchStep === 'variant' ? '한 판에 하나만 완성' : '획득'} · 통찰 <i className="gem" /> {selState.cost}
                     </button>
                     {selState.reason && (
                       <div className="detail-why">{selState.reason === 'locked' ? lockText(content, world, sel) : REASON[selState.reason]}</div>

@@ -17,6 +17,8 @@ export type Screen = 'setup' | 'play' | 'result' | 'defense';
 export type Mode = 'destroy' | 'survive';
 /** 시작 화면의 아래 탭: 두 모드와 보급 · 강화 */
 export type Tab = Mode | 'supply' | 'armory';
+export type LobbyPage = 'entry' | 'home' | 'categories' | 'stages' | 'utility';
+type LobbyLocation = { page: LobbyPage; tab: Tab };
 
 export interface Checkpoint {
   tick: number;
@@ -28,6 +30,7 @@ export interface Session {
   screen: Screen;
   mode: Mode;
   tab: Tab;
+  lobbyPage: LobbyPage;
   cfg: RunConfig;
   world: World | null;
   verdict: Verdict | null;
@@ -86,6 +89,7 @@ export const S: Session = {
   screen: 'setup',
   mode: 'destroy',
   tab: 'destroy',
+  lobbyPage: 'entry',
   cfg: initialConfig(),
   world: null,
   verdict: null,
@@ -162,17 +166,53 @@ function checkpoint(label: string, mode: 'day' | 'near' | 'own' = 'day'): void {
 }
 
 export function setMode(mode: Mode): void {
-  S.mode = mode;
-  S.tab = mode;
-  emit();
+  openCategories(mode);
 }
 
-/** 시작 화면의 탭을 바꾼다 (두 모드 탭은 모드도 함께 바꾼다) */
-export function setTab(tab: Tab): void {
+const lobbyTrail: LobbyLocation[] = [];
+
+function showLobby(page: LobbyPage, tab: Tab): void {
+  S.lobbyPage = page;
   S.tab = tab;
   if (tab === 'destroy' || tab === 'survive') S.mode = tab;
   S.screen = 'setup';
   emit();
+}
+
+function visitLobby(page: LobbyPage, tab: Tab): void {
+  if (S.screen === 'setup' && S.lobbyPage === page && S.tab === tab) return;
+  lobbyTrail.push({ page: S.lobbyPage, tab: S.tab });
+  showLobby(page, tab);
+}
+
+export function enterLobby(): void {
+  lobbyTrail.length = 0;
+  showLobby('home', S.mode);
+}
+
+export function openCategories(mode: Mode): void {
+  visitLobby('categories', mode);
+}
+
+export function openStages(mode: Mode): void {
+  visitLobby('stages', mode);
+}
+
+export function backInLobby(): boolean {
+  const previous = lobbyTrail.pop();
+  if (!previous) {
+    if (S.lobbyPage === 'entry' || S.lobbyPage === 'home') return false;
+    enterLobby();
+    return true;
+  }
+  showLobby(previous.page, previous.tab);
+  return true;
+}
+
+/** 장비 관리·보급에서 쓰는 바로가기. 돌아가면 이 단추를 눌렀던 화면이다. */
+export function setTab(tab: Tab): void {
+  if (tab === 'destroy' || tab === 'survive') openStages(tab);
+  else visitLobby('utility', tab);
 }
 
 export function setScreen(screen: Screen): void {
@@ -241,7 +281,7 @@ export function startRun(): void {
 }
 
 function finish(): void {
-  if (!S.world) return;
+  if (!S.world || S.verdict) return;
   S.verdict = judge(S.world, content);
   S.record = recordRun(S.world, S.verdict);
   S.fresh = S.record.fresh;
@@ -532,7 +572,7 @@ export function requestVerdict(): void {
 /** 분기 토큰을 써서 체크포인트로 되감는다. 그 뒤의 체크포인트는 사라진다. */
 export function rewind(index: number): void {
   const cp = S.checkpoints[index];
-  if (!cp || S.tokens <= 0 || !S.world) return;
+  if (!cp || S.tokens <= 0 || !S.world || S.world.ended) return;
   if (cp.tick >= S.world.tick) return;
   S.tokens--;
   const used = S.world.rewinds + 1;

@@ -1,3 +1,4 @@
+import { t as localize, useLocale } from '../i18n/locale';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { geoCircle, geoGraticule10, geoOrthographic, geoPath } from 'd3-geo';
 import { feature } from 'topojson-client';
@@ -454,6 +455,7 @@ interface Props {
 const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMap(props, ref) {
+  const locale = useLocale();
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const free = useRef<HTMLDivElement>(null);
@@ -1051,15 +1053,15 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       const fitY = (y: number): number => Math.max(2, Math.min(H - LABEL_H - 2, y));
       g.sources.forEach((s, k) => {
         const p = srcXY[k];
-        const hw = c.measureText(s.name).width / 2 + 3;
+        const hw = c.measureText(localize(s.name)).width / 2 + 3;
         const ly = srcLabelUp(k) ? p.y - 30 : p.y + 15;
-        labels.push({ text: s.name, x: pullIn(p, p.x, hw), y: fitY(ly), hw, src: k });
+        labels.push({ text: localize(s.name), x: pullIn(p, p.x, hw), y: fitY(ly), hw, src: k });
       });
       g.regions.forEach((r, k) => {
         if (!r.target) return;
         const p = regXY[k];
         const { x: cx, y: cy } = p;
-        const hw = c.measureText(r.name).width / 2 + 3;
+        const hw = c.measureText(localize(r.name)).width / 2 + 3;
         const spots = [
           { x: cx, y: cy + 18 },
           { x: cx, y: cy - 33 },
@@ -1088,7 +1090,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             best = s;
           }
         }
-        labels.push({ text: r.name, x: pullIn(p, best.x, hw), y: fitY(best.y), hw, src: -1 });
+        labels.push({ text: localize(r.name), x: pullIn(p, best.x, hw), y: fitY(best.y), hw, src: -1 });
       });
     };
 
@@ -2816,9 +2818,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         c.globalAlpha = k < 0.7 ? 1 : (1 - k) / 0.3;
         c.lineWidth = 3;
         c.strokeStyle = S.base90;
-        c.strokeText(f.text, f.x, y);
+        c.strokeText(localize(f.text), f.x, y);
         c.fillStyle = S.gold;
-        c.fillText(f.text, f.x, y);
+        c.fillText(localize(f.text), f.x, y);
       }
       c.globalAlpha = 1;
 
@@ -2858,7 +2860,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             c.fillStyle = S.famBody[gr.fam];
             c.fill();
             c.fillStyle = S.ink;
-            c.fillText(gr.text, gx + 9, gy + 0.5);
+            c.fillText(localize(gr.text), gx + 9, gy + 0.5);
           });
         });
       }
@@ -3146,7 +3148,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       api.current = null;
       if (import.meta.env.DEV) delete (window as unknown as Record<string, unknown>).__defMap;
     };
-  }, []);
+  }, [locale]);
 
   return (
     <div className="def-map" ref={wrap}>

@@ -89,33 +89,9 @@ export const MAX_BONUS: DefenseBonus = {
   cardSlots: 1,
 };
 
-/** 취약점 도감 예시: 중간은 몇 개, 다 키우면 많이 (카드 등급이 오른다) */
-export const MID_FOUND = ['stealth_100k', 'toll_100k', 'attack_1', 'second_wave', 'border_leak'];
-export const MAX_FOUND = [
-  'stealth_100k',
-  'stealth_10m',
-  'stealth_1m',
-  'toll_100k',
-  'toll_1m',
-  'toll_10m',
-  'toll_100m',
-  'toll_1b',
-  'attack_1',
-  'attack_10',
-  'attack_50',
-  'second_wave',
-  'reservoir_return',
-  'drift_setback',
-  'eradication_blocked',
-  'border_leak',
-  'seed',
-  'refuge_breach',
-  'all_regions',
-  'health_overrun',
-  'fatigue_break',
-  'vaccine_late',
-  'region_collapse',
-];
+/** 세 갈래를 번갈아 클리어하는 계정. 첫 스테이지 셋에서 시작해 총 18장을 모은다. */
+export const MAX_FOUND = [1, 2, 3, 4, 5, 6].flatMap(n => ['bio', 'ai', 'war'].map(f => `${f}-${n}`));
+export const MID_FOUND = MAX_FOUND.slice(0, 3);
 
 // ───────── 성장 곡선의 기준점 (실제 계정이 닿는 강화) ─────────
 
@@ -217,8 +193,7 @@ export const FULL_BONUS: DefenseBonus = {
   cardSlots: 1,
 };
 
-/** 15시간의 도감 (멸망 설계 11판 남짓): 5시간의 MID_FOUND 에 여덟이 더 붙었다. 25시간부터는 MAX_FOUND 와 거의 같다 */
-export const H15_FOUND = [...MID_FOUND, ...MAX_FOUND.filter((id) => !MID_FOUND.includes(id))].slice(0, 13);
+export const H15_FOUND = MAX_FOUND.slice(0, 9);
 
 // ───────── 길의 표본 (레벨마다 한 번) ─────────
 

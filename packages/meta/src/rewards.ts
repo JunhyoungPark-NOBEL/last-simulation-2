@@ -401,11 +401,11 @@ export function grantDestroyResult(state: MetaState, r: DestroyResult): Cmd<{ re
 // ───────── 도감 ─────────
 
 function codexInto(s: MetaState, found: number, out: RewardLine[]): void {
-  const n = Math.max(0, Math.floor(found));
-  s.stats.found = Math.max(s.stats.found, n);
+  const n = Math.min(18, Math.max(0, Math.floor(found)));
+  s.stats.found = n;
   for (const step of CODEX_STEPS) {
     const ck = `codex:${step.n}`;
-    if (n < step.n || s.claimed[ck]) continue;
+    if (n < step.n || s.claimed[ck] || (step.n === 18 && s.claimed['codex:20'])) continue;
     s.claimed[ck] = 1;
     for (const [id, amount] of Object.entries(step.give) as [CurrencyId, number][])
       realize(s, { t: 'cur', id, n: amount }, `취약점 ${step.n}가지 발견`, true, out);

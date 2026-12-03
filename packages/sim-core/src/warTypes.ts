@@ -133,6 +133,8 @@ export interface CrisisState {
 }
 
 export interface WarState {
+  /** Purchases whose 30-day follow-up has yet to appear in the observation log. */
+  adoptionWatches?: Array<{ day: number; node: string; initial: number }>;
   traits: WarTraits;
   blocs: BlocState[];
   /** 진영 쌍마다의 긴장 0..100 */
