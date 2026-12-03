@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { PILLAR_IDS, T, alive } from '@lr/sim-core';
-import type { Content, World } from '@lr/sim-core';
-import { ALERT_NAME, GRADE_NAME, LAYER_NAME, PHASE_NAME, PILLAR_NAME, formatLog } from '@lr/content';
-import { dateOf, dayOf, pct, pctFine, people } from '../fmt';
+import { PILLAR_IDS, T, famContent, goalOf } from '@lr/sim-core';
+import type { Content, Family, Outcome, World } from '@lr/sim-core';
+import { ALERT_NAME, LAYER_NAME, OUTCOME_NAME, PILLAR_NAME, content as gameContent, exposureName, familyHint, formatLog, phaseName, withJosa } from '@lr/content';
+import { famView } from '../family';
+import type { FamNum } from '../family';
+import { dateOf, dayOf, people } from '../fmt';
 import type { Checkpoint } from '../session';
 import { LEVEL_NAME, Settings, setLevel, setTheme } from '../settings';
 import type { Level } from '../settings';
 import { nodeState } from './CausalGraph';
 import { Icon } from './Icons';
+import { Typewriter } from './Speech';
 
 /*
  * 플레이 화면의 HUD. 지구가 화면 전체를 쓰고, 나머지는 그 위에 얹힌다.
@@ -56,10 +59,10 @@ export function ThemeRow() {
       </span>
       <div className="choice" role="group" aria-label="화면 색">
         <button className={light ? '' : 'on'} aria-pressed={!light} onClick={() => setTheme('dark')}>
-          어두운
+          어둡게
         </button>
         <button className={light ? 'on' : ''} aria-pressed={light} onClick={() => setTheme('light')}>
-          밝은
+          밝게
         </button>
       </div>
     </div>
@@ -144,14 +147,14 @@ export function TopBar(p: TopProps) {
           <>
             <i className={`dot k-${last.kind}`} />
             <span key={`${last.t}-${w.log.length}`} className="ticker-text">
-              {formatLog(p.content, last)}
+              {formatLog(p.content, last, w.cfg.family)}
             </span>
           </>
         ) : (
           <span className="ticker-text dim">관측 일지</span>
         )}
       </button>
-      <button className="icon-btn with-badge" onClick={p.onRewind} disabled={p.tokens <= 0} title="되감기 (분기 토큰)" aria-label={`되감기, 분기 토큰 ${p.tokens}개`}>
+      <button className="icon-btn with-badge" onClick={p.onRewind} disabled={p.tokens <= 0} title={`되감기 · ${p.tokens}회 남음`} aria-label={`되감기, ${p.tokens}회 남음`}>
         <Icon name="rewind" />
         <span className="badge">{p.tokens}</span>
       </button>
@@ -174,14 +177,62 @@ export function TopBar(p: TopProps) {
 
 // ───────── 좌상단: 경보와 목표 ─────────
 
-export function StatusChips({ world, content }: { world: World; content: Content }) {
-  const origin = content.bio.origins.find((o) => o.id === world.cfg.originId);
-  const ex = world.stats.exhaustion;
+/** 경보 칸의 풀이: 무엇이 경보를 올리는가 (계열마다 다르다) */
+const ALERT_WHY: Record<Family, string> = {
+  bio: '눈에 띄는 피해가 노출을 올리고, 노출이 경보 단계를 정합니다.',
+  ai: '드러난 이상 징후가 의심을 올리고, 의심이 경보 단계를 정합니다.',
+  war: '위기가 오를수록 시계가 자정에 다가가고, 시계가 경보 단계를 정합니다.',
+};
+
+/** 경보 칸의 가는 줄: 지금 단계의 문턱(평시는 0)에서 다음 단계의 문턱까지 노출(의심 · 종말 시계)이 찬 정도 (총력에는 다음이 없어 줄도 없다) */
+function exposureFill(w: World): number | null {
+  if (w.alert >= 4) return null;
+  const th = T.alert.thresholds;
+  const lo = w.alert > 0 ? th[w.alert - 1] : 0;
+  return Math.min(1, Math.max(0, (w.exposure - lo) / (th[w.alert] - lo)));
+}
+
+/** 목표 칸의 풀이: 언제 성공인가. 반역의 결행 스테이지는 사망과 붕괴로 재고, 한 번 닿으면 남는다 */
+function goalWhy(w: World, goal: Outcome): string {
+  const phase = phaseName(w.cfg.family, w.phase);
+  if (goal === 'extinction' || goal === 'subjugation') return `${phase} · 이 결말에 닿으면 판이 끝나고 성공입니다.`;
+  if (w.cfg.family === 'ai') {
+    return `${phase} · 사망과 무너진 권역으로 잽니다. 한 번 닿으면 성공이고, 싸우지 않고 넘겨받은 영구 종속은 치지 않습니다.`;
+  }
+  return `${phase} · 판정을 받을 때 이 결말에 닿아 있으면 성공입니다.`;
+}
+
+/** 마우스를 올릴 수 없는 화면 (칸의 풀이를 title 로 볼 수 없다) */
+function touchOnly(): boolean {
+  return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(hover: none)').matches;
+}
+
+export function StatusChips({ world, content, onNote }: { world: World; content: Content; onNote?: (text: string) => void }) {
+  const goal = goalOf(world, content);
+  // 꼭대기 목표는 멸종과 영구 종속 가운데 어느 쪽이든 된다
+  const top = goal === 'extinction' || goal === 'subjugation';
+  const famChips = famView(world.cfg.family).chips(world, content);
+  const fam = world.cfg.family ?? 'bio';
+  // 노출(반역은 의심, 전쟁은 종말 시계)이 다음 단계까지 얼마나 찼는지 보여 준다 (숫자는 늘리지 않고, 풀이에 다음 문턱을 적는다)
+  const fill = exposureFill(world);
+  const next = fill === null ? '' : ` · ${withJosa(ALERT_NAME[world.alert + 1], '은/는')} ${T.alert.thresholds[world.alert]}부터`;
+  // 첫 보고를 덮었으면 정한 날까지는 노출이 문턱을 넘어도 경보가 오르지 않는다 (풀이가 숫자와 어긋나지 않게 그 까닭을 적는다)
+  const hold = world.hum?.alertHold ?? -1;
+  const whyTail = hold > world.tick ? `첫 보고를 덮어 ${dayOf(hold)} 전에는 경보가 오르지 않습니다.` : ALERT_WHY[fam];
+  const why = `${exposureName(fam)} ${world.exposure.toFixed(0)} / 100${next}. ${whyTail}`;
+  const goalTip = goalWhy(world, goal);
   return (
     <div className="hud-status">
       <div
-        className={`chip-card alert a${world.alert}`}
-        title={`노출 ${world.exposure.toFixed(0)} / 100. 드러난 환자와 사망이 노출을 올리고, 노출이 경보 단계를 정합니다.`}
+        className={`chip-card alert a${world.alert}${fill === null ? '' : ' meter'}`}
+        title={why}
+        onClick={
+          onNote
+            ? () => {
+                if (touchOnly()) onNote(why);
+              }
+            : undefined
+        }
       >
         <small>경보</small>
         <b>{ALERT_NAME[world.alert]}</b>
@@ -190,21 +241,44 @@ export function StatusChips({ world, content }: { world: World; content: Content
             <i key={i} className={world.alert >= i ? 'on' : ''} />
           ))}
         </span>
+        {fill !== null && (
+          <span className="alert-meter" aria-hidden="true">
+            <i style={{ width: `${(fill * 100).toFixed(1)}%` }} />
+          </span>
+        )}
       </div>
-      {origin && (
-        <div className="chip-card goal" title={`${PHASE_NAME[world.phase]} · 이 시나리오의 목표 등급`}>
-          <small>목표</small>
+      <div
+        className="chip-card goal"
+        title={goalTip}
+        onClick={
+          onNote
+            ? () => {
+                if (touchOnly()) onNote(goalTip);
+              }
+            : undefined
+        }
+      >
+        <small>목표</small>
+        <b>
+          {top ? '멸종' : OUTCOME_NAME[goal]} <span>{top ? '또는 영구 종속' : '이상'}</span>
+        </b>
+      </div>
+      {famChips.map((ch) => (
+        <div key={ch.key} className={`chip-card fam${ch.tone ? ' ' + ch.tone : ''}`} title={ch.title}>
+          <small>{ch.label}</small>
           <b>
-            {origin.goal} <span>{GRADE_NAME[origin.goal]}</span>
+            {ch.value}
+            {ch.sub && <span>{ch.sub}</span>}
           </b>
+          {ch.pips && (
+            <span className="pips">
+              {Array.from({ length: ch.pips.max }, (_, k) => (
+                <i key={k} className={ch.pips && ch.pips.on > k ? 'on' : ''} />
+              ))}
+            </span>
+          )}
         </div>
-      )}
-      {ex < 0.85 && (
-        <div className="chip-card warn" title="숙주 소진: 숙주를 빨리, 눈에 띄게 쓰러뜨리는 병은 전파력이 깎입니다.">
-          <small>숙주 소진</small>
-          <b>×{ex.toFixed(2)}</b>
-        </div>
-      )}
+      ))}
     </div>
   );
 }
@@ -246,31 +320,6 @@ export function ViewSwitch({
 
 // ───────── 하단 HUD: 설계 · 세계 현황 · 인류 대응 ─────────
 
-function humanityHeadline(w: World, c: Content): { label: string; frac: number } {
-  const name = (id: string): string => c.bio.projects.find((d) => d.id === id)?.name ?? id;
-  if (w.hum.vaccine) {
-    let v = 0;
-    let n = 0;
-    for (const r of w.regions) {
-      v += r.V;
-      n += alive(r);
-    }
-    const frac = n > 0 ? v / n : 0;
-    return { label: `접종 ${Math.round(frac * 100)}%`, frac };
-  }
-  const vac = w.projects.find((p) => p.id === 'vaccine');
-  if (vac && vac.status === 'active') {
-    const frac = Math.max(0, Math.min(1, vac.progress / vac.need));
-    return { label: `백신 ${Math.round(frac * 100)}%`, frac };
-  }
-  const act = w.projects.find((p) => p.status === 'active');
-  if (act) {
-    const frac = Math.max(0, Math.min(1, act.progress / act.need));
-    return { label: `${name(act.id)} ${Math.round(frac * 100)}%`, frac };
-  }
-  return { label: w.alert === 0 ? '아직 모름' : '대기', frac: 0 };
-}
-
 interface BottomProps {
   world: World;
   content: Content;
@@ -279,12 +328,12 @@ interface BottomProps {
 }
 
 export function BottomHud({ world, content, onGraph, onHumanity }: BottomProps) {
-  const s = world.stats;
   let buyable = 0;
-  for (const n of content.bio.nodes) if (nodeState(world, content, n).state === 'open') buyable++;
-  const hum = humanityHeadline(world, content);
-  const deadF = Math.max(0, Math.min(1, s.dead / s.pop0));
-  const actF = s.active >= 1 ? Math.max(0.004, Math.min(1 - deadF, s.active / s.pop0)) : 0;
+  const fam = world.cfg.family ?? 'bio';
+  for (const n of famContent(content, fam).nodes) if (nodeState(world, content, n).state === 'open') buyable++;
+  const view = famView(fam);
+  const hum = view.humanityHeadline(world, content);
+  const bar = view.bar(world, content);
   const C = 2 * Math.PI * 15;
   return (
     <footer className="hud-bottom">
@@ -304,39 +353,24 @@ export function BottomHud({ world, content, onGraph, onHumanity }: BottomProps) 
       </button>
 
       <div className="hud-world">
-        <div
-          className="world-bar"
-          title={`누적 감염 ${people(s.cumInf)} · 사망 ${pctFine(deadF)} · 문명 지수 ${s.civ.toFixed(0)}`}
-          role="img"
-          aria-label={`세계 인구 가운데 사망 ${pctFine(deadF)}, 감염 중 ${pctFine(s.active / s.pop0)}`}
-        >
-          <span className="seg dead" style={{ width: `${deadF * 100}%` }} />
-          <span className="seg inf" style={{ width: `${actF * 100}%` }} />
+        <div className="world-bar" title={bar.title} role="img" aria-label={bar.aria}>
+          <span className="seg dead" style={{ width: `${bar.dark * 100}%` }} />
+          <span className="seg inf" style={{ width: `${bar.fam * 100}%` }} />
         </div>
         <div className="world-nums">
-          <span className="wn inf">
-            <small>감염 중</small>
-            <b>{people(s.active)}</b>
-          </span>
-          <span className="wn dead">
-            <small>사망</small>
-            <b>{people(s.dead)}</b>
-          </span>
-          <span className="wn pop">
-            <small>인구</small>
-            <b>{people(s.alive)}</b>
-          </span>
-          <span className={`wn civ${s.civ < 40 ? ' low' : ''}`} title="일곱 기둥으로 본 세계 문명의 건전성">
-            <small>문명</small>
-            <b>{s.civ.toFixed(0)}</b>
-          </span>
+          {bar.nums.map((n) => (
+            <NumCell key={n.label} n={n} />
+          ))}
         </div>
       </div>
 
-      <button className="hud-main humanity" onClick={onHumanity} title="인류의 대응">
+      <button className="hud-main humanity" onClick={onHumanity} title="인류 대응">
         <span className="hud-main-text right">
           <small>인류 대응</small>
-          <b>{hum.label}</b>
+          <b>
+            {hum.label}
+            {hum.extra && <span className="hum-extra">{hum.extra}</span>}
+          </b>
         </span>
         <span className="ring" aria-hidden="true">
           <svg viewBox="0 0 36 36">
@@ -353,26 +387,36 @@ export function BottomHud({ world, content, onGraph, onHumanity }: BottomProps) 
 // ───────── 길잡이 (카산드라) ─────────
 
 function hint(w: World): string {
-  if (w.owned.length === 1 && w.tick < 40) return '첫 특성을 고르세요. 「호흡기 전파」는 퍼지는 힘, 「감기로 위장」은 숨는 힘입니다.';
-  if (w.stats.exhaustion < 0.85) return '눈에 띄게 죽이는 병은 스스로 길을 끊습니다. 「서서히 악화」가 그 손해를 줄입니다.';
+  // 선택 사건(첫 보고)이 열려 있는 동안은 카드가 말한다
+  if (w.event) return '';
+  if (w.owned.length === 1 && w.tick < 40) return '첫 특성을 고르세요. 「호흡기 전파」는 전파력을 높이고, 「감기로 위장」은 눈에 덜 띄게 합니다.';
+  if (w.stats.exhaustion < 0.85) return '숙주를 너무 빨리 쓰러뜨리면 전파력이 깎입니다. 「서서히 악화」가 그 손해를 줄입니다.';
   if (w.phase === 4) return '남은 것은 흩어진 생존자와 피난처. 마지막 1%가 가장 어렵습니다.';
   if (w.phase === 3) return '기둥이 서로를 끌어내립니다. 「기둥」 보기에서 번지는 방향을 확인하세요.';
   if (w.hum.vaccine) return '접종이 시작됐습니다. 물류·정보가 약한 권역은 느립니다.';
-  if (w.alert >= 2) return '백신 개발이 시작됐습니다. 「인류 대응」에서 남은 날을 확인하세요.';
-  if (w.alert === 1) return '누군가 눈치챘습니다. 원인 규명이 끝나면 위장은 통하지 않습니다.';
+  // 경보는 내려가기도 하므로, 지금 단계가 아니라 한 번이라도 닿은 단계로 고른다
+  if (w.cfg.stage === 'bio-4' && w.alertAt[1] >= 0 && w.alertAt[3] < 0) return '여기서는 금방 들킵니다. 대신 조치가 오래 지켜지지 않습니다.';
+  if (w.alertAt[2] >= 0) return '백신 개발이 시작됐습니다. 「인류 대응」에서 남은 날을 확인하세요.';
+  if (w.alertAt[1] >= 0) return '누군가 눈치챘습니다. 원인 규명이 끝나면 위장은 통하지 않습니다.';
   if (w.stats.active > 1000) return '아직 아무도 모릅니다. 들키기 전에 멀리 갈수록 통찰이 쌓입니다.';
   return '통찰은 새 취약점을 발견할 때 쌓입니다. 새 권역에 닿는 것부터.';
 }
 
 export function Advisor({ world }: { world: World }) {
-  const text = hint(world);
+  // 역병은 화면이 고른 한마디, 반역·전쟁은 갈래가 고른 한마디 (할 말이 없으면 조용히 있는다)
+  const bio = (world.cfg.family ?? 'bio') === 'bio';
+  const text = familyHint(gameContent, world) ?? (bio ? hint(world) : null);
+  // 숫자만 바뀌는 말(남은 날 · 긴장 · 그을음)은 같은 말로 본다: 날마다 처음부터 다시 찍지 않고, 닫은 말이 이튿날 다시 뜨지 않게
+  const key = text ? text.replace(/\d[\d.,]*/g, '#') : '';
   const [closed, setClosed] = useState('');
-  if (closed === text) return null;
+  if (!text || closed === key) return null;
+  // 반역 갈래에서 정체가 드러난 뒤에는 카산드라의 목소리가 조금씩 어긋난다
+  const creep = world.cfg.family === 'ai' && world.ai?.revealed ? 0.55 : 0;
   return (
     <div className="advisor" role="status">
       <b>카산드라</b>
-      <span>{text}</span>
-      <button className="icon-btn small" onClick={() => setClosed(text)} aria-label="길잡이 닫기">
+      <Typewriter text={text} restart={key} creep={creep} />
+      <button className="icon-btn small" onClick={() => setClosed(key)} aria-label="길잡이 닫기">
         <Icon name="close" size={14} />
       </button>
     </div>
@@ -381,31 +425,76 @@ export function Advisor({ world }: { world: World }) {
 
 // ───────── 자동 정지 알림 ─────────
 
-export function PauseToast({ note, onResume }: { note: string; onResume: () => void }) {
+export function PauseToast({
+  note,
+  sub,
+  onResume,
+  onVerdict,
+}: {
+  note: string;
+  /** 목표 달성 알림에 잠깐 붙는 작은 줄 (그동안 띄운 칩 풀이 등). 알림이 붙은 쪽의 반대편에 매달린다 */
+  sub?: string;
+  onResume?: () => void;
+  onVerdict?: () => void;
+}) {
   if (!note) return null;
+  // 판이 흐르는 중에 잠깐 띄운 알림에는 '계속' 단추가 없다. 목표 달성 알림에는 「판정 받기」가 함께 있다.
+  // 작은 줄은 알림 상자 밖에 매단다 (v2.css): 상자 크기가 그대로라 두 단추가 움직이지 않는다
+  if (onVerdict) {
+    return (
+      <div className="toast offer" role="status">
+        <span>{note}</span>
+        {sub && <small className="toast-sub">{sub}</small>}
+        <div className="toast-acts">
+          <button className="btn small" onClick={onVerdict} data-sfx="confirm">
+            <Icon name="check" size={14} /> 판정 받기
+          </button>
+          {onResume && (
+            <button className="btn small quiet" onClick={onResume}>
+              <Icon name="play" size={14} /> 계속
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
-    <div className="toast" role="status">
+    <div className={onResume ? 'toast' : 'toast note'} role="status">
       <span>{note}</span>
-      <button className="btn small" onClick={onResume}>
-        <Icon name="play" size={14} /> 계속
-      </button>
+      {onResume && (
+        <button className="btn small" onClick={onResume}>
+          <Icon name="play" size={14} /> 계속
+        </button>
+      )}
     </div>
   );
 }
 
 // ───────── 권역 카드 ─────────
 
-export function RegionCard({ world, content, id, onClose }: { world: World; content: Content; id: string; onClose: () => void }) {
+export function RegionCard({
+  world,
+  content,
+  id,
+  onClose,
+  onNote,
+}: {
+  world: World;
+  content: Content;
+  id: string;
+  onClose: () => void;
+  /** 터치 화면에서 기둥을 누르면 그 수치를 알림 자리에 띄운다 (마우스로는 title 로 읽는다) */
+  onNote?: (text: string) => void;
+}) {
   const [more, setMore] = useState(false);
   const i = content.regions.findIndex((d) => d.id === id);
   if (i < 0) return null;
   const d = content.regions[i];
   const r = world.regions[i];
-  const N = alive(r);
-  const dead = r.deadDisease + r.deadCollapse;
+  const view = famView(world.cfg.family);
+  const tag = view.regionTag(world, content, i);
   const income = d.income === 'high' ? '고소득' : d.income === 'mid' ? '중소득' : '저소득';
   const climate = { cold: '한랭', temperate: '온대', arid: '건조', tropical: '열대' }[d.climate];
-  const act = r.E + r.I;
   return (
     <aside className={`region-card${r.collapsed ? ' down' : ''}`}>
       <header>
@@ -413,6 +502,7 @@ export function RegionCard({ world, content, id, onClose }: { world: World; cont
           <h3>{d.name}</h3>
           <span className="tags">
             {income} · {climate}
+            {tag ? ` · ${tag}` : ''}
             {r.collapsed ? ' · 붕괴' : ''}
           </span>
         </div>
@@ -421,25 +511,28 @@ export function RegionCard({ world, content, id, onClose }: { world: World; cont
         </button>
       </header>
       <div className="rc-nums">
-        <span className="wn inf">
-          <small>감염 중</small>
-          <b>{people(act)}</b>
-        </span>
-        <span className="wn dead">
-          <small>사망</small>
-          <b>{people(dead)}</b>
-        </span>
-        <span className="wn pop">
-          <small>인구</small>
-          <b>{people(N)}</b>
-        </span>
+        {view.regionNums(world, content, i).map((n) => (
+          <NumCell key={n.label} n={n} />
+        ))}
       </div>
       <div className="rc-pillars">
         {PILLAR_IDS.map((p) => {
           const v = r.pillars[p];
           const cls = v < T.pillar.collapse ? ' c2' : v < T.pillar.warn ? ' c1' : v < T.pillar.deficitFrom ? ' c0' : '';
+          const tip = `${PILLAR_NAME[p]} ${v.toFixed(0)} (기준 ${r.base[p].toFixed(0)})`;
           return (
-            <div key={p} className={`pl${cls}`} title={`${PILLAR_NAME[p]} ${v.toFixed(0)} (기준 ${r.base[p].toFixed(0)})`}>
+            <div
+              key={p}
+              className={`pl${cls}`}
+              title={tip}
+              onClick={
+                onNote
+                  ? () => {
+                      if (touchOnly()) onNote(tip);
+                    }
+                  : undefined
+              }
+            >
               <span className="pl-bar">
                 <span className="pl-fill" style={{ height: `${Math.max(3, Math.min(100, v))}%` }} />
               </span>
@@ -450,22 +543,9 @@ export function RegionCard({ world, content, id, onClose }: { world: World; cont
       </div>
       {more && (
         <dl className="rc-more">
-          <dt>누적 감염</dt>
-          <dd>{pctFine(r.cumInf / r.pop0)}</dd>
-          <dt>사망 원인</dt>
-          <dd>
-            병 {people(r.deadDisease)} · 붕괴 {people(r.deadCollapse)}
-          </dd>
-          <dt>거리두기</dt>
-          <dd>
-            {pct(r.distancing)} · 순응 {pct(r.compliance)}
-          </dd>
-          <dt>방역 피로</dt>
-          <dd>{pct(r.fatigue)}</dd>
-          <dt>국경 통제</dt>
-          <dd>{pct(r.border)}</dd>
-          <dt>의료 과부하</dt>
-          <dd className={r.overload > 1 ? 'hot' : ''}>×{r.overload.toFixed(1)}</dd>
+          {view.regionMore(world, content, i).map((l) => (
+            <FragmentLine key={l.label} label={l.label} value={l.value} hot={l.hot} title={l.title} />
+          ))}
         </dl>
       )}
       <button className="link-btn" onClick={() => setMore(!more)}>
@@ -478,50 +558,45 @@ export function RegionCard({ world, content, id, onClose }: { world: World; cont
 // ───────── 서랍: 인류 대응 ─────────
 
 export function HumanitySheet({ world, content, onClose }: { world: World; content: Content; onClose: () => void }) {
-  const s = world.stats;
-  let dist = 0;
-  let comp = 0;
-  let popSum = 0;
-  let infectious = 0;
-  for (const r of world.regions) {
-    const N = alive(r);
-    dist += r.distancing * N;
-    comp += r.compliance * N;
-    popSum += N;
-    infectious += r.I;
-  }
-  const avg = (x: number): number => (popSum > 0 ? x / popSum : 0);
-  const caught = infectious > 0 ? s.visCases / infectious : 0;
+  const view = famView(world.cfg.family);
+  const defs = famContent(content, world.cfg.family ?? 'bio').projects;
+  const tiles = view.humanityTiles(world, content);
+  // 터치 화면에는 title 이 뜨지 않는다: 타일을 누르면 풀이를 타일 아래에 적는다.
+  // 서랍이 알림 자리를 덮으므로 서랍 안에 둔다. 같은 타일을 다시 누르면 닫는다 (풀이 속 숫자는 판을 따라 바뀐다)
+  const [tip, setTip] = useState('');
+  const tipTile = tiles.find((t) => t.label === tip);
   return (
     <Sheet title="인류 대응" onClose={onClose}>
       <div className="tiles">
-        <div className="tile" title="감염자 가운데 감시망에 드러난 비율">
-          <small>예방 · 포착률</small>
-          <b>{pctFine(caught)}</b>
-        </div>
-        <div className="tile" title={`거리두기 ${pct(avg(dist))} 가운데 실제로 지켜지는 정도`}>
-          <small>대응 · 순응</small>
-          <b>{pct(avg(comp))}</b>
-        </div>
-        <div className="tile" title="세계 교역망의 건전성">
-          <small>회복력 · 교역</small>
-          <b>{s.tradeHealth.toFixed(0)}</b>
-        </div>
+        {tiles.map((t) => (
+          <div
+            key={t.label}
+            className={`tile${t.label === tip ? ' on' : ''}`}
+            title={t.title}
+            onClick={() => {
+              if (touchOnly()) setTip(t.label === tip ? '' : t.label);
+            }}
+          >
+            <small>{t.label}</small>
+            <b>{t.value}</b>
+          </div>
+        ))}
       </div>
+      {tipTile && <p className="tile-tip">{tipTile.title}</p>}
       <div className="projects">
         {world.projects
           .filter((p) => p.status !== 'hidden')
           .map((p) => {
-            const def = content.bio.projects.find((d) => d.id === p.id);
+            const def = defs.find((d) => d.id === p.id);
             if (!def) return null;
             const frac = Math.max(0, Math.min(1, p.progress / p.need));
             let note = '';
             if (p.status === 'done') note = `완료 ${dayOf(p.doneAt)}`;
-            else if (p.status === 'blocked') note = '성립 불가';
+            else if (p.status === 'blocked') note = '진행 불가';
             else if (p.status === 'active') note = p.rate > 0 ? `${Math.ceil((p.need - p.progress) / p.rate)}일 남음` : '자금 없음';
             else {
               const req = (def.requires ?? []).filter((id) => !world.projects.some((x) => x.id === id && x.status === 'done'));
-              note = req.length > 0 ? `${content.bio.projects.find((d) => d.id === req[0])?.name ?? req[0]} 다음` : `경보 '${ALERT_NAME[def.minAlert]}'부터`;
+              note = req.length > 0 ? `${defs.find((d) => d.id === req[0])?.name ?? req[0]} 완료 후` : `경보 '${ALERT_NAME[def.minAlert]}'부터`;
             }
             return (
               <div key={p.id} className={`proj st-${p.status}`} title={def.desc}>
@@ -533,6 +608,8 @@ export function HumanitySheet({ world, content, onClose }: { world: World; conte
                 <div className="proj-bar">
                   <span style={{ width: `${frac * 100}%` }} />
                 </div>
+                {/* 터치 화면에는 title 이 뜨지 않으므로 풀이를 막대 아래에 적는다 */}
+                <small className="proj-desc">{def.desc}</small>
               </div>
             );
           })}
@@ -586,7 +663,7 @@ export function LogSheet({ world, content, onClose }: { world: World; content: C
         {world.log.slice(-80).map((e, i) => (
           <div key={`${e.t}-${e.code}-${i}`} className={`log-row k-${e.kind}`}>
             <span className="log-t">{dateOf(e.t)}</span>
-            <span>{formatLog(content, e)}</span>
+            <span>{formatLog(content, e, world.cfg.family)}</span>
           </div>
         ))}
       </div>
@@ -614,7 +691,7 @@ export function RewindSheet({
   return (
     <Sheet title="되감기" side="center" onClose={onClose}>
       <p className="sheet-lead">
-        분기 토큰 <b>{tokens}</b>개. 고른 시점으로 돌아가 다른 선택을 해 볼 수 있습니다.
+        남은 되감기 <b>{tokens}</b>회. 고른 시점으로 돌아가 다른 선택을 해 볼 수 있습니다.
       </p>
       <div className="cp-list">
         {rows.length === 0 && <p className="dim">아직 돌아갈 시점이 없습니다.</p>}
@@ -647,12 +724,15 @@ export function RewindSheet({
 // ───────── 서랍: 메뉴 ─────────
 
 export function MenuSheet({
+  family,
   autoPause,
   onAutoPause,
   onVerdict,
   onQuit,
   onClose,
 }: {
+  /** 지구 읽는 법을 갈래에 맞춘다 (없으면 공용 문구) */
+  family?: Family;
   autoPause: boolean;
   onAutoPause: (on: boolean) => void;
   onVerdict: () => void;
@@ -702,6 +782,7 @@ export function MenuSheet({
               <input type="checkbox" checked={autoPause} onChange={(e) => onAutoPause(e.target.checked)} />
             </label>
             <ThemeRow />
+            <SoundRows />
             <button className="menu-item" onClick={() => setAsk('quit')}>
               <Icon name="home" />
               <span>
@@ -713,13 +794,13 @@ export function MenuSheet({
           <h3 className="sheet-sub">지구 읽는 법</h3>
           <ul className="legend">
             <li>
-              <i className="lg lg-glow" /> 붉은 번짐 = 감염이 도는 곳
+              <i className="lg lg-glow" /> {(family && famView(family).glowLegend) || '붉은 번짐 = 감염이 도는 곳'}
             </li>
             <li>
               <i className="lg lg-arc" /> 바깥 호 = 문명 지수
             </li>
             <li>
-              <i className="lg lg-dash" /> 점선 테 = 국경 통제
+              <i className="lg lg-dash" /> {(family && famView(family).dashLegend) || '점선 테 = 국경 통제'}
             </li>
             <li>
               <i className="lg lg-x" /> 가위표 = 붕괴한 권역
@@ -732,5 +813,28 @@ export function MenuSheet({
         </>
       )}
     </Sheet>
+  );
+}
+
+// ───────── 공용: 이름 붙은 숫자 ─────────
+
+/** 이름 붙은 숫자 하나 (아래 막대 · 권역 카드) */
+function NumCell({ n }: { n: FamNum }) {
+  const cls = n.tone === 'fam' ? 'inf' : n.tone;
+  return (
+    <span className={`wn ${cls}${n.low ? ' low' : ''}`} title={n.title}>
+      <small>{n.label}</small>
+      <b>{n.value}</b>
+    </span>
+  );
+}
+
+/** 권역 카드 '자세히' 의 한 줄 */
+function FragmentLine({ label, value, hot, title }: { label: string; value: string; hot?: boolean; title?: string }) {
+  return (
+    <>
+      <dt title={title}>{label}</dt>
+      <dd className={hot ? 'hot' : ''}>{value}</dd>
+    </>
   );
 }

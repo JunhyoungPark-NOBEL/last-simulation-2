@@ -37,9 +37,10 @@ const TOLL: Array<[number, string]> = [
 /** 세계 단위 지표로 판정하는 발견들. stats 가 갱신된 뒤에 부른다. */
 export function discoveryTick(w: World, c: Content): void {
   const s = w.stats;
-  if (w.alert === 0 && s.cumInf >= 1e5) award(w, c, 'stealth_100k');
-  if (w.alert <= 1 && s.cumInf >= 1e6) award(w, c, 'stealth_1m');
-  if (w.alert <= 1 && s.cumInf >= 1e7) award(w, c, 'stealth_10m');
+  // 경보는 내려오기도 하므로, 지금 단계가 아니라 그 단계에 한 번이라도 닿았는지로 본다
+  if (w.alertAt[1] < 0 && s.cumInf >= 1e5) award(w, c, 'stealth_100k');
+  if (w.alertAt[2] < 0 && s.cumInf >= 1e6) award(w, c, 'stealth_1m');
+  if (w.alertAt[2] < 0 && s.cumInf >= 1e7) award(w, c, 'stealth_10m');
   const attack = s.cumInf / s.pop0;
   for (const [th, id] of ATTACK) if (attack >= th) award(w, c, id);
   for (const [th, id] of TOLL) if (s.dead >= th) award(w, c, id);

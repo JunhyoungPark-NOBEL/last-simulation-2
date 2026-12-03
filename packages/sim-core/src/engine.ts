@@ -1,9 +1,9 @@
-import type { Content, EndReason, Family, NodeDef, Phase, Pillars, RegionState, RunConfig, World } from './types';
+import type { Content, EndReason, Family, LogEntry, NodeDef, Phase, Pillars, RegionState, RunConfig, World } from './types';
 import { T } from './tuning';
 import { alive, civIndex, famContent, ix, mkPillars, pushLog, stageOf } from './util';
 import { seedState } from './rng';
 import { BASE_TRAITS, DESIGNED_TRAITS, bioStress, bioTick, computeTraits, multiSeed, refugeTick } from './bio';
-import { humanityTick, localResponse, workNeeded } from './humanity';
+import { bioChoose, humanityTick, localResponse, workNeeded } from './humanity';
 import { collapseMortality, pillarTick, tradeHealth } from './pillars';
 import { discoveryTick } from './discovery';
 import { nukeStress } from './nuke';
@@ -142,6 +142,8 @@ export function createWorld(c: Content, cfg: RunConfig): World {
       peakI: 0,
       wave: 0,
       wavePeak: 0,
+      measureLevel: 0,
+      calmDays: 0,
     };
   });
 
@@ -201,6 +203,9 @@ export function createWorld(c: Content, cfg: RunConfig): World {
       eradication: false,
       driftCount: 0,
       variantPending: false,
+      alertHold: -1,
+      reportAt: -1,
+      liftAt: -1,
     },
     found: {},
     log: [],
@@ -237,6 +242,8 @@ export function createWorld(c: Content, cfg: RunConfig): World {
     w.alert = lv;
     w.exposure = T.alert.thresholds[lv - 1];
     for (let k = 1; k <= lv; k++) w.alertAt[k] = 0;
+    // 국면도 Ⅱ(발현)에서 시작한다. 그러지 않으면 첫날 '국면 전환'으로 판이 멈춘다 (국면은 화면에만 쓰인다)
+    w.phase = 2;
   }
 
   for (const ps of w.projects) {
@@ -361,13 +368,32 @@ export function choose(w: World, c: Content, choiceId: string): boolean {
   if (!ch) return false;
   const cost = ch.cost ?? 0;
   if (w.insight < cost) return false;
-  const ok = w.cfg.family === 'ai' ? aiChoose(w, c, choiceId) : w.cfg.family === 'war' ? warChoose(w, c, choiceId) : false;
-  if (!ok) return false;
+  const fam = w.cfg.family;
+  // 전쟁의 답은 그 자리에서 확전 · 핵폭발까지 이어진다: 고른 답을 결과보다 먼저 일지에 적는다
+  // (역병은 bioChoose 가 먼저 적고, 반역은 결과가 다음 틱부터 나온다)
+  let mark: LogEntry | undefined;
+  if (fam === 'war') {
+    pushLog(w, 'event', 'choice', { kind: ev.kind, choice: choiceId });
+    mark = w.log[w.log.length - 1];
+  }
+  const ok = fam === 'ai' ? aiChoose(w, c, choiceId) : fam === 'war' ? warChoose(w, c, choiceId) : bioChoose(w, c, choiceId);
+  if (!ok) {
+    // 받지 않은 답은 일지에서 다시 뺀다
+    const i = mark ? w.log.lastIndexOf(mark) : -1;
+    if (i >= 0) w.log.splice(i, 1);
+    return false;
+  }
   if (cost > 0) {
     w.insight -= cost;
     w.insightSpent += cost;
   }
-  pushLog(w, 'event', 'choice', { kind: ev.kind, choice: choiceId });
+  if (fam === 'ai') {
+    pushLog(w, 'event', 'choice', { kind: ev.kind, choice: choiceId });
+  } else if (fam !== 'war') {
+    // 역병의 답은 그 자리에서 경보를 올리기도 한다: 국면도 그날로 맞춰, 다음 날 국면 전환으로 따로 멈추지 않게 한다.
+    // (고른 답은 bioChoose 가 결과보다 먼저 일지에 적었다)
+    phaseTick(w);
+  }
   return true;
 }
 

@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { Content } from './types';
+import type { Content, World } from './types';
 import { nextFloat, poisson, seedState } from './rng';
-import { createWorld, step } from './engine';
+import { choose, createWorld, step as stepOnly } from './engine';
 import { pillarTick } from './pillars';
 import { exhaustionFactor, BASE_TRAITS } from './bio';
 import { alive } from './util';
+
+/** 한 틱 진행. 선택 사건(역병의 첫 보고 등)이 걸려 있으면 첫 선택지로 답하고 나서 진행한다 */
+function step(w: World, c: Content): void {
+  if (w.event) choose(w, c, w.event.choices[0].id);
+  stepOnly(w, c);
+}
 
 /** 코어만 시험하기 위한 최소 콘텐츠: 권역 셋, 피난처 하나, 노드 없음. */
 function fixture(): Content {

@@ -23,6 +23,8 @@
   --glass: rgba(16, 31, 51, 0.84);
   --glass-strong: rgba(16, 31, 51, 0.94);
   --glass-soft: rgba(16, 31, 51, 0.62);
+  /* --glass-soft 를 덮개 바탕(--bg-deep) 위에 얹은 색: 반투명 창 안에서 글자를 가리는 받침 */
+  --panel-solid: #0d1a2c;
   --bar-a: rgba(7, 17, 31, 0.96);
   --bar-b: rgba(7, 17, 31, 0.8);
   --toast-bg: rgba(60, 26, 12, 0.92);
@@ -102,6 +104,7 @@
   --glass: rgba(255, 253, 248, 0.9);
   --glass-strong: rgba(255, 253, 248, 0.97);
   --glass-soft: rgba(255, 253, 248, 0.74);
+  --panel-solid: #fcf9f3;
   --bar-a: rgba(243, 239, 230, 0.96);
   --bar-b: rgba(243, 239, 230, 0.84);
   --toast-bg: rgba(255, 243, 234, 0.97);
@@ -768,10 +771,10 @@ small {
   background: var(--ink-50);
 }
 
-/* 경보·목표 */
+/* 경보·목표 (가로로 든 휴대폰에서는 노치·카메라 구멍·옆 내비게이션 막대만큼 안으로) */
 .hud-status {
   position: absolute;
-  left: 12px;
+  left: calc(12px + var(--sal));
   top: calc(var(--hud-top) + 10px);
   z-index: 6;
   display: flex;
@@ -819,7 +822,7 @@ small {
 /* 보기 전환 */
 .hud-views {
   position: absolute;
-  right: 12px;
+  right: calc(12px + var(--sar));
   top: calc(var(--hud-top) + 10px);
   z-index: 6;
   display: flex;
@@ -914,6 +917,10 @@ small {
   align-items: center;
   font-size: 21px;
   white-space: nowrap;
+}
+/* 인류 대응의 덧붙임(· 약 N일): 부모가 flex 라 글 앞의 공백이 접히므로 여백으로 띄운다 */
+.hud-main-text b .hum-extra {
+  margin-left: 0.3em;
 }
 .hud-main-text.right {
   align-items: flex-end;
@@ -1028,7 +1035,7 @@ small {
 /* 길잡이 */
 .advisor {
   position: absolute;
-  left: 12px;
+  left: calc(12px + var(--sal));
   bottom: calc(var(--hud-bottom) + 12px);
   z-index: 6;
   max-width: min(370px, calc(100% - 24px));
@@ -1057,12 +1064,13 @@ small {
   margin: -6px 0;
 }
 
-/* 자동 정지 알림 */
+/* 자동 정지 알림. 칩이 두 줄이 되면 그 아래로 내려간다 (--status-bottom 은 Play 가 잰다).
+   권역 카드(z-index 7)보다 위에 둔다: 「계속」이 카드 밑에 깔리지 않게 */
 .toast {
   position: absolute;
   left: 50%;
-  top: calc(var(--hud-top) + 58px);
-  z-index: 7;
+  top: max(calc(var(--hud-top) + 58px), var(--status-bottom, 0px));
+  z-index: 8;
   max-width: calc(100% - 24px);
   display: flex;
   align-items: center;
@@ -1085,7 +1093,7 @@ small {
 /* 권역 카드 */
 .region-card {
   position: absolute;
-  right: 12px;
+  right: calc(12px + var(--sar));
   top: calc(var(--hud-top) + 58px);
   z-index: 7;
   width: 272px;
@@ -1098,6 +1106,14 @@ small {
   box-shadow: 0 12px 32px var(--shadow);
   backdrop-filter: blur(8px);
   animation: rise 0.2s ease;
+}
+/* 카드가 열려 있으면 가운데 알림은 카드 왼쪽 빈자리의 가운데로 (태블릿 폭에서 알림이 카드 밑에 걸리지 않게).
+   휴대폰 세로 · 가로는 아래의 자기 블록에서 따로 비켜 선다 */
+@media (min-width: 641px) and (min-height: 481px) {
+  .play.card-open .toast {
+    left: calc((100% - 284px - var(--sar)) / 2);
+    max-width: calc(100% - 308px - var(--sar));
+  }
 }
 .region-card.down {
   border-color: var(--sig-30);
@@ -1286,6 +1302,20 @@ small {
   font-size: 14px;
   color: var(--ink-50);
 }
+/* 터치 화면에서 누른 타일과 그 풀이 (마우스로는 타일의 title 로 읽는다) */
+.tiles .tile.on {
+  border-color: var(--hum);
+}
+.tile-tip {
+  margin: -8px 0 16px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-70);
+  animation: fade 0.15s ease;
+}
 
 .projects {
   display: flex;
@@ -1337,6 +1367,14 @@ small {
 }
 .proj.st-blocked .proj-bar span {
   background: var(--sig);
+}
+/* 대응의 풀이: 마우스로는 줄의 title 로 읽고, 터치 화면에서는 막대 아래에 적는다 (hover: none 블록) */
+.proj-desc {
+  display: none;
+  margin-top: 5px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--ink-50);
 }
 
 .refuge-grid {
@@ -1831,8 +1869,13 @@ small {
 .detail-buy {
   position: sticky;
   bottom: 0;
+  z-index: 1;
   margin-top: auto;
   padding-top: 10px;
+  /* 아래로 스크롤되는 설명이 단추·이유 글 밑으로 비치지 않게 창 색으로 받친다.
+     그림자는 창의 아래 여백(스크롤되는 글이 지나가는 띠)까지 덮는다 */
+  background: linear-gradient(to bottom, transparent, var(--panel-solid) 10px);
+  box-shadow: 0 calc(20px + var(--sab)) 0 var(--panel-solid);
 }
 .detail-buy .btn {
   width: 100%;
@@ -2506,7 +2549,7 @@ small {
     min-width: 32px;
   }
   .hud-status {
-    left: 8px;
+    left: calc(8px + var(--sal));
     max-width: calc(100% - 16px);
     gap: 6px;
   }
@@ -2515,7 +2558,7 @@ small {
     padding: 0 10px;
   }
   .hud-views {
-    left: 8px;
+    left: calc(8px + var(--sal));
     right: auto;
     top: calc(var(--hud-top) + 48px);
   }
@@ -2566,7 +2609,7 @@ small {
     font-size: 16px;
   }
   .advisor {
-    left: 8px;
+    left: calc(8px + var(--sal));
     bottom: calc(var(--hud-bottom) + 8px);
   }
   .system {
@@ -2616,7 +2659,8 @@ small {
   .detail h3 {
     font-size: 18px;
   }
-  .detail-more {
+  /* 바탕 규칙(.detail-more { display: none })이 파일 뒤쪽에 있어 한 단계 더 좁혀 이긴다 */
+  .detail-head .detail-more {
     display: inline-flex;
   }
   .graph-detail:not(.more) .detail-tags,
@@ -2631,6 +2675,7 @@ small {
   }
   .detail-buy {
     padding-top: 4px;
+    background: linear-gradient(to bottom, transparent, var(--panel-solid) 4px);
   }
   .detail-buy .btn.big {
     min-height: 46px;
@@ -2664,6 +2709,34 @@ small {
   }
   .result-foot .btn.primary {
     flex: 1;
+  }
+  /* 다음 스테이지가 있으면 단추 둘은 한 줄에 나눠 앉고, 다음 스테이지는 아래 줄 전체 */
+  .result-foot.has-next {
+    flex-wrap: wrap;
+    /* 두 줄이 되면 위 여백에서만 흐려지게 한다 (윗줄 단추 뒤로 카드 글자가 비치지 않게) */
+    background: linear-gradient(0deg, var(--bg) calc(100% - 14px), transparent);
+  }
+  .result-foot.has-next .btn {
+    flex: 1 1 0;
+  }
+  .result-foot.has-next .btn.primary {
+    flex-basis: 100%;
+  }
+  /* 취약점 이름은 끝말이 중요하다: 말줄임 대신 두 줄로 */
+  .vuln-head b {
+    white-space: normal;
+  }
+  /* 인류 대응 단추: 덧붙임(남은 날)은 서랍에서 보고, 긴 이름은 두 줄까지 */
+  .hum-extra {
+    display: none;
+  }
+  .hud-main.humanity .hud-main-text {
+    min-width: 0;
+  }
+  .hud-main.humanity b {
+    white-space: normal;
+    justify-content: flex-end;
+    text-align: right;
   }
 }
 
@@ -2709,7 +2782,7 @@ small {
   }
   .toast {
     left: auto;
-    right: 12px;
+    right: calc(12px + var(--sar));
     top: auto;
     bottom: calc(var(--hud-bottom) + 10px);
     z-index: 8;
@@ -2719,6 +2792,14 @@ small {
   .advisor {
     max-width: 250px;
     font-size: 12.5px;
+  }
+  /* 같은 아래 띠에 길잡이가 떠 있으면 알림은 그 오른쪽까지만 (길잡이 250 + 왼쪽 12 + 사이 12 + 오른쪽 12) */
+  .play:has(.advisor) .toast {
+    max-width: calc(100% - 286px - var(--sal) - var(--sar));
+  }
+  /* 권역 카드와 알림이 함께 뜨면 카드는 알림 위에서 끝난다 (둘 다 오른쪽에 붙는다) */
+  .play.card-open.toast-open .region-card {
+    max-height: calc(100% - var(--hud-top) - var(--hud-bottom) - 124px);
   }
   .rc-pillars {
     height: 56px;
@@ -2767,6 +2848,9 @@ small {
 @media (hover: none) {
   .zoom {
     display: none;
+  }
+  .proj-desc {
+    display: block;
   }
 }
 
@@ -2848,6 +2932,13 @@ small {
   bottom: -7.5px;
   border-left: none;
   border-top: none;
+}
+/* 말풍선이 오른쪽 기둥(설계의 설명 창) 왼쪽에 비켜 섰을 때: 오른쪽을 가리킨다 (top 이나 bottom 은 Tutorial 이 준다) */
+.tut-arrow.right {
+  right: -7.5px;
+  margin: -6px 0;
+  border-left: none;
+  border-bottom: none;
 }
 .tut-top {
   display: flex;
@@ -2965,6 +3056,19 @@ small {
   box-shadow:
     inset 0 0 0 1.5px var(--sig),
     0 1px 4px var(--shadow);
+}
+/* 좁은 화면: 고르기 칸을 줄이고, 그래도 모자라면 다음 줄로 */
+@media (max-width: 420px) {
+  .choice button {
+    padding: 0 11px;
+  }
+  .menu-item.plain {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .menu-item.plain .choice {
+    margin-left: auto;
+  }
 }
 /* 주 버튼 안의 통찰 표식은 글자색을 따른다 (밝은 화면에서 주황 위 금색이 묻히지 않게) */
 :root[data-theme='light'] .btn.primary .gem {

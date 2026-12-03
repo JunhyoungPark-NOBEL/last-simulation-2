@@ -12,6 +12,7 @@ export const alias = {
   '@lr/balance': r('./packages/balance/src/index.ts'),
   '@lr/survival': r('./packages/survival/src/index.ts'),
   '@lr/defense': r('./packages/defense/src/index.ts'),
+  '@lr/meta': r('./packages/meta/src/index.ts'),
 };
 
 /** 빌드가 끝나면 sw.js 에 캐시 버전과 미리 받아 둘 파일 목록을 써 넣는다. */

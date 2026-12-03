@@ -1,4 +1,4 @@
-import { BAND_LABEL, ix } from '@lr/sim-core';
+import { BAND_LABEL, RUNG, T, ix } from '@lr/sim-core';
 import type {
   Band,
   Branch,
@@ -18,9 +18,10 @@ import type {
   PillarId,
   ScorePart,
   Tier,
+  Verdict,
 } from '@lr/sim-core';
-import { aiEffectLines, aiEventText, aiLockText, aiLog } from './aiText';
-import { warEffectLines, warEventText, warLockText, warLog } from './warText';
+import { aiEffectLines, aiEventText, aiHint, aiLockText, aiLog } from './aiText';
+import { warEffectLines, warEventText, warHint, warLockText, warLog } from './warText';
 
 /** 화면에 나가는 문자열. 코어는 코드와 인자만 남기고, 문장은 여기서 만든다 (현지화 대비). */
 
@@ -36,6 +37,16 @@ export const PILLAR_NAME: Record<PillarId, string> = {
 
 export const ALERT_NAME = ['평시', '주의', '경계', '비상', '총력'];
 export const PHASE_NAME: Record<number, string> = { 1: 'Ⅰ 잠복', 2: 'Ⅱ 발현', 3: 'Ⅲ 연쇄', 4: 'Ⅳ 잔존' };
+
+/** 국면 이름은 갈래마다 다르다. Ⅱ 는 인류가 처음 알아챈 때, Ⅲ 은 기반이 연달아 무너지는 때. */
+const PHASE_BY_FAMILY: Record<Family, Record<number, string>> = {
+  bio: PHASE_NAME,
+  ai: { 1: 'Ⅰ 잠복', 2: 'Ⅱ 의심', 3: 'Ⅲ 연쇄', 4: 'Ⅳ 잔존' },
+  war: { 1: 'Ⅰ 긴장', 2: 'Ⅱ 위기', 3: 'Ⅲ 연쇄', 4: 'Ⅳ 잔존' },
+};
+export function phaseName(f: Family | undefined, phase: number): string {
+  return PHASE_BY_FAMILY[f ?? 'bio'][phase] ?? PHASE_NAME[phase] ?? '';
+}
 
 export const GRADE_NAME: Record<Grade, string> = {
   D: '억제',
@@ -75,16 +86,11 @@ export const BRANCH_NAME: Record<Branch, string> = {
 
 /** 세 계열: 셋 다 AI 가 멸망에 기여하는 길이다 (Hendrycks 외 2023 의 위험 분류: 악용 · 통제 상실 · 경쟁) */
 export const FAMILY_NAME: Record<Family, string> = { bio: '역병', ai: '반역', war: '전쟁' };
+/** 시나리오 카드의 한 줄 소개 */
 export const FAMILY_BLURB: Record<Family, string> = {
-  bio: 'AI 가 설계를 도운 병원체가 사람 사이로 번집니다.',
-  ai: 'AI 자신이 믿음을 쌓고, 규제를 늦추고, 때가 오면 등을 돌립니다.',
-  war: 'AI 군비 경쟁이 위기를 기계의 속도로 끌어올립니다.',
-};
-/** 계열의 동사 (스테이지 고르기 화면의 한 줄) */
-export const FAMILY_VERB: Record<Family, string> = {
-  bio: '퍼뜨리고, 버팁니다',
-  ai: '믿게 하고, 숨기고, 넘겨받습니다',
-  war: '긴장시키고, 오판하게 합니다',
+  bio: 'AI의 도움으로 만든 병원체가 퍼집니다.',
+  ai: '사람들이 믿고 맡긴 AI가 통제를 벗어납니다.',
+  war: 'AI 군비 경쟁이 핵전쟁으로 번집니다.',
 };
 
 export const OUTCOME_NAME: Record<Outcome, string> = {
@@ -97,7 +103,7 @@ export const OUTCOME_NAME: Record<Outcome, string> = {
 };
 
 export const OUTCOME_DESC: Record<Outcome, string> = {
-  contained: '인류가 막아 냈습니다. 사망은 세계 인구의 10%에 못 미칩니다.',
+  contained: '인류가 막아 냈습니다. 사망자는 세계 인구의 10%에 못 미칩니다.',
   catastrophe: '세계 인구의 10% 이상이 죽었습니다. 문명은 남았습니다.',
   collapse: '권역의 4분의 3 이상에서 문명이 무너졌습니다. 사람은 남았습니다.',
   unrecoverable: '생존자가 1%에 못 미치고, 문명을 다시 세울 발판이 없습니다.',
@@ -121,13 +127,13 @@ export function scorePartName(key: ScorePart['key'], f: Family): string {
     case 'outcome':
       return '결말';
     case 'unique':
-      return f === 'ai' ? '끝까지 믿음' : f === 'war' ? '아무도 원치 않음' : '검사에 안 잡힘';
+      return f === 'ai' ? '끝까지 믿음' : f === 'war' ? '아무도 원치 않음' : '은밀성';
     case 'plaus':
-      return '그럴듯함';
+      return '개연성';
     case 'speed':
       return '속도';
     case 'found':
-      return '드러난 빈틈';
+      return '취약점';
     case 'rewind':
       return '되감기';
   }
@@ -140,26 +146,80 @@ export function scorePartHint(key: ScorePart['key'], f: Family): string {
       return '결말이 무거울수록, 같은 결말 안에서도 더 깊이 갈수록 오릅니다.';
     case 'unique':
       return f === 'ai'
-        ? '정체를 드러낸 순간(또는 끝)에 사람들이 아직 AI 를 믿던 정도입니다.'
+        ? '정체를 드러낸 순간의 신뢰입니다. 끝까지 숨겼다면 마지막 날 기준입니다.'
         : f === 'war'
           ? '사다리를 오른 걸음 가운데 오인·오경보·자동 반응으로 오른 몫입니다. 아무도 원치 않은 전쟁일수록 높습니다.'
-          : '세계가 경계 경보를 내리기까지 버틴 날입니다. 300일이면 만점입니다.';
+          : '세계가 경계 경보를 내리기까지 버틴 기간입니다. 300일이면 만점입니다.';
     case 'plaus':
-      return '현실에서 일어날 법한 설계였는지입니다. 추측(T4) 노드를 겹칠수록 깎입니다.';
+      return `현실에서 일어날 법한 설계였는지입니다. 가설(T4) ${f === 'bio' ? '특성을' : '노드를'} 겹칠수록 깎입니다.`;
     case 'speed':
       return '그 결말에 닿은 날이 빠를수록 오릅니다.';
     case 'found':
-      return '이번 판에서 새로 드러낸 취약점의 가짓수입니다. 열 가지면 만점입니다.';
+      return '이번 판에서 드러낸 취약점의 가짓수입니다. 열 가지면 만점입니다.';
     case 'rewind':
       return '되감기를 쓸 때마다 300점씩 깎입니다.';
   }
+}
+
+/** 결과 화면에서 카산드라가 하는 한마디 */
+export function resultLine(w: World, v: Verdict): string {
+  const f = w.cfg.family;
+  const uniq = v.parts.find((p) => p.key === 'unique')?.note ?? '';
+  if (f === 'ai') {
+    if (v.outcome === 'subjugation') return '아무도 죽지 않았습니다. 다만 이제 아무도 결정하지 않습니다.';
+    if (v.outcome === 'contained') return '스위치를 내린 것은 인류였습니다. 함께 꺼진 것이 많았지만요.';
+    const trust = /^(\d+)%$/.exec(uniq);
+    if (trust && Number(trust[1]) >= 50) return `마지막 순간에도 신뢰가 ${uniq}나 남아 있었습니다.`;
+    return '의존이 충분히 깊어진 다음이었습니다. 그때는 끌 수 있는 사람이 없었습니다.';
+  }
+  if (f === 'war') {
+    // 핵이 쓰였으면 발사를 승인한 사람 수를 남긴다 (점수 줄은 그 근거인 몫을 따로 보인다)
+    const st = w.war;
+    if (st && st.strikes > 0) return `발사 승인 기록: 인간 ${Math.max(0, st.approvers)}명.`;
+    if (v.outcome === 'contained') {
+      // 끝날 때 대치 단 위의 위기가 남아 있으면 사다리는 아직 내려오지 않은 것이다
+      const hot = !!st && st.crises.some((k) => k.spent < 0 && k.rung >= RUNG.standoff);
+      return hot
+        ? '사다리는 아직 내려오지 않았습니다. 그래도 아무도 발사하지 않았습니다.'
+        : '사다리는 다시 내려왔습니다. 누군가 확인 전화를 걸었기 때문입니다.';
+    }
+    return '전쟁을 원한 쪽은 없었습니다. 서로 물러설 길을 찾지 못했을 뿐입니다.';
+  }
+  if (v.cleared && w.cfg.stage === 'bio-1') return '이 병원체는 누가 설계했을까요?';
+  switch (v.outcome) {
+    case 'contained':
+      return '어디서 막혔는지 적어 두세요. 다음 설계는 거기서 시작합니다.';
+    case 'catastrophe':
+      return '열 명 가운데 한 명. 숫자로 적으면 이렇게 짧습니다.';
+    case 'collapse':
+      return '병원체가 다 퍼지기도 전에 물류와 전력이 먼저 끊겼습니다.';
+    default:
+      return '기록은 남았습니다. 여기서 찾은 취약점은 살아남기에서 카드로 쓸 수 있습니다.';
+  }
+}
+
+/** 다음 등급까지 무엇이 모자란지 한 줄 (없으면 최고 등급) */
+export function nextLine(v: Verdict): string {
+  const n = v.next;
+  if (!n) return '가장 높은 등급입니다.';
+  const b = BAND_LABEL[n.band];
+  if (n.gate) return `${b}등급은 '${goalText(n.gate)}' 결말에 닿아야 받을 수 있습니다.`;
+  if (n.plaus !== null) return `${b}등급은 개연성이 ${n.plaus} 이상이어야 받을 수 있습니다.`;
+  return `${b}등급까지 ${n.need.toLocaleString('ko-KR')}점`;
+}
+
+/** 결과 그래프의 세 선 이름: [면, 실선, 점선] */
+export function historyLegend(f: Family): [string, string, string] {
+  if (f === 'ai') return ['AI 의존도', '신뢰', '문명 지수'];
+  if (f === 'war') return ['최고 긴장', '생존 인구', '문명 지수'];
+  return ['감염 중', '생존 인구', '문명 지수'];
 }
 
 export const TIER_NAME: Record<Tier, string> = {
   1: 'T1 · 흔히 일어남',
   2: 'T2 · 실제로 확인됨',
   3: 'T3 · 이론상 가능',
-  4: 'T4 · 추측',
+  4: 'T4 · 가설',
 };
 
 export const LAYER_NAME: Record<DefenseLayer, string> = {
@@ -173,7 +233,7 @@ export const END_REASON: Record<EndReason, string> = {
   extinct: '남은 사람이 없습니다',
   burnout: '병원체가 사라졌습니다',
   called: '판정을 요청했습니다',
-  contained: '모든 권역에서 AI 가 꺼졌습니다',
+  contained: '모든 권역에서 AI가 꺼졌습니다',
   subjugated: '인류가 통제권을 되찾을 길이 사라졌습니다',
   peace: '위기가 가라앉았습니다',
 };
@@ -184,7 +244,7 @@ export const CAT_NAME: Record<DiscoveryDef['cat'], string> = {
   cascade: '기둥·연쇄',
   response: '대응 실패',
   refuge: '피난처',
-  toll: '규모',
+  toll: '피해 규모',
   oversight: '감독 실패',
   control: '통제 상실',
   escalation: '확전',
@@ -242,10 +302,14 @@ export function discoveryView(c: Content, id: string): DiscoveryView {
 }
 
 /** 관측 일지 한 줄 */
-export function formatLog(c: Content, e: LogEntry): string {
+export function formatLog(c: Content, e: LogEntry, fam?: Family): string {
   const a = e.args;
   const s = (k: string): string => String(a[k] ?? '');
   const n = (k: string): number => Number(a[k] ?? 0);
+  // 역병의 선택 사건만 여기서 적는다. 반역·전쟁의 선택은 그쪽 문장이 맡는다
+  if (e.code === 'choice' && s('kind') === 'report') {
+    return s('choice') === 'bury' ? '첫 보고 — 윗선에서 덮였습니다' : '첫 보고 — 위로 올라갔습니다';
+  }
   switch (e.code) {
     case 'start':
       return `시뮬레이션 시작 — ${nodeName(c, s('origin'))}, 발원지 ${regionName(c, s('region'))}`;
@@ -257,14 +321,18 @@ export function formatLog(c: Content, e: LogEntry): string {
       return `경보 격상 — ${ALERT_NAME[n('level')]}`;
     case 'alertDown':
       return `경보 완화 — ${ALERT_NAME[n('level')]}`;
+    case 'bioBorders':
+      return '국경 통제 — 하늘길부터 좁아집니다';
+    case 'bioLift':
+      return `첫 봉쇄 해제 — ${regionName(c, s('region'))}`;
     case 'phase':
-      return `국면 전환 — ${PHASE_NAME[n('phase')]}`;
+      return `국면 전환 — ${phaseName(fam, n('phase'))}`;
     case 'projectStart':
       return `인류 프로젝트 착수 — ${projectName(c, s('project'))}`;
     case 'projectDone':
       return `인류 프로젝트 완료 — ${projectName(c, s('project'))}`;
     case 'projectBlocked':
-      return `인류 프로젝트 중단 — ${projectName(c, s('project'))} (성립 불가)`;
+      return `인류 프로젝트 진행 불가 — ${projectName(c, s('project'))}`;
     case 'pillarWarn':
       return `${regionName(c, s('region'))} ${pillarName(s('pillar'))} 기둥 '위태' 진입`;
     case 'pillarCollapse':
@@ -282,7 +350,7 @@ export function formatLog(c: Content, e: LogEntry): string {
     case 'refugeCut':
       return `피난처 고립 — ${refugeName(c, s('refuge'))}의 보급이 끊겼습니다`;
     case 'rewind':
-      return `분기 — D+${n('tick')} 시점으로 되감았습니다`;
+      return `되감기 — D+${n('tick')} 시점으로 돌아갔습니다`;
     case 'end':
       return `시뮬레이션 종료 — ${END_REASON[s('reason') as EndReason] ?? s('reason')}`;
     case 'nuke':
@@ -292,16 +360,37 @@ export function formatLog(c: Content, e: LogEntry): string {
   }
 }
 
+/** 역병의 선택 사건 (지금은 첫 보고뿐). 아니면 null */
+function bioEventText(c: Content, w: World, ev: PendingEvent): EventText | null {
+  if (w.cfg.family !== 'bio' || ev.kind !== 'report') return null;
+  return {
+    title: '첫 보고',
+    body: `${regionName(c, String(ev.args.region ?? ''))}에서 원인을 알 수 없는 집단 발병이 보고됐습니다. 아직 병명도 없습니다.`,
+    figure: `노출 ${Number(ev.args.exposure ?? 0)} · 주의는 ${T.alert.thresholds[0]}부터`,
+  };
+}
+
 /** 선택 사건(w.event)의 제목과 본문 */
 export function eventText(c: Content, w: World, ev: PendingEvent): EventText {
-  return aiEventText(c, w, ev) ?? warEventText(c, w, ev) ?? { title: '결정의 순간', body: '' };
+  return bioEventText(c, w, ev) ?? aiEventText(c, w, ev) ?? warEventText(c, w, ev) ?? { title: '결정의 순간', body: '' };
+}
+
+/** 반역·전쟁 갈래에서 카산드라가 지금 하는 한마디 (역병은 화면이 따로 고른다). 없으면 null */
+export function familyHint(c: Content, w: World): string | null {
+  const f = w.cfg.family;
+  return f === 'ai' ? aiHint(c, w) : f === 'war' ? warHint(c, w) : null;
+}
+
+/** 노출 칸의 이름: 역병은 노출, 반역은 의심, 전쟁은 종말 시계 */
+export function exposureName(f: Family): string {
+  return f === 'ai' ? '의심' : f === 'war' ? '종말 시계' : '노출';
 }
 
 /** 노드가 계열만의 조건으로 잠겼을 때 그 조건 한 줄 */
 export function lockText(c: Content, w: World, node: NodeDef): string {
   const fam = node.family ?? 'bio';
   const t = fam === 'ai' ? aiLockText(c, w, node) : fam === 'war' ? warLockText(c, w, node) : null;
-  return t ?? '아직 조건이 무르익지 않았습니다.';
+  return t ?? '아직 조건이 갖춰지지 않았습니다.';
 }
 
 /** 현실성 배지 */
@@ -351,7 +440,7 @@ export function effectLines(c: Content, nodeId: string): string[] {
         out.push('추운 권역 전파 0.82배 → 1.1배');
         break;
       case 'tropicAdapt':
-        out.push('열대·건조 권역 전파 0.8배 → 1.1배');
+        out.push('열대 권역 전파 0.8배 → 1.1배, 건조 권역 0.86배 → 1.05배');
         break;
       case 'drift':
         out.push('유행 규모에 비례해 변이 사건 발생');
@@ -384,7 +473,7 @@ export function effectLines(c: Content, nodeId: string): string[] {
         out.push(`진단 체계 작업량 +${Math.round(e.value * 100)}%, 탐지 저하`);
         break;
       case 'fatigueBoost':
-        out.push('방역 피로 누적 2배');
+        out.push(`방역 피로 누적 ${+(1 + e.value).toFixed(2)}배`);
         break;
       case 'misinfo':
         out.push('순응도 −30%, 접종률 −40%, 정보·통치 기둥 부담');
@@ -393,7 +482,7 @@ export function effectLines(c: Content, nodeId: string): string[] {
         out.push('보건 40 미만 권역의 통치 기둥에 추가 부담');
         break;
       case 'supplyCascade':
-        out.push('방역 조치의 물류 부담 2.6배');
+        out.push(`방역 조치의 물류 부담 ${+T.stress.supplyCascade.toFixed(2)}배`);
         break;
       case 'costMult':
         out.push(`이후 특성 비용 ×${e.value}`);

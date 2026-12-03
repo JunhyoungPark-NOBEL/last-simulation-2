@@ -1,0 +1,260 @@
+import { CHAPTERS, LEVEL } from '@lr/defense';
+import type { DefenseBonus, DefVerdict, DefWorld } from '@lr/defense';
+import {
+  GEAR_IDS,
+  WALLET_IDS,
+  boxesView,
+  charUid,
+  computeBonus,
+  createMeta,
+  grantCodex,
+  grantDefenseResult,
+  grantDestroyResult,
+  inventory,
+  isLeader,
+  isScientist,
+  loadMeta,
+} from '@lr/meta';
+import type { Cmd, CurrencyId, DefenseResult, DestroyResult, GradeIndex, MetaState, RewardLine, SlotId } from '@lr/meta';
+import { touch } from './session';
+
+/**
+ * 성장 상태(보급 · 장비 · 과학자 · 지도자)의 하나뿐인 보관소. 기기에 남는다 ('ls2.meta').
+ * 규칙은 @lr/meta 가 정한다. 여기서는 읽고 · 명령을 적용하고 · 저장만 한다.
+ *  - 처음 쓸 때 한 번 읽는다. 저장값이 없거나 깨졌으면 새 상태로 시작한다 (던지지 않는다).
+ *  - 명령이 성공했을 때만 저장하고 화면을 다시 그린다 (touch). 실패한 명령은 아무것도 바꾸지 않는다.
+ *  - 다른 탭이 저장값을 바꾸면 다음에 쓸 때 다시 읽는다.
+ *
+ * 살아남기(방어선)에 잇는 곳 — defenseRun.ts 에 두 줄을 더한다:
+ *
+ *   // startDefense: 강화를 판에 넣는다
+ *   D.world = createDefense({ level, hard, seed, found: knowledge().found, bonus: metaBonus() });
+ *
+ *   // finish(w): 판마다 한 번 보상을 주고 결과 화면에 넘긴다 (같은 판을 두 번 불러도 한 번만 준다)
+ *   D.rewards = defenseRewards(w, D.verdict);   // RewardLine[] | null → <RewardList lines={D.rewards} />
+ *
+ * defenseRewards 는 grantDefense({ levelId, chapter, index, stars, hard, win, progress, chapterLevels, runId }) 를
+ * 레벨 자료로 채워 부른다. runId 는 판(DefWorld) 하나에 하나씩 붙는다.
+ */
+
+const KEY = 'ls2.meta';
+
+let state: MetaState | null = null;
+
+const randomSeed = (): number => Math.floor(Math.random() * 2 ** 31);
+
+/** 판 하나의 번호 (보상을 한 번만 주는 데 쓴다). 기기를 다시 켜도 겹치지 않게 시각과 난수를 섞는다 */
+export function newRunId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.floor(Math.random() * 36 ** 6).toString(36)}`;
+}
+
+/** 읽은 상태를 한 번 더 다듬는다: 모르는 장비 · 끊긴 장착 · 겹칠 수 있는 uid 번호 */
+function tidy(s: MetaState): void {
+  const known = new Set(GEAR_IDS);
+  if (s.gear.some((g) => !known.has(g.def))) {
+    s.gear = s.gear.filter((g) => known.has(g.def));
+    const uids = new Set(s.gear.map((g) => g.uid));
+    for (const slot of Object.keys(s.equip) as SlotId[]) {
+      const u = s.equip[slot];
+      if (u && !uids.has(u)) s.equip[slot] = null;
+    }
+  }
+  for (const k of Object.keys(s.seen)) if (!known.has(k)) delete s.seen[k];
+  const top = s.gear.reduce((m, g) => Math.max(m, Number(g.uid.slice(1)) || 0), 0);
+  if (s.nextUid <= top) s.nextUid = top + 1;
+}
+
+/**
+ * 저장된 글을 성장 상태로 읽는다. 없거나 · JSON 이 아니거나 · 모양이 틀리면 새 상태 (seed 로 만든다).
+ * 화면이 쓰는 셈을 한 번 돌려 보고, 그래도 멈추면 새 상태로 시작한다. 절대 던지지 않는다.
+ */
+export function readSave(raw: string | null | undefined, seed: number): MetaState {
+  let data: unknown = null;
+  if (raw) {
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      data = null;
+    }
+  }
+  try {
+    const s = loadMeta(data, seed);
+    tidy(s);
+    computeBonus(s);
+    boxesView(s);
+    inventory(s, 'gear');
+    return s;
+  } catch {
+    return createMeta(seed);
+  }
+}
+
+function readRaw(): string | null {
+  try {
+    return typeof localStorage === 'undefined' ? null : localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+}
+
+function write(s: MetaState): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    // 저장소를 쓸 수 없으면 이번 실행 동안만 기억한다
+  }
+}
+
+/** 지금의 성장 상태 (처음 부를 때 읽는다). 받은 상태를 고치지 말고 명령(applyMeta)으로 바꾼다 */
+export function getMeta(): MetaState {
+  if (!state) state = readSave(readRaw(), randomSeed());
+  return state;
+}
+
+function commit(next: MetaState): void {
+  state = next;
+  write(next);
+  touch();
+}
+
+/**
+ * 명령 하나를 적용한다: applyMeta((s) => levelUp(s, uid)).
+ * 성공하면 새 상태를 저장하고 화면을 다시 그린다. 실패하면 아무것도 바꾸지 않고 까닭만 돌려준다.
+ */
+export function applyMeta<T extends object>(cmd: (s: MetaState) => Cmd<T>): Cmd<T> {
+  const cur = getMeta();
+  let r: Cmd<T>;
+  try {
+    r = cmd(cur);
+  } catch (e) {
+    if (import.meta.env.DEV) console.error(e);
+    return { ok: false, code: 'RULE', reason: '처리하지 못했습니다. 다시 해 보세요.' };
+  }
+  if (r.ok && r.state !== cur) commit(r.state);
+  return r;
+}
+
+/** 방어선에 넘길 강화: createDefense({ …, bonus: metaBonus() }) */
+export function metaBonus(): DefenseBonus {
+  return computeBonus(getMeta());
+}
+
+/**
+ * 판정을 요청해 D 등급으로 끝낸 판인가 (목표도 이루지 못했다).
+ * 이런 판에는 판 보상을 주지 않는다. 시작하자마자 판정을 받는 것을 되풀이해 연구비를 모을 수 없게 한다.
+ */
+export function isForfeit(v: { reason: string; band: string; cleared: boolean }): boolean {
+  return v.reason === 'called' && v.band === 'D' && !v.cleared;
+}
+
+/**
+ * 멸망 설계 한 판의 보상을 준다. 받은 보상 줄을 돌려준다.
+ * 같은 runId 를 다시 넘기면 아무것도 주지 않고 빈 줄을 돌려준다. 입력이 틀렸으면 null.
+ * forfeit(isForfeit) 이면 판 보상 없이 도감 보상(새로 찾은 취약점)만 준다.
+ */
+export function grantDestroy(r: DestroyResult, forfeit = false): RewardLine[] | null {
+  const res = applyMeta<{ rewards: RewardLine[] }>((s) => {
+    if (!forfeit) return grantDestroyResult(s, r);
+    const c = typeof r.found === 'number' ? grantCodex(s, r.found) : null;
+    // 받을 것이 없으면 상태를 그대로 돌려준다 (저장하지 않는다)
+    return c && (!c.ok || c.rewards.length > 0) ? c : { ok: true as const, state: s, rewards: [] as RewardLine[] };
+  });
+  return res.ok ? res.rewards : null;
+}
+
+/**
+ * 살아남기(방어선) 한 판의 보상을 준다. 받은 보상 줄을 돌려준다.
+ * 같은 runId 를 다시 넘기면 아무것도 주지 않고 빈 줄을 돌려준다. 입력이 틀렸으면 null.
+ */
+export function grantDefense(r: DefenseResult): RewardLine[] | null {
+  const res = applyMeta((s) => grantDefenseResult(s, r));
+  return res.ok ? res.rewards : null;
+}
+
+const runIds = new WeakMap<object, string>();
+/** 물건(판 상태) 하나에 늘 같은 runId 를 붙인다 */
+function runIdOf(o: object, prefix: string): string {
+  let id = runIds.get(o);
+  if (!id) {
+    id = newRunId(prefix);
+    runIds.set(o, id);
+  }
+  return id;
+}
+
+/**
+ * 끝난 방어선 판의 보상 (defenseRun.ts 의 finish 에서 부른다).
+ * 장 · 순번 · 장의 레벨 수 · 버틴 비율은 레벨 자료와 판정으로 채운다. 같은 판(w)은 한 번만 받는다.
+ */
+export function defenseRewards(w: DefWorld, v: DefVerdict): RewardLine[] | null {
+  const lv = LEVEL[v.level];
+  if (!lv) return null;
+  return grantDefense({
+    levelId: v.level,
+    chapter: lv.chapter,
+    index: lv.index,
+    stars: v.stars,
+    hard: v.hard,
+    win: v.win,
+    progress: v.waves > 0 ? v.cleared / v.waves : 0,
+    chapterLevels: CHAPTERS[lv.chapter - 1]?.levels.length ?? 10,
+    runId: runIdOf(w, 'def'),
+  });
+}
+
+/** 저장값을 다시 읽게 한다 (다른 탭이 바꾸었을 때 · 시험) */
+export function reloadMeta(): void {
+  state = null;
+  touch();
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', (e) => {
+    if (e.key === KEY || e.key === null) reloadMeta();
+  });
+}
+
+// 개발용 손잡이: 콘솔에서 성장 상태를 들여다보고 시험용 재화·물건을 넣는다
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  const edit = (fn: (s: MetaState) => void): void => {
+    const s = JSON.parse(JSON.stringify(getMeta())) as MetaState;
+    fn(s);
+    commit(s);
+  };
+  (window as unknown as Record<string, unknown>).__meta = {
+    get state(): MetaState {
+      return getMeta();
+    },
+    apply: applyMeta,
+    bonus: metaBonus,
+    grantDestroy,
+    grantDefense,
+    reload: reloadMeta,
+    /** 새 상태로 (저장값 'ls2.meta' 를 덮는다) */
+    reset(seed = randomSeed()): void {
+      commit(createMeta(seed));
+    },
+    /** 재화를 더한다: __meta.give({ ticket: 30, medals: 3000 }) */
+    give(b: Partial<Record<CurrencyId, number>>): void {
+      edit((s) => {
+        for (const id of WALLET_IDS) s.wallet[id] = Math.max(0, (s.wallet[id] ?? 0) + (b[id] ?? 0));
+      });
+    },
+    /** 장비를 넣는다: __meta.gear('walkie', 0, 3) */
+    gear(def: string, grade: GradeIndex = 0, n = 1): void {
+      if (!GEAR_IDS.includes(def)) return;
+      edit((s) => {
+        for (let i = 0; i < n; i++) s.gear.push({ uid: `g${s.nextUid++}`, def, grade, level: 1 });
+        if ((s.seen[def] ?? -1) < grade) s.seen[def] = grade;
+      });
+    },
+    /** 인물 조각을 넣는다: __meta.shards('orbit', 30) */
+    shards(id: string, n: number): void {
+      edit((s) => {
+        if (isScientist(id)) s.sci[id].shards += n;
+        else if (isLeader(id)) s.ldr[id].shards += n;
+      });
+    },
+    uid: charUid,
+  };
+}

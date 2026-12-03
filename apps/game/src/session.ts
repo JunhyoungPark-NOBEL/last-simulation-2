@@ -1,16 +1,22 @@
 import { useSyncExternalStore } from 'react';
-import { callVerdict, cloneWorld, createWorld, judge, purchase, step } from '@lr/sim-core';
-import type { PrepId, RunConfig, Verdict, World } from '@lr/sim-core';
-import { ALERT_NAME, content, PHASE_NAME } from '@lr/content';
-import { recordRun } from './codex';
+import { callVerdict, choose, cloneWorld, createWorld, famContent, goalOf, judge, purchase, step } from '@lr/sim-core';
+import type { LogEntry, PrepId, RunConfig, Verdict, World } from '@lr/sim-core';
+import { ALERT_NAME, OUTCOME_NAME, content, eventText, formatLog, phaseName } from '@lr/content';
+import type { RewardLine } from '@lr/meta';
+import { familyStages, knowledge, loadCodex, recordRun, rememberChoice } from './codex';
+import type { RunRecord } from './codex';
+import { sfx, stinger } from './audio';
+import { grantDestroy, isForfeit, newRunId } from './metaStore';
 
 /**
  * 시뮬레이션 세션. 시뮬레이션 상태(World)는 코어가 제자리에서 바꾸므로,
  * 화면은 version 숫자를 구독해 다시 그린다.
  */
-export type Screen = 'setup' | 'play' | 'result' | 'earth';
+export type Screen = 'setup' | 'play' | 'result' | 'defense';
 /** 시작 화면에서 고르는 모드: 멸망 설계(리허설) · 살아남기(진짜 지구) */
 export type Mode = 'destroy' | 'survive';
+/** 시작 화면의 아래 탭: 두 모드와 보급 · 강화 */
+export type Tab = Mode | 'supply' | 'armory';
 
 export interface Checkpoint {
   tick: number;
@@ -21,6 +27,7 @@ export interface Checkpoint {
 export interface Session {
   screen: Screen;
   mode: Mode;
+  tab: Tab;
   cfg: RunConfig;
   world: World | null;
   verdict: Verdict | null;
@@ -29,6 +36,12 @@ export interface Session {
   autoPause: boolean;
   /** 자동 정지의 이유 (화면 상단에 한 줄로 보인다) */
   pauseNote: string;
+  /** 같은 자리에 잠깐 띄우는 한 줄 (터치 화면에서 경보 칸을 누르면 그 풀이). 판은 멈추지 않는다 */
+  notice: string;
+  /** 스테이지 목표에 닿은 것을 이미 알렸나 (판마다 한 번) */
+  goalSeen: boolean;
+  /** 목표 달성 알림이 떠 있다: 알림에 「판정 받기」 단추를 함께 보인다 */
+  goalOffer: boolean;
   checkpoints: Checkpoint[];
   tokens: number;
   selected: string | null;
@@ -37,6 +50,12 @@ export interface Session {
   focusNode: string | null;
   /** 이번 판에서 도감에 처음 오른 취약점 */
   fresh: string[];
+  /** 이번 판의 기록 갱신 (결과 화면) */
+  record: RunRecord | null;
+  /** 이번 판의 번호 (보상을 판마다 한 번만 주는 데 쓴다) */
+  runId: string;
+  /** 이번 판에 받은 보상 (결과 화면). 받을 것이 없었으면 빈 목록 */
+  rewards: RewardLine[] | null;
   error: string;
 }
 
@@ -48,16 +67,27 @@ export interface Session {
 const RATES = [0, 1, 3, 10];
 const MAX_CHECKPOINTS = 10;
 
+/** 처음 고른 상태: 지난번 고른 스테이지, 처음이면 반역 1 (가장 궁금해할 갈래) · 방심한 세계 */
+function initialConfig(): RunConfig {
+  const last = loadCodex().last;
+  const st = content.stages.find((s) => s.id === (last?.stage ?? 'ai-1')) ?? content.stages[0];
+  return { seed: 2031, prep: last?.prep ?? 'complacent', originId: st.origin, startRegion: st.region, family: st.family, stage: st.id };
+}
+
 export const S: Session = {
   screen: 'setup',
   mode: 'destroy',
-  cfg: { seed: 2031, prep: 'complacent', originId: 'O1', startRegion: 'af_e' },
+  tab: 'destroy',
+  cfg: initialConfig(),
   world: null,
   verdict: null,
   speed: 1,
   paused: true,
   autoPause: true,
   pauseNote: '',
+  notice: '',
+  goalSeen: false,
+  goalOffer: false,
   checkpoints: [],
   tokens: 0,
   selected: null,
@@ -65,6 +95,9 @@ export const S: Session = {
   graphOpen: false,
   focusNode: null,
   fresh: [],
+  record: null,
+  runId: '',
+  rewards: null,
   error: '',
 };
 
@@ -100,11 +133,13 @@ export function useSession(): number {
   return useSyncExternalStore(subscribe, () => version);
 }
 
-function checkpoint(label: string): void {
+/** force: 앞 체크포인트에 묶지 않고 이날의 세계를 따로 남긴다 (같은 날의 것에만 묶는다) */
+function checkpoint(label: string, force = false): void {
   if (!S.world) return;
   const last = S.checkpoints[S.checkpoints.length - 1];
-  // 며칠 사이에 겹친 사건은 한 체크포인트로 묶는다 (시간 막대에서 서로 가리지 않게)
-  if (last && last.tick > 0 && S.world.tick - last.tick < 20) {
+  // 며칠 사이에 겹친 사건은 한 체크포인트로 묶는다 (시간 막대에서 서로 가리지 않게).
+  // 목표 달성과 산 결행이 들켜 오른 경보는 묶지 않는다: 앞의 것에 묶으면 그 줄로 되감을 때 그 전의 세계가 돌아온다
+  if (last && last.tick > 0 && S.world.tick - last.tick < (force ? 1 : 20)) {
     last.label = `${last.label} · ${label}`;
     return;
   }
@@ -115,6 +150,15 @@ function checkpoint(label: string): void {
 
 export function setMode(mode: Mode): void {
   S.mode = mode;
+  S.tab = mode;
+  emit();
+}
+
+/** 시작 화면의 탭을 바꾼다 (두 모드 탭은 모드도 함께 바꾼다) */
+export function setTab(tab: Tab): void {
+  S.tab = tab;
+  if (tab === 'destroy' || tab === 'survive') S.mode = tab;
+  S.screen = 'setup';
   emit();
 }
 
@@ -125,7 +169,7 @@ export function setScreen(screen: Screen): void {
 
 export function setConfig(patch: Partial<RunConfig>): void {
   S.cfg = { ...S.cfg, ...patch };
-  const origin = content.bio.origins.find((o) => o.id === S.cfg.originId);
+  const origin = famContent(content, S.cfg.family ?? 'bio').origins.find((o) => o.id === S.cfg.originId);
   const region = content.regions.find((r) => r.id === S.cfg.startRegion);
   if (origin && region && region.science < origin.minScience) {
     const ok = content.regions.find((r) => r.science >= origin.minScience);
@@ -134,7 +178,17 @@ export function setConfig(patch: Partial<RunConfig>): void {
   emit();
 }
 
+/** 스테이지를 고른다 (갈래·발원·출발 권역이 스테이지를 따라간다) */
+export function selectStage(id: string): void {
+  const st = content.stages.find((s) => s.id === id);
+  if (!st) return;
+  S.cfg = { ...S.cfg, family: st.family, stage: st.id, originId: st.origin, startRegion: st.region };
+  rememberChoice(st.family, st.id, S.cfg.prep);
+  emit();
+}
+
 export function startRun(): void {
+  if (S.cfg.stage) rememberChoice(S.cfg.family ?? 'bio', S.cfg.stage, S.cfg.prep);
   try {
     S.world = createWorld(content, S.cfg);
   } catch (e) {
@@ -149,11 +203,17 @@ export function startRun(): void {
   S.tokens = content.preps[S.cfg.prep].tokens;
   S.paused = true;
   S.pauseNote = '';
+  clearNotice();
+  S.goalSeen = false;
+  S.goalOffer = false;
   S.selected = null;
   S.view = 'globe';
   S.graphOpen = false;
   S.focusNode = null;
   S.fresh = [];
+  S.record = null;
+  S.runId = newRunId('des');
+  S.rewards = null;
   S.screen = 'play';
   emit();
 }
@@ -161,49 +221,223 @@ export function startRun(): void {
 function finish(): void {
   if (!S.world) return;
   S.verdict = judge(S.world, content);
-  S.fresh = recordRun(S.world, S.verdict);
+  S.record = recordRun(S.world, S.verdict);
+  S.fresh = S.record.fresh;
+  // 성장 보상: 판마다 한 번 (같은 runId 는 성장 체계가 두 번 주지 않는다).
+  // 같은 판을 다시 끝내면 빈 줄이 오므로, 그때는 이미 받은 목록을 그대로 보인다.
+  // 판정을 요청해 D 등급으로 끝낸 판은 판 보상 없이 도감 보상만 받는다 (결과 화면이 까닭을 적는다)
+  const stage = S.world.cfg.stage;
+  const got = stage
+    ? grantDestroy(
+        {
+          stageId: stage,
+          prep: S.world.cfg.prep,
+          band: S.verdict.band,
+          cleared: S.verdict.cleared,
+          found: knowledge().found.length,
+          runId: S.runId,
+        },
+        isForfeit(S.verdict),
+      )
+    : null;
+  S.rewards = got && got.length === 0 && S.rewards ? S.rewards : got;
   S.paused = true;
   S.graphOpen = false;
   S.screen = 'result';
+}
+
+/** 새로 쌓인 일지에 맞춰 소리를 낸다 (한 번에 너무 많이 울리지 않게 종류마다 한 번) */
+function cue(entries: LogEntry[]): void {
+  const kinds = new Set(entries.map((e) => e.kind));
+  if (kinds.has('strike')) sfx('strike');
+  else if (kinds.has('discovery')) sfx('discover');
+  else if (kinds.has('node')) sfx('buy', { gain: 0.6 });
+}
+
+/** 오늘(w.tick) 일지에 오른 줄 가운데 code 가 맞는 것 (없으면 undefined) */
+function loggedToday(w: World, code: string): LogEntry | undefined {
+  for (let k = w.log.length - 1; k >= 0 && w.log[k].t === w.tick; k--) if (w.log[k].code === code) return w.log[k];
+  return undefined;
+}
+
+/**
+ * 스테이지 목표에 닿았나 (판정과 같은 기준). 닿았으면 그 판정, 아니면 null.
+ * 꼭대기 목표(멸종 · 영구 종속)는 닿는 순간 판이 저절로 끝나므로 따로 알리지 않는다.
+ */
+function goalReached(w: World): Verdict | null {
+  if (!w.cfg.stage) return null;
+  const goal = goalOf(w, content);
+  if (goal === 'extinction' || goal === 'subjugation') return null;
+  const v = judge(w, content);
+  return v.cleared ? v : null;
+}
+
+/**
+ * 반역의 결행 스테이지에서 통제력이 깊이 꺾인 날(25% · 12% 이정표)의 경고: 이대로 영구 종속으로 끝나면 목표 달성이 아니다.
+ * 50% 이정표 줄에도 trap 표시가 붙지만 그 줄에는 경고가 없으므로 25% 이정표부터. 목표에 이미 닿았으면 알릴 것이 없다
+ */
+function trapWarning(w: World): string {
+  if (S.goalSeen) return '';
+  const line = loggedToday(w, 'aiAgency');
+  if (!line || Number(line.args.trap ?? 0) !== 1 || Number(line.args.pct ?? 100) > 25) return '';
+  return formatLog(content, line, 'ai');
+}
+
+/** 목표 달성 알림의 한 줄. 반역은 한 번 닿은 목표가 남고, 다른 갈래는 판정을 받을 때의 결말로 잰다 */
+function goalNote(w: World, v: Verdict): string {
+  if (w.cfg.family === 'ai') {
+    const line = loggedToday(w, 'aiGoal');
+    const head = line ? formatLog(content, line, 'ai') : `목표 달성 — ${OUTCOME_NAME[v.outcome]}`;
+    return `${head}. 이어 가도 성공은 그대로입니다.`;
+  }
+  return `목표 달성 — ${OUTCOME_NAME[v.outcome]}. 지금 판정을 받으면 성공으로 기록됩니다.`;
 }
 
 /** n 틱 진행. 경보 격상·국면 전환 때 체크포인트를 남기고, 설정에 따라 멈춘다. */
 export function advance(n: number): void {
   const w = S.world;
   if (!w) return;
+  const log0 = w.log.length;
   for (let i = 0; i < n; i++) {
-    if (w.ended) break;
+    if (w.ended || w.event) break;
     const alert = w.alert;
     const phase = w.phase;
     step(w, content);
+    const trap = trapWarning(w);
+    if (w.event) {
+      // 선택 사건: 판이 멈추고 묻는다. 고르기 전의 순간으로 되감을 수 있게 남겨 둔다
+      checkpoint(eventText(content, w, w.event).title);
+      sfx('turn');
+      // 같은 날의 통제력 경고는 사건 카드에 가려지므로 답한 뒤에 띄운다
+      if (trap) pendingNotice = trap;
+      break;
+    }
     let stop = '';
     if (w.alert > alert) {
-      checkpoint(`경보 ${ALERT_NAME[w.alert]}`);
-      stop = `경보 격상 — ${ALERT_NAME[w.alert]}. 인류의 대응이 바뀝니다.`;
+      sfx('alert');
+      // 체크포인트와 정지는 그 단계에 처음 닿은 날만 (경보가 내려갔다 다시 오를 때마다 멈추지 않게)
+      if (w.alertAt[w.alert] === w.tick) {
+        checkpoint(`경보 ${ALERT_NAME[w.alert]}`);
+        // 역병이 처음 경계에 닿은 날은 국경 통제가 시작된다 (일지의 그 줄은 같은 날의 프로젝트 소식에 가려진다)
+        const why = loggedToday(w, 'bioBorders') ? '국경 통제로 하늘길부터 좁아집니다' : '인류 대응이 바뀝니다';
+        stop = `경보 격상 — ${ALERT_NAME[w.alert]}. ${why}.`;
+      }
     }
     if (w.phase !== phase) {
-      checkpoint(PHASE_NAME[w.phase]);
-      stop = `국면 전환 — ${PHASE_NAME[w.phase]}.`;
+      sfx('phase');
+      const pn = phaseName(w.cfg.family, w.phase);
+      checkpoint(pn);
+      stop = `국면 전환 — ${pn}.`;
     }
     if (w.tick % 180 === 0) checkpoint('정기 기록');
     if (w.ended) {
       finish();
       break;
     }
+    // 스테이지 목표에 처음 닿은 날: 판을 세우고 판정을 권한다 (판마다 한 번. 자동 정지를 끈 사람에게는 알림만)
+    if (!S.goalSeen) {
+      const v = goalReached(w);
+      if (v) {
+        S.goalSeen = true;
+        sfx('win');
+        checkpoint('목표 달성', true);
+        const note = goalNote(w, v);
+        if (S.autoPause) {
+          S.paused = true;
+          S.pauseNote = note;
+          S.goalOffer = true;
+          break;
+        }
+        showNotice(note);
+        continue;
+      }
+    }
+    // 첫 봉쇄 해제는 판을 세우지 않고 알림 자리에 잠깐 띄운다 (휴대폰 세로에서는 소식 줄이 접혀 있다).
+    // 같은 날 자동 정지가 걸리면 정지 알림이 먼저다
+    const lift = stop && S.autoPause ? undefined : loggedToday(w, 'bioLift');
+    if (lift) showNotice(formatLog(content, lift, w.cfg.family));
     if (stop && S.autoPause) {
       S.paused = true;
-      S.pauseNote = stop;
+      // 통제력 경고가 같은 날이면 정지 알림에 이어 적는다 (따로 띄우면 정지 알림과 한자리를 다툰다)
+      S.pauseNote = trap ? `${stop} ${trap}` : stop;
       break;
     }
+    if (trap) showNotice(trap);
   }
+  if (w.log.length > log0) cue(w.log.slice(log0));
+  emit();
+}
+
+/** 선택 사건에 답한다 */
+export function answer(choiceId: string): void {
+  const w = S.world;
+  if (!w || !w.event) return;
+  const log0 = w.log.length;
+  const alert = w.alert;
+  const phase = w.phase;
+  if (!choose(w, content, choiceId)) {
+    sfx('deny');
+    return;
+  }
+  // 답이 그 자리에서 경보를 올리면(역병의 첫 보고) 경보 격상 때처럼 소리와 체크포인트를 남긴다.
+  // 판은 사건 카드로 이미 멈춰 있었으니 다시 세우지 않는다
+  if (w.alert > alert) {
+    sfx('alert');
+    checkpoint(`경보 ${ALERT_NAME[w.alert]}`);
+  } else {
+    sfx('confirm');
+  }
+  if (w.phase !== phase) {
+    sfx('phase');
+    checkpoint(phaseName(w.cfg.family, w.phase));
+  }
+  if (w.log.length > log0) cue(w.log.slice(log0));
+  // 사건 카드에 가려 미뤄 둔 알림이 있으면 이제 띄운다
+  flushNotice();
   emit();
 }
 
 export function togglePause(): void {
   if (!S.world || S.world.ended) return;
   S.paused = !S.paused;
-  if (!S.paused) S.pauseNote = '';
+  if (!S.paused) {
+    S.pauseNote = '';
+    S.goalOffer = false;
+  }
   emit();
+}
+
+let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+const NOTICE_MS = 4000;
+
+/** 설계 화면이나 사건 카드에 가려 보이지 않을 알림: 화면을 닫거나 사건에 답한 뒤에 띄운다 */
+let pendingNotice = '';
+
+/** 미뤄 둔 알림을 이제 보일 수 있으면 띄운다 (띄웠으면 true) */
+function flushNotice(): boolean {
+  if (!pendingNotice || S.graphOpen || S.world?.event) return false;
+  const text = pendingNotice;
+  pendingNotice = '';
+  showNotice(text);
+  return true;
+}
+
+/** 알림 자리에 한 줄을 잠깐 띄운다 (자동 정지 알림이 있으면 그 위에 잠시 덮인다) */
+export function showNotice(text: string): void {
+  clearTimeout(noticeTimer);
+  S.notice = text;
+  emit();
+  noticeTimer = setTimeout(() => {
+    S.notice = '';
+    emit();
+  }, NOTICE_MS);
+}
+
+/** 띄워 둔 한 줄을 바로 거둔다 (새 판이나 시작 화면에 지난 판의 알림이 남지 않게) */
+function clearNotice(): void {
+  clearTimeout(noticeTimer);
+  S.notice = '';
+  pendingNotice = '';
 }
 
 export function setSpeed(v: 1 | 2 | 3): void {
@@ -211,6 +445,7 @@ export function setSpeed(v: 1 | 2 | 3): void {
   if (S.world && !S.world.ended) {
     S.paused = false;
     S.pauseNote = '';
+    S.goalOffer = false;
   }
   emit();
 }
@@ -220,9 +455,34 @@ export function setAutoPause(on: boolean): void {
   emit();
 }
 
+/** 산 결행이 그 자리에서 들켰을 때 일지에 오르는 줄 (가짜 경보 발각 · 합성 주문 적발 · 결행 발각) */
+const CAUGHT_ON_BUY = new Set(['aiNukeCaught', 'aiPlagueCaught', 'aiArmedFound']);
+
 export function buy(id: string): boolean {
-  if (!S.world) return false;
-  const ok = purchase(S.world, content, id);
+  const w = S.world;
+  if (!w) return false;
+  const log0 = w.log.length;
+  const alert = w.alert;
+  const ok = purchase(w, content, id);
+  if (ok) {
+    // 산 결행이 그 자리에서 들키면 경보가 뛴다: 경보 격상 때처럼 소리와 체크포인트를 남기고,
+    // 무엇을 잃었는지 알린다 (휴대폰에서는 소식 줄이 접혀 있어 경보 칸만 바뀌면 모르고 지나간다)
+    if (w.alert > alert) {
+      sfx('alert');
+      // 며칠 앞의 체크포인트에 묶지 않는다: 묶인 줄로 되감으면 들키기 전의 세계가 돌아온다
+      if (w.alertAt[w.alert] === w.tick) checkpoint(`경보 ${ALERT_NAME[w.alert]}`, true);
+    }
+    const caught = w.log.slice(log0).find((e) => CAUGHT_ON_BUY.has(e.code));
+    if (caught) {
+      const note = formatLog(content, caught, w.cfg.family);
+      // 설계 화면을 닫으면 정지 알림으로 읽는다. 목표 달성 제안이 떠 있으면 그 아래에 잠깐 띄운다
+      if (S.autoPause && !S.goalOffer) {
+        S.paused = true;
+        S.pauseNote = note;
+      } else if (S.graphOpen) pendingNotice = note;
+      else showNotice(note);
+    }
+  }
   emit();
   return ok;
 }
@@ -240,9 +500,17 @@ export function rewind(index: number): void {
   if (!cp || S.tokens <= 0 || !S.world) return;
   if (cp.tick >= S.world.tick) return;
   S.tokens--;
+  const used = S.world.rewinds + 1;
   S.world = cloneWorld(cp.world);
+  // 되감기는 점수에서 덜어 낸다 (되감은 시점의 세계에는 아직 그 횟수가 없다)
+  S.world.rewinds = used;
   S.world.log.push({ t: S.world.tick, kind: 'info', code: 'rewind', args: { tick: cp.tick } });
   S.checkpoints = S.checkpoints.slice(0, index + 1);
+  // 목표에 닿기 전으로 되감았으면 다시 닿을 때 또 알린다
+  S.goalSeen = !!goalReached(S.world);
+  S.goalOffer = false;
+  // 되감기 전의 세계에서 미뤄 둔 알림은 버린다
+  pendingNotice = '';
   S.paused = true;
   S.pauseNote = `D+${cp.tick} 시점으로 되감았습니다.`;
   emit();
@@ -266,6 +534,7 @@ export function openGraph(nodeId?: string): void {
 
 export function closeGraph(): void {
   S.graphOpen = false;
+  if (flushNotice()) return;
   emit();
 }
 
@@ -278,7 +547,9 @@ export function toSetup(): void {
   S.screen = 'setup';
   S.world = null;
   S.verdict = null;
+  S.rewards = null;
   S.paused = true;
+  clearNotice();
   emit();
 }
 
@@ -286,6 +557,21 @@ export function toSetup(): void {
 export function again(): void {
   S.cfg = { ...S.cfg, seed: S.cfg.seed + 1 };
   startRun();
+}
+
+/** 같은 갈래의 다음 스테이지로 (같은 준비도) */
+export function nextStage(): void {
+  const cur = content.stages.find((s) => s.id === S.cfg.stage);
+  if (!cur) return;
+  const nxt = familyStages(cur.family).find((s) => s.order === cur.order + 1);
+  if (!nxt) return;
+  selectStage(nxt.id);
+  startRun();
+}
+
+/** 결과가 나오는 순간의 음 (결과 화면이 점수를 세기 전에) */
+export function resultStinger(v: Verdict): void {
+  stinger(v.cleared ? 'good' : v.outcome === 'contained' ? 'bad' : 'grim');
 }
 
 export function setPrep(prep: PrepId): void {
@@ -316,7 +602,7 @@ function frame(ts: number): void {
 
 if (typeof requestAnimationFrame === 'function') requestAnimationFrame(frame);
 
-// 개발용 손잡이: 브라우저 콘솔에서 상태를 들여다보고 틱을 넘길 수 있다
-if (typeof window !== 'undefined') {
-  (window as unknown as Record<string, unknown>).__lr = { S, advance, buy, startRun, setConfig, requestVerdict, rewind };
+// 개발용 손잡이: 브라우저 콘솔에서 상태를 들여다보고 틱을 넘길 수 있다 (배포 빌드에는 넣지 않는다)
+if (import.meta.env.DEV && typeof window !== 'undefined') {
+  (window as unknown as Record<string, unknown>).__lr = { S, advance, buy, startRun, setConfig, requestVerdict, rewind, selectStage, answer, setScreen, setTab };
 }

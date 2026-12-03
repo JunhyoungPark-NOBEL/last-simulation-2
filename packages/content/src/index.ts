@@ -25,3 +25,16 @@ export const content: Content = {
 export { PREP_ORDER } from './preps';
 export { TIER_COST, validateContent } from './validate';
 export * from './text';
+export { josa, withJosa } from './josa';
+export { AI_EVENT_TITLE, AI_SLOT_NAME, aiLedger, aiRegionLines, aiResultLine, aiResultNote } from './aiText';
+export {
+  WAR_CAUSE_NAME,
+  WAR_CONTROL_NAME,
+  WAR_DEP_NAME,
+  WAR_RUNG_NAME,
+  warBlocName,
+  warControlName,
+  warDepName,
+  warEpilogue,
+  warRungName,
+} from './warText';

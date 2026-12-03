@@ -1,5 +1,5 @@
 /*
- * dist/ 의 빌드 결과를 파일 하나로 묶는다 → release/라스트시뮬레이션.html
+ * dist/ 의 빌드 결과를 파일 하나로 묶는다 → release/라스트시뮬레이션2.html
  * 서버 없이 더블클릭(또는 휴대폰 브라우저의 "파일 열기")만으로 실행된다.
  * `npm run build` 의 마지막 단계로 자동 실행된다.
  */
@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const DIST = `${ROOT}dist/`;
 const OUT_DIR = `${ROOT}release/`;
-const OUT = `${OUT_DIR}라스트시뮬레이션.html`;
+const OUT = `${OUT_DIR}라스트시뮬레이션2.html`;
 
 const text = (rel) => readFileSync(DIST + rel.replace(/^\.?\//, ''), 'utf8');
 const dataUri = (rel, mime) => `data:${mime};base64,${readFileSync(DIST + rel.replace(/^\.?\//, '')).toString('base64')}`;
@@ -48,4 +48,4 @@ if (/(?:src|href)="\.?\/?assets\//.test(html)) {
 
 mkdirSync(OUT_DIR, { recursive: true });
 writeFileSync(OUT, html);
-console.log(`release/라스트시뮬레이션.html  ${(Buffer.byteLength(html) / 1024).toFixed(0)} KB (파일 하나로 실행)`);
+console.log(`release/라스트시뮬레이션2.html  ${(Buffer.byteLength(html) / 1024).toFixed(0)} KB (파일 하나로 실행)`);

@@ -11,10 +11,11 @@ export default defineConfig({
       '@lr/balance': r('./packages/balance/src/index.ts'),
       '@lr/survival': r('./packages/survival/src/index.ts'),
       '@lr/defense': r('./packages/defense/src/index.ts'),
+      '@lr/meta': r('./packages/meta/src/index.ts'),
     },
   },
   test: {
-    include: ['packages/**/*.test.ts'],
+    include: ['packages/**/*.test.ts', 'apps/**/*.test.ts'],
     environment: 'node',
   },
 });

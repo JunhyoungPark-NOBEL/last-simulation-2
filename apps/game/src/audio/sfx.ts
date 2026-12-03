@@ -35,13 +35,20 @@ export type Sfx =
   | 'reveal'
   | 'coin'
   | 'glitch'
+  // 보급 · 강화
+  | 'rattle'
+  | 'charge'
+  | 'burst'
+  | 'flip'
+  | 'rare'
+  | 'merge'
   // 결과
   | 'win'
   | 'lose'
   | 'star';
 
 /** 같은 소리가 너무 촘촘히 겹치지 않게 (디펜스에서 명중음이 수십 번 날 때) */
-const GAP: Partial<Record<Sfx, number>> = { hit: 0.045, zap: 0.06, coin: 0.05, tap: 0.03, leak: 0.12, reveal: 0.1 };
+const GAP: Partial<Record<Sfx, number>> = { hit: 0.045, zap: 0.06, coin: 0.05, tap: 0.03, leak: 0.12, reveal: 0.1, flip: 0.035, rattle: 0.05 };
 const last: Partial<Record<Sfx, number>> = {};
 
 export interface SfxOpt {
@@ -201,6 +208,41 @@ const RECIPE: Record<Sfx, Recipe> = {
     for (let i = 0; i < 8; i++) {
       tone(b, d, { t: t + i * 0.022, f: 200 + Math.random() * 2600, dur: 0.018, gain: 0.04 * k, type: 'square', lp: 5000 });
     }
+  },
+
+  // 보급 상자가 흔들림: 나무 상자 안에서 무언가 구르는 두 번의 둔탁한 '덜컥'
+  rattle: (b, d, t, k, p) => {
+    for (let i = 0; i < 2; i++) {
+      tone(b, d, { t: t + i * 0.07, f: (170 - i * 25) * p, f2: 90 * p, dur: 0.07, gain: 0.13 * k });
+      noise(b, d, { t: t + i * 0.07, dur: 0.045, gain: 0.05 * k, type: 'bandpass', f: 1200 * p, q: 1.4 });
+    }
+  },
+  // 등급 빛이 차오름: 위로 미끄러지는 맑은 소리. pitch 로 단계를 올린다 (등급이 한 칸 오를 때마다 높게)
+  charge: (b, d, t, k, p) => {
+    tone(b, d, { t, f: 392 * p, f2: 784 * p, glide: 0.32, dur: 0.36, gain: 0.06 * k, type: 'triangle', attack: 0.04, verb: 0.35 });
+    bell(b, d, { t: t + 0.3, f: 1568 * p, dur: 0.6, gain: 0.04 * k, verb: 0.5, ratio: 2.0, index: 0.9 });
+  },
+  // 뚜껑이 열림: 낮은 '퍽' + 바람 소리
+  burst: (b, d, t, k) => {
+    tone(b, d, { t, f: 150, f2: 60, dur: 0.22, gain: 0.2 * k, verb: 0.25 });
+    noise(b, d, { t, dur: 0.5, gain: 0.07 * k, type: 'bandpass', f: 600, f2: 4200, q: 0.8, attack: 0.01, verb: 0.45 });
+  },
+  // 카드 뒤집기: 짧은 종이 스침
+  flip: (b, d, t, k, p) => {
+    noise(b, d, { t, dur: 0.07, gain: 0.06 * k, type: 'bandpass', f: 2600 * p, f2: 5200 * p, q: 1.1, attack: 0.008 });
+  },
+  // 높은 등급이 나옴: 등급마다 한 음씩 높아지는 화음 (pitch 로 조절)
+  rare: (b, d, t, k, p) => {
+    [0, 4, 7, 11, 14].forEach((n, i) =>
+      tone(b, d, { t: t + i * 0.05, f: 523 * p * Math.pow(2, n / 12), dur: 1.4 - i * 0.12, gain: 0.05 * k, type: 'triangle', verb: 0.55 }),
+    );
+    bell(b, d, { t: t + 0.22, f: 2093 * p, dur: 1.6, gain: 0.05 * k, verb: 0.7, ratio: 3.01, index: 1.3 });
+  },
+  // 합성: 세 개가 모여 하나가 됨 (빨려 드는 소리 → 맺힘)
+  merge: (b, d, t, k) => {
+    noise(b, d, { t, dur: 0.45, gain: 0.05 * k, type: 'bandpass', f: 4200, f2: 500, q: 1.4, attack: 0.3 });
+    [0, 7, 12].forEach((n, i) => tone(b, d, { t: t + 0.42 + i * 0.03, f: 392 * Math.pow(2, n / 12), dur: 0.9, gain: 0.06 * k, type: 'triangle', verb: 0.5 }));
+    bell(b, d, { t: t + 0.46, f: 1568, dur: 1.0, gain: 0.045 * k, verb: 0.55, ratio: 2.0, index: 1.0 });
   },
 
   // 결과: 목표를 이룸 / 이루지 못함 / 등급 하나 오를 때

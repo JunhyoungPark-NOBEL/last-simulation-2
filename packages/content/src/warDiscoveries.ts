@@ -1,7 +1,170 @@
 import type { DiscoveryDef } from '@lr/sim-core';
 
 /**
- * 전쟁 계열의 취약점(발견). 전쟁 계열 담당이 채운다.
- * id 는 'war_' 로 시작한다. defense 는 살아남기(실시간 디펜스)에서 이 취약점이 여는 카드·대비의 예고다.
+ * 전쟁 계열의 취약점(발견). id 는 'war_' 로 시작한다.
+ * {region} 이 들어간 것은 권역마다 한 번씩 따로 보상한다 (예: war_crisis:eu_e).
+ * 위기에 붙는 발견의 {region} 은 위기가 터진 불씨 권역이다.
+ * defense 는 살아남기(방어선)에서 이 취약점이 여는 시설·규범의 예고다.
  */
-export const warDiscoveries: DiscoveryDef[] = [];
+export const warDiscoveries: DiscoveryDef[] = [
+  {
+    id: 'war_tension',
+    title: '{region} 긴장 고조',
+    text: '{region}에서 맞선 두 진영의 긴장이 50을 넘었습니다. 이제 위기가 더 자주 터집니다.',
+    reward: 2,
+    cat: 'escalation',
+    defense: '핫라인',
+  },
+  {
+    id: 'war_crisis',
+    title: '{region}의 위기',
+    text: '{region}에서 두 진영이 맞섰습니다. 긴장이 30을 넘으면 작은 사고도 위기로 번집니다.',
+    reward: 2,
+    cat: 'escalation',
+    defense: '핫라인',
+  },
+  {
+    id: 'war_standoff',
+    title: '{region} 대치',
+    text: '{region} 위기가 대치 단계에 들어섰습니다. 양쪽 군이 경계 태세를 올리고, 「해상 봉쇄」가 있으면 항로도 막히기 시작합니다.',
+    reward: 2,
+    cat: 'escalation',
+    defense: '사고 보고 의무',
+  },
+  {
+    id: 'war_clash',
+    title: '{region} 교전',
+    text: '{region} 위기가 교전 단계에 닿았습니다. 여기서부터는 사람의 의도보다 오경보와 자동 반응이 확전을 이끕니다.',
+    reward: 3,
+    cat: 'escalation',
+    defense: '대응팀',
+  },
+  {
+    id: 'war_signal',
+    title: '{region} 핵 위협',
+    text: '{region} 위기가 핵 위협 단계에 닿았습니다. 걸러지지 않은 오경보 하나면 제한 핵 사용으로 넘어갈 수 있습니다.',
+    reward: 3,
+    cat: 'escalation',
+    defense: '인간 최종 승인',
+  },
+  {
+    id: 'war_limited',
+    title: '{region} 제한 핵 사용',
+    text: '{region} 위기에서 핵무기가 실제로 쓰였습니다. 양쪽이 수십 기씩만 쏘아도 그을음이 세계 기온을 끌어내립니다.',
+    reward: 4,
+    cat: 'toll',
+    defense: '피난처',
+  },
+  {
+    id: 'war_exchange',
+    title: '전면 핵전쟁',
+    text: '두 진영이 핵탄두 상당수를 쏘았습니다. 폭발보다 뒤이은 핵겨울과 기근으로 죽는 사람이 더 많을 것입니다.',
+    reward: 4,
+    cat: 'toll',
+    defense: '비축 창고',
+  },
+  {
+    id: 'war_strike',
+    title: '{region} 핵 공격',
+    text: '{region}의 도시에 핵탄두가 떨어졌습니다. 전력·물류·병원이 한꺼번에 무너졌습니다.',
+    reward: 2,
+    cat: 'toll',
+    defense: '피난처',
+  },
+  {
+    id: 'war_false',
+    title: '{region} 오경보',
+    text: '걸러지지 않은 오경보가 {region} 위기를 밀어 올렸습니다. 확인 절차는 있었지만 시간이 모자랐습니다.',
+    reward: 2,
+    cat: 'detect',
+    defense: '감시망',
+  },
+  {
+    id: 'war_mis',
+    title: '{region} 오인에 의한 확전',
+    text: '조작된 정보가 {region} 위기를 한 단 끌어올렸습니다. 누가 보냈는지 가리기 전에 군이 먼저 움직였습니다.',
+    reward: 2,
+    cat: 'detect',
+    defense: '배신 탐지기',
+  },
+  {
+    id: 'war_auto',
+    title: '{region} 자동 반응에 의한 확전',
+    text: '사람의 결정 없이 자동 체계끼리 주고받은 반응만으로 {region} 위기가 한 단 올랐습니다.',
+    reward: 2,
+    cat: 'control',
+    defense: '의존도 상한제',
+  },
+  {
+    id: 'war_flash',
+    title: '{region} 섬광 전쟁',
+    text: '양쪽 자동 체계가 서로에게 반응해 {region} 위기가 한 번에 여러 단을 올랐습니다. 사람이 끼어들 시간은 없었습니다.',
+    reward: 4,
+    cat: 'control',
+    defense: '망 분리 의무',
+  },
+  {
+    id: 'war_reliance',
+    title: '섬광 전쟁의 문턱',
+    text: '한 진영의 군 AI 의존이 섬광 전쟁이 일어날 수 있는 수준에 닿았습니다. 맞선 진영도 여기까지 오면 위기가 한 번에 여러 단을 오를 수 있습니다.',
+    reward: 3,
+    cat: 'control',
+    defense: '의존도 상한제',
+  },
+  {
+    id: 'war_rubber',
+    title: '형식적 승인',
+    text: '승인 버튼을 누르는 사람은 있지만 확인할 시간은 없습니다. 결재 기록에는 이름만 남습니다.',
+    reward: 3,
+    cat: 'control',
+    defense: '상시 감사',
+  },
+  {
+    id: 'war_petrov',
+    title: '페트로프의 순간',
+    text: '1983년 9월 26일, 소련의 조기 경보 위성이 미국에서 미사일 한 기가, 이어서 네 기가 더 발사됐다고 알렸습니다. 당직 장교 스타니슬라프 페트로프는 오경보로 판단했습니다. 진짜 선제공격이라면 수백 기가 왔을 것이고, 체계는 새것이라 믿기 어려웠으며, 지상 레이더에는 아무것도 없었습니다. 원인은 높은 구름에 비친 햇빛과 위성 궤도가 겹친 데 있었습니다. 이 일은 1998년 한 장성의 회고로 알려졌고, 페트로프가 상부에 어떻게 보고했는지는 기록마다 다릅니다.',
+    reward: 4,
+    cat: 'response',
+    defense: '인간 최종 승인',
+  },
+  {
+    id: 'war_spill',
+    title: '{region} 동맹 연루',
+    text: '다른 곳의 교전이 동맹 관계를 따라 {region}의 새 위기로 번졌습니다.',
+    reward: 2,
+    cat: 'escalation',
+    defense: '사고 보고 의무',
+  },
+  {
+    id: 'war_blockade',
+    title: '교역 마비',
+    text: '봉쇄와 수출 제한으로 세계 교역이 4분의 1 넘게 멈췄습니다. 전선에서 먼 권역에서도 식량이 모자라기 시작했습니다.',
+    reward: 3,
+    cat: 'cascade',
+    defense: '비축 창고',
+  },
+  {
+    id: 'war_grid',
+    title: '{region} 전력망 마비',
+    text: '{region}의 전력망이 공격으로 꺼졌습니다. 병원과 정수장이 비상 전원으로 버팁니다.',
+    reward: 1,
+    cat: 'cascade',
+    defense: '방화벽',
+  },
+  {
+    id: 'war_winter',
+    title: '핵겨울',
+    text: '그을음이 성층권에 퍼져 기온이 떨어지기 시작했습니다. Xia 외(2022)의 모델로는 그을음 150 Tg이면 3~4년 뒤 세계 칼로리 생산이 약 90%, 5 Tg로도 약 7% 줄어듭니다. 저자들은 교역 중단 같은 강한 가정과 단일 모델의 한계를 밝혔지만, 작물 피해는 오히려 과소평가했을 수 있다고 봅니다. 그을음 양 자체가 훨씬 적다는 반론(Reisner 외)도 있습니다.',
+    reward: 5,
+    cat: 'cascade',
+    defense: '비축 창고',
+  },
+  {
+    id: 'war_famine',
+    title: '{region}의 기근',
+    text: '{region}에서 식량이 30 아래로 떨어졌습니다. 전선과 멀어도 핵겨울과 교역 마비는 피할 수 없습니다.',
+    reward: 1,
+    cat: 'toll',
+    defense: '비축 창고',
+  },
+];

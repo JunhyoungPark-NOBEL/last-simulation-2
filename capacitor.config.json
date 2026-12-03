@@ -1,6 +1,6 @@
 {
-  "appId": "io.github.junhyoungpark_nobel.lastsimulation",
-  "appName": "라스트시뮬레이션",
+  "appId": "io.github.junhyoungpark_nobel.lastsimulation2",
+  "appName": "라스트시뮬레이션 2",
   "webDir": "dist",
   "backgroundColor": "#07111f",
   "plugins": {

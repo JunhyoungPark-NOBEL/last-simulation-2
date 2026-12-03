@@ -171,6 +171,20 @@ export function validateContent(c: Content): string[] {
     if (!(b.arsenal >= 0)) err.push(`진영 ${b.id}: 탄두 수가 음수`);
   }
 
+  // 전쟁 화약고: 두 진영이 실제로 있고, 서로 다르며, 권역이 있어야 한다
+  const blocIds = new Set(c.war.blocs.map((b) => b.id));
+  const fpSeen = new Set<string>();
+  for (const f of c.war.flashpoints) {
+    const tag = `화약고 ${f.a}·${f.b}`;
+    if (!blocIds.has(f.a)) err.push(`${tag}: 없는 진영 ${f.a}`);
+    if (!blocIds.has(f.b)) err.push(`${tag}: 없는 진영 ${f.b}`);
+    if (f.a === f.b) err.push(`${tag}: 같은 진영끼리 묶였다`);
+    if (!regionIds.has(f.region)) err.push(`${tag}: 없는 권역 ${f.region}`);
+    const key = [f.a, f.b].sort().join('|');
+    if (fpSeen.has(key)) err.push(`${tag}: 같은 진영 쌍이 두 번 나온다`);
+    fpSeen.add(key);
+  }
+
   // 스테이지
   dup(
     c.stages.map((s) => s.id),

@@ -5,6 +5,7 @@ import { feature } from 'topojson-client';
 import landTopo from 'world-atlas/land-110m.json';
 import { alive } from '@lr/sim-core';
 import type { Content, World } from '@lr/sim-core';
+import { famView } from '../family';
 import { people, pctFine } from '../fmt';
 import { Settings } from '../settings';
 import type { Theme } from '../settings';
@@ -100,27 +101,9 @@ export interface RegionMark {
   tip: string;
 }
 
+/** 권역 표식은 갈래가 정한다 (역병은 감염, 반역은 의존·장악, 전쟁은 위기의 단) */
 function worldMarks(world: World, content: Content): RegionMark[] {
-  return content.regions.map((d, i) => {
-    const r = world.regions[i];
-    const N = alive(r);
-    const prev = N > 0 ? (r.E + r.I) / N : 0;
-    const heat = Math.log10(1 + prev * 1e5) / 5;
-    return {
-      fill: Math.sqrt(Math.max(0, Math.min(1, N / r.pop0))),
-      tone: prev > 0 ? 'sig' : 'ink',
-      inten: prev > 0 ? Math.min(1, 0.25 + heat * 0.75) : 0.16,
-      glow: prev > 0 ? Math.min(1, 0.15 + heat * 0.85) : 0,
-      arc: Math.max(0, Math.min(1, r.civ / 100)),
-      arcTone: r.civ < 40 ? 'sig' : 'hum',
-      bold: r.seededAt >= 0,
-      dashed: r.border > 0.4,
-      cross: r.collapsed,
-      hot: r.E + r.I > 100,
-      open: 1 - r.border,
-      tip: `${d.name}\n감염 중 ${people(r.E + r.I)} (${pctFine(prev)})\n문명 ${r.civ.toFixed(0)}${r.collapsed ? ' · 붕괴' : ''}`,
-    };
-  });
+  return famView(world.cfg.family).marks(world, content);
 }
 
 interface Props {
@@ -177,7 +160,8 @@ export function Globe({ world, marks: given, center: centerId, content, version,
     ctx.clearRect(0, 0, v.w, v.h);
     const P = PALETTE[Settings.theme];
     const INK = P.ink;
-    const SIGNAL = P.sig;
+    // 갈래 색: 역병 주황 · 반역 보라 · 전쟁 진홍
+    const SIGNAL = world ? famView(world.cfg.family).signal(Settings.theme) : P.sig;
     const HUM = P.hum;
     const BASE = P.base;
 

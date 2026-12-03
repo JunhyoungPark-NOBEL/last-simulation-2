@@ -193,7 +193,7 @@ export const RESEARCH: ResearchDef[] = [
   { id: 'r_wildlife', name: '야생동물 교역 관리', layer: 'prevent', pts: 9, cost: 5, need: { node: 'O1' }, desc: '동물에서 사람으로 넘어오는 자리를 줄입니다.' },
   { id: 'r_report', name: '실험실 사고 보고 의무', layer: 'prevent', pts: 9, cost: 5, need: { node: 'O2' }, desc: '작은 사고가 숨겨지지 않게 합니다.' },
   { id: 'r_dualuse', name: '이중 용도 연구 감독', layer: 'prevent', pts: 10, cost: 7, trust: 2, need: { node: 'O3' }, desc: '위험한 연구에 한 번 더 눈을 둡니다.' },
-  { id: 'r_aieval', name: 'AI 생물 위험 평가', layer: 'prevent', pts: 10, cost: 8, need: { node: 'X3' }, desc: 'AI 가 위험한 설계를 돕지 않는지 미리 확인합니다.' },
+  { id: 'r_aieval', name: 'AI 생물 위험 평가', layer: 'prevent', pts: 10, cost: 8, need: { node: 'X3' }, desc: 'AI가 위험한 설계를 돕지 않는지 미리 확인합니다.' },
   { id: 'r_onehealth', name: '원헬스 감시망', layer: 'prevent', pts: 9, cost: 7, need: { disc: 'reservoir_return' }, desc: '사람·가축·야생동물을 함께 봅니다.' },
   { id: 'r_livestock', name: '가축·야생동물 방역', layer: 'prevent', pts: 8, cost: 6, need: { disc: 'eradication_blocked' }, desc: '병원체가 동물에 숨어들 자리를 줄입니다.' },
   // 탐지
@@ -203,6 +203,7 @@ export const RESEARCH: ResearchDef[] = [
   { id: 'r_sewage', name: '하수 기반 조기 경보', layer: 'detect', pts: 8, cost: 6, need: { disc: 'stealth_1m' }, perk: { calmStart: 3 }, desc: '증상이 없어도 흔적을 잡습니다. 위기의 기세가 낮게 시작합니다.' },
   { id: 'r_genome', name: '유전체 감시망', layer: 'detect', pts: 10, cost: 8, need: { disc: 'stealth_10m' }, perk: { calmStart: 3 }, desc: '달라진 모습을 바로 읽습니다. 위기의 기세가 낮게 시작합니다.' },
   { id: 'r_testing', name: '대량 검사 역량', layer: 'detect', pts: 6, cost: 5, trust: 1, need: { disc: 'attack_10' }, desc: '누가 걸렸는지 빨리 가려냅니다.' },
+  { id: 'r_whistle', name: '공익 신고자 보호', layer: 'detect', pts: 6, cost: 5, need: { disc: 'report_buried' }, desc: '위험을 먼저 알린 사람을 불이익에서 지킵니다.' },
   // 대응
   { id: 'r_drill', name: '초기 봉쇄 훈련', layer: 'respond', pts: 5, cost: 4, need: { disc: 'attack_1' }, perk: { contain: 0.08 }, desc: '위기 때 「봉쇄」가 8% 세집니다.' },
   { id: 'r_travel', name: '세계 이동 제한 규약', layer: 'respond', pts: 8, cost: 8, trust: 4, need: { disc: 'all_regions' }, perk: { contain: 0.12 }, desc: '위기 때 「봉쇄」가 12% 세집니다. 불편한 조치라 신뢰가 듭니다.' },
@@ -335,7 +336,7 @@ export const CLASSES: ClassDef[] = [
     skills: [
       { id: 'probe', name: '내부 탐침', family: 'detect', ap: 1, stat: 'expertise', power: 5, text: '가려진 전개를 밝히고 그 기세를 꺾습니다.' },
       { id: 'isolate', name: '격리 절차', family: 'contain', ap: 1, stat: 'expertise', power: 7, text: '번질 길을 닫아 기세를 막습니다.' },
-      { id: 'cassandra', name: '카산드라 면담', family: 'push', ap: 2, stat: 'expertise', power: 17, coopCost: 4, text: 'AI 의 도움으로 해결을 크게 앞당깁니다. AI 에 기댄다는 불안으로 협조가 조금 깎입니다.' },
+      { id: 'cassandra', name: '카산드라 면담', family: 'push', ap: 2, stat: 'expertise', power: 17, coopCost: 4, text: 'AI의 도움으로 해결을 크게 앞당깁니다. AI에 기댄다는 불안으로 협조가 조금 깎입니다.' },
     ],
   },
   {

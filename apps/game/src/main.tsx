@@ -2,12 +2,19 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import * as audio from './audio';
+import { installBackButton } from './backButton';
 import { initSettings } from './settings';
 import './styles.css';
+import './v2.css';
+import './meta.css';
+import './home.css';
+import './defense.css';
 
 initSettings();
 audio.installAudio();
 audio.wireClickSounds();
+// Android 앱: 기기의 뒤로 가기로 창을 닫고 한 단계씩 물러난다 (브라우저에서는 아무것도 걸지 않는다)
+installBackButton();
 // 개발용 손잡이: 콘솔에서 소리를 시험한다
 if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__audio = audio;
 

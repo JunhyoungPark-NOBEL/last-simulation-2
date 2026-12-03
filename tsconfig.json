@@ -18,7 +18,8 @@
       "@lr/content": ["./packages/content/src/index.ts"],
       "@lr/balance": ["./packages/balance/src/index.ts"],
       "@lr/survival": ["./packages/survival/src/index.ts"],
-      "@lr/defense": ["./packages/defense/src/index.ts"]
+      "@lr/defense": ["./packages/defense/src/index.ts"],
+      "@lr/meta": ["./packages/meta/src/index.ts"]
     }
   },
   "include": ["packages", "apps", "vite.config.ts", "vitest.config.ts"]

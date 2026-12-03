@@ -67,9 +67,10 @@ describe('자료', () => {
     expect(BT.phases.reduce((a, b) => a + b, 0)).toBe(BT.rounds);
   });
 
-  it('모든 취약점에 대응하는 방어 연구가 있다', () => {
+  it('역병 갈래의 모든 취약점에 대응하는 방어 연구가 있다', () => {
+    // 이 연구 목록은 1판(역병 갈래)의 것이다. 반역(ai_)·전쟁(war_) 취약점은 2판의 방어선 카드가 받는다
     const needs = new Set(RESEARCH.map((r) => r.need.disc));
-    for (const d of content.discoveries) expect(needs.has(d.id), d.id).toBe(true);
+    for (const d of content.discoveries.filter((x) => !/^(ai|war)_/.test(x.id))) expect(needs.has(d.id), d.id).toBe(true);
   });
 
   it('직군마다 기술이 셋이고, 처음 세 사람만으로 다섯 계통을 모두 쓸 수 있다', () => {

@@ -1,0 +1,822 @@
+/*
+ * 시작 화면: 탭 껍데기 · 멸망 설계 탭 (시나리오 카드 · 스테이지 체인 · 스테이지 설명 · 시작 단추).
+ * 휴대폰 세로 — 위 막대 + 아래 탭. 넓은 화면·휴대폰 가로 — 왼쪽 탭 막대.
+ * 색은 갈래 색(--fam) 하나만 쓴다. 탭은 색 없이 밝기로만 고른 것을 보인다.
+ */
+:root {
+  --on-fam: #14101c;
+}
+:root[data-theme='light'] {
+  --on-fam: #ffffff;
+}
+
+/* ───────── 껍데기 ───────── */
+
+.home {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'top'
+    'main'
+    'nav';
+  background:
+    radial-gradient(ellipse 80% 55% at 50% 20%, var(--bg-glow-2), transparent 78%),
+    var(--bg);
+}
+.home-top {
+  grid-area: top;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 52px;
+  padding: calc(6px + var(--sat)) calc(8px + var(--sar)) 4px calc(16px + var(--sal));
+}
+.home-brand {
+  flex: none;
+  margin-right: 12px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.home-purses {
+  margin-left: auto;
+  margin-right: 4px;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.home-purses::-webkit-scrollbar {
+  display: none;
+}
+.home-top .icon-btn {
+  flex: none;
+}
+.home-main {
+  grid-area: main;
+  position: relative;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.home-nav {
+  grid-area: nav;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  padding: 5px calc(8px + var(--sar)) calc(5px + var(--sab)) calc(8px + var(--sal));
+  background: var(--bar-a);
+  border-top: 1px solid var(--line);
+}
+.home-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 54px;
+  padding: 3px 2px;
+  border-radius: 14px;
+  color: var(--ink-50);
+  transition: color 0.15s ease;
+}
+.home-tab-ic {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 30px;
+  border-radius: 999px;
+  transition:
+    background 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.home-tab-t {
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.home-tab:hover {
+  color: var(--ink-70);
+}
+.home-tab.on {
+  color: var(--ink);
+}
+.home-tab.on .home-tab-ic {
+  background: var(--ink-08);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+
+/* 넓은 화면 · 휴대폰 가로: 탭을 왼쪽 막대로 */
+@media (min-width: 900px), (max-height: 520px) and (orientation: landscape) {
+  .home {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      'nav top'
+      'nav main';
+  }
+  .home-nav {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: center;
+    gap: 6px;
+    width: calc(88px + var(--sal));
+    padding: calc(10px + var(--sat)) 6px calc(10px + var(--sab)) calc(6px + var(--sal));
+    border-top: 0;
+    border-right: 1px solid var(--line);
+  }
+  .home-top {
+    padding-left: 20px;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .home-top {
+    min-height: 44px;
+    padding-top: calc(3px + var(--sat));
+    padding-bottom: 2px;
+  }
+  .home-nav {
+    width: calc(74px + var(--sal));
+    gap: 0;
+  }
+  .home-tab {
+    min-height: 50px;
+    gap: 2px;
+  }
+  .home-tab-ic {
+    width: 46px;
+    height: 26px;
+  }
+  .home-brand {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .home-brand {
+    display: none;
+  }
+  /* 좁은 화면에서는 재화 둘만 (설계도는 강화 탭에서) */
+  .home-purses .purse:nth-child(n + 3) {
+    display: none;
+  }
+  .home-purses {
+    margin-left: 0;
+    margin-right: auto;
+  }
+  .home-top {
+    padding-left: calc(12px + var(--sal));
+  }
+}
+
+/* 보급 탭: 보급 화면이 본문 칸을 채운다 (재화는 위 막대에) */
+.home .sup {
+  position: absolute;
+  inset: 0;
+  padding: 4px calc(16px + var(--sar)) 12px calc(16px + var(--sal));
+  background: radial-gradient(ellipse 46% 30% at 60% 70%, var(--bg-glow-2), transparent 72%);
+}
+@media (min-width: 900px), (max-height: 520px) and (orientation: landscape) {
+  .home .sup {
+    padding-left: 18px;
+  }
+}
+
+/* 살아남기 · 강화(준비 중) */
+.stab {
+  max-width: 560px;
+  margin: 0 auto;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  padding: 12px calc(16px + var(--sar)) 16px calc(16px + var(--sal));
+}
+.stab-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* ───────── 멸망 설계 탭 ───────── */
+
+.dtab {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.dtab-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 4px calc(14px + var(--sar)) 14px calc(14px + var(--sal));
+}
+.dtab-side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.dtab-dock {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px calc(14px + var(--sar)) 10px calc(16px + var(--sal));
+  background: var(--bar-b);
+  border-top: 1px solid var(--line);
+}
+.dock-rec {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+.dtab-dock .btn.start {
+  flex: none;
+  min-width: 140px;
+}
+.dtab-dock .error {
+  font-size: 12px;
+}
+
+/* 넓은 화면 · 휴대폰 가로: 왼쪽 카드 · 오른쪽 체인과 설명 · 오른쪽 아래 시작 */
+@media (min-width: 900px), (max-height: 520px) and (orientation: landscape) {
+  .dtab {
+    display: grid;
+    grid-template-columns: minmax(0, 1.08fr) minmax(330px, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'scn side'
+      'scn dock';
+    gap: 10px 22px;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 6px calc(20px + var(--sar)) calc(16px + var(--sab)) 20px;
+  }
+  .dtab-body {
+    display: contents;
+  }
+  .dtab .scn {
+    grid-area: scn;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+  .dtab .scn-track {
+    flex: 0 1 auto;
+    min-height: 0;
+    height: min(100%, 640px);
+  }
+  .dtab .scn-card {
+    height: 100%;
+  }
+  .dtab-side {
+    grid-area: side;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    justify-content: safe center;
+  }
+  .dtab-dock {
+    grid-area: dock;
+    padding: 10px 12px 10px 16px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: var(--panel);
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .dtab {
+    gap: 8px 14px;
+    padding: 2px calc(14px + var(--sar)) calc(8px + var(--sab)) 14px;
+  }
+  .dtab-dock {
+    padding: 6px 8px 6px 12px;
+  }
+  .dtab-dock .btn.start {
+    min-height: 44px;
+    min-width: 120px;
+  }
+  .dtab .scn-dots {
+    margin-top: 4px;
+  }
+}
+
+/* ───────── 시나리오 카드 (좌우로 넘김) ───────── */
+
+.scn {
+  position: relative;
+  flex: none;
+}
+.scn-track {
+  touch-action: pan-y;
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.scn-track.dragging {
+  transition: none;
+}
+.scn-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: clamp(236px, 35vh, 340px);
+  border-radius: 22px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 42%, var(--fam-15), transparent 76%),
+    var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 18px 40px -26px var(--shadow-strong);
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+.scn-track.dragging .scn-card {
+  cursor: grabbing;
+}
+.scn-card.in-r {
+  animation: scn-in-r 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.scn-card.in-l {
+  animation: scn-in-l 0.34s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes scn-in-r {
+  from {
+    transform: translateX(46px);
+    opacity: 0;
+  }
+}
+@keyframes scn-in-l {
+  from {
+    transform: translateX(-46px);
+    opacity: 0;
+  }
+}
+.scn-card .scn-art {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.scn-card .scn-art canvas {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.scn-cap {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'name prog'
+    'hook hook';
+  align-items: end;
+  gap: 3px 12px;
+  padding: 0 18px 15px;
+}
+.scn-name {
+  grid-area: name;
+  display: grid;
+  gap: 1px;
+}
+.scn-name small {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--fam);
+}
+.scn-name h2 {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
+}
+.scn-hook {
+  grid-area: hook;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--ink-70);
+}
+.scn-prog {
+  grid-area: prog;
+  padding-bottom: 3px;
+  font-size: 12px;
+  color: var(--ink-50);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.scn-prog b {
+  margin-left: 2px;
+  font-size: 15px;
+  color: var(--ink);
+}
+.scn-arrow {
+  position: absolute;
+  top: calc(50% - 52px);
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  color: var(--ink-70);
+  transition:
+    opacity 0.15s ease,
+    background 0.15s ease;
+}
+.scn-arrow.prev {
+  left: 10px;
+}
+.scn-arrow.next {
+  right: 10px;
+}
+.scn-arrow:hover:not(:disabled) {
+  background: var(--glass-strong);
+  color: var(--ink);
+}
+.scn-arrow:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+.scn-dots {
+  display: flex;
+  justify-content: center;
+  margin-top: 6px;
+}
+.scn-dots button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 22px;
+}
+.scn-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--ink-15);
+  transition:
+    width 0.2s ease,
+    background 0.2s ease;
+}
+.scn-dots button.on i {
+  width: 22px;
+  background: var(--fam);
+}
+
+/* ───────── 스테이지 체인 ───────── */
+
+.chain {
+  position: relative;
+  width: 100%;
+  flex: none;
+}
+.chain-path {
+  position: absolute;
+  left: 0;
+  top: 0;
+  overflow: visible;
+}
+.chain-path path {
+  fill: none;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+.chain-path path.on {
+  stroke: var(--fam);
+}
+.chain-path path.open {
+  stroke: var(--fam-30);
+  stroke-dasharray: 1 7;
+}
+.chain-path path.off {
+  stroke: var(--ink-15);
+  stroke-dasharray: 1 7;
+}
+.chain-slot {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.chain-node {
+  position: absolute;
+  left: -26px;
+  top: -26px;
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--panel);
+  border: 2px solid var(--line-2);
+  color: var(--ink-70);
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  transition:
+    transform 0.15s ease,
+    border-color 0.15s ease;
+}
+.chain-node:hover {
+  transform: scale(1.06);
+}
+.chain-node.cleared {
+  background: var(--fam);
+  border-color: var(--fam);
+  color: var(--on-fam);
+}
+.chain-node.next {
+  border-color: var(--fam);
+  color: var(--fam);
+  animation: chain-pulse 2.2s ease-out infinite;
+}
+.chain-node.locked {
+  background: var(--bg-2);
+  border-color: var(--line);
+  color: var(--ink-30);
+}
+.chain-node.on {
+  transform: scale(1.1);
+  outline: 2px solid var(--ink);
+  outline-offset: 4px;
+}
+@keyframes chain-pulse {
+  0% {
+    box-shadow: 0 0 0 0 var(--fam-30);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 12px transparent;
+  }
+}
+.cn-dot {
+  display: grid;
+  place-items: center;
+}
+.cn-badge {
+  position: absolute;
+  right: -10px;
+  top: -7px;
+  min-width: 22px;
+  height: 18px;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: var(--panel-3);
+  color: var(--ink-70);
+  font-size: 10.5px;
+  font-weight: 800;
+  box-shadow: 0 0 0 2px var(--bg);
+}
+.cn-title {
+  position: absolute;
+  left: -62px;
+  top: 33px;
+  width: 124px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-50);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.chain-slot.on .cn-title {
+  color: var(--ink);
+}
+.chain-slot.locked .cn-title {
+  color: var(--ink-30);
+}
+.chain-slot.has-stars .cn-title {
+  top: 41px;
+}
+
+/* 별 (살아남기): 마디 아래 테두리에 걸친 세 칸, 고른 레벨의 세 칸, 장 카드의 합계 */
+.cn-stars {
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 1px;
+  padding: 2px 4px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+.cn-stars i,
+.star-row i,
+.scn-star {
+  display: block;
+  background: var(--ink-15);
+  clip-path: polygon(50% 0%, 61.8% 35.4%, 97.6% 34.5%, 69% 57.3%, 79.4% 90.5%, 50% 70%, 20.6% 90.5%, 31% 57.3%, 2.4% 34.5%, 38.2% 35.4%);
+}
+.cn-stars i {
+  width: 11px;
+  height: 11px;
+}
+.cn-stars i.on,
+.star-row i.on,
+.scn-star {
+  background: var(--gold);
+}
+/* 어려움의 별은 붉게 (보통과 한눈에 갈린다) */
+.stab2.hard .cn-stars i.on,
+.stab2.hard .star-row i.on {
+  background: var(--fam-war);
+}
+.star-row {
+  flex: none;
+  display: inline-flex;
+  gap: 2px;
+}
+.star-row i {
+  width: 17px;
+  height: 17px;
+}
+.scn-star {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  vertical-align: -1px;
+}
+.scn-prog.locked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 보통 · 어려움 */
+.mode-seg {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+}
+.mode-seg button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-70);
+}
+.mode-seg button.on {
+  background: var(--panel-2);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1.5px var(--fam);
+}
+.mode-seg button:disabled {
+  color: var(--ink-30);
+  cursor: default;
+}
+.stab2.hard .mode-seg button.on {
+  box-shadow: inset 0 0 0 1.5px var(--fam-war);
+}
+
+/* 살아남기 판 (임시) */
+/* ───────── 고른 스테이지 ───────── */
+
+.sbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
+  border-radius: 20px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.sbar-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sbar-no {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--fam-15);
+  color: var(--fam);
+  font-size: 16px;
+  font-weight: 800;
+}
+.sbar-t {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.sbar-t h3 {
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.sbar-t small {
+  font-size: 12.5px;
+  color: var(--ink-50);
+}
+.sbar-concept {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-70);
+}
+/* 공략 보기: 긴 설명은 눌렀을 때만 */
+.sbar-more {
+  margin-left: 6px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--fam);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sbar-more:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sbar-detail {
+  margin-top: -4px;
+  padding-left: 10px;
+  border-left: 2px solid var(--fam-30);
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-70);
+}
+.sbar-traits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.sbar-traits li {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--fam-15);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.sbar .prep-seg button {
+  min-height: 46px;
+  gap: 5px;
+  padding: 6px 2px;
+  font-size: 12px;
+}
+.sbar-note {
+  margin-top: -2px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--ink-70);
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .sbar {
+    gap: 8px;
+    padding: 12px 14px 14px;
+  }
+  .sbar-concept {
+    font-size: 13px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scn-card.in-r,
+  .scn-card.in-l,
+  .chain-node.next {
+    animation: none;
+  }
+  .scn-track {
+    transition: none;
+  }
+}

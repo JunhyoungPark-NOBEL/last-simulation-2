@@ -15,8 +15,21 @@ export {
 } from './bio';
 export { localResponse, surveillance, workNeeded } from './humanity';
 export { NUKE, detonate } from './nuke';
-export { AI_BASE } from './ai';
-export { WAR_BASE } from './war';
+export {
+  AI_BASE,
+  AI_PROJECT,
+  AI_TUNE,
+  DRILL_FAIL_DEP,
+  aiApprovalBroken,
+  aiCatchChance,
+  aiDepLimit,
+  aiDrillChance,
+  aiFakeChance,
+  aiLowDays,
+  aiMilReach,
+  aiPower,
+} from './ai';
+export { AUTO_RESPONSE, RUNG, TOP_RUNG, WAR, WAR_BASE, WAR_PROJECT, controlEff, flashGate, warPairs } from './war';
 export {
   AGENCY_LOST,
   PACE,

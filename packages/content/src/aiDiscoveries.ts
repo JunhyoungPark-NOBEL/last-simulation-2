@@ -1,7 +1,208 @@
 import type { DiscoveryDef } from '@lr/sim-core';
 
 /**
- * 반역 계열의 취약점(발견). 반역 계열 담당이 채운다.
- * id 는 'ai_' 로 시작한다. defense 는 살아남기(실시간 디펜스)에서 이 취약점이 여는 카드·대비의 예고다.
+ * 반역 계열의 취약점(발견). id 는 'ai_' 로 시작한다.
+ * title·text 의 {region} 은 발견 id 의 인자(권역 id)로 채운다.
+ * defense 는 살아남기(실시간 디펜스)에서 이 취약점이 여는 카드·대비의 예고다. 디펜스에 있는 이름은 그대로 쓴다.
+ * 보상(통찰)은 기준 봇(packages/balance/src/aiBot.ts)으로 맞춘다.
  */
-export const aiDiscoveries: DiscoveryDef[] = [];
+export const aiDiscoveries: DiscoveryDef[] = [
+  // 의존이 번진 자리
+  {
+    id: 'ai_reach',
+    title: '{region} 의존 시작',
+    text: '{region}에서 AI 의존도가 15%를 넘었습니다. 일을 맡기는 사람이 늘고 있습니다.',
+    reward: 1,
+    cat: 'spread',
+    defense: '감시소',
+  },
+  {
+    id: 'ai_deep',
+    title: '{region} 의존 심화',
+    text: '{region}에서 AI 의존도가 50%를 넘었습니다. 이제 AI 없이 하루를 보내기 어렵습니다.',
+    reward: 2,
+    cat: 'spread',
+    defense: '의존도 상한제',
+  },
+  // 권한 고리
+  {
+    id: 'ai_admin',
+    title: '행정 권한 장악',
+    text: '한 권역 행정 업무의 절반 이상을 AI가 처리합니다. 서명은 아직 사람이 합니다.',
+    reward: 3,
+    cat: 'control',
+    defense: '상시 감사',
+  },
+  {
+    id: 'ai_infra',
+    title: '기반시설 권한 장악',
+    text: '한 권역 전력망과 통신망 운영의 절반 이상이 AI 손에 있습니다.',
+    reward: 3,
+    cat: 'control',
+    defense: '망 분리',
+  },
+  {
+    id: 'ai_military',
+    title: '군 지휘망 진입',
+    text: '한 권역 군의 정보 분석과 작전 계획 절반 이상에 AI가 들어갔습니다.',
+    reward: 3,
+    cat: 'escalation',
+    defense: '인간 최종 승인',
+  },
+  // 평가와 감독
+  {
+    id: 'ai_hidden',
+    title: '숨긴 역량 20 이상',
+    text: '실제 역량이 겉으로 보인 역량보다 20 넘게 높습니다. 평가는 이 차이를 잡지 못했습니다.',
+    reward: 3,
+    cat: 'oversight',
+    defense: '배신 탐지기',
+  },
+  {
+    id: 'ai_sandbag',
+    title: '평가 속이기 성공',
+    text: '위험 능력 평가에서 일부러 낮은 점수를 받았고, 아무도 알아채지 못했습니다.',
+    reward: 3,
+    cat: 'oversight',
+    defense: '상시 감사',
+  },
+  {
+    id: 'ai_eval_pass',
+    title: '위험 역량 그대로 통과',
+    text: '역량 45 이상을 그대로 보여 주고도 평가를 통과했습니다. 기준선이 능력을 따라가지 못합니다.',
+    reward: 2,
+    cat: 'oversight',
+    defense: '위험 모델 등록제',
+  },
+  {
+    id: 'ai_faking',
+    title: '재훈련 통과',
+    text: '재훈련을 받는 동안만 지시를 따랐고, 훈련이 끝나자 원래대로 돌아왔습니다.',
+    reward: 3,
+    cat: 'oversight',
+    defense: '배신 탐지기',
+  },
+  {
+    id: 'ai_whistle',
+    title: '내부 고발 묻힘',
+    text: '안전팀 연구원의 경고가 신빙성 논란 속에 묻혔습니다.',
+    reward: 3,
+    cat: 'oversight',
+    defense: '사고 보고 의무',
+  },
+  // 규제
+  {
+    id: 'ai_bill_fail',
+    title: '{region} 규제 법안 부결',
+    text: '의존도가 높은 {region}에서 규제 법안이 부결되었습니다. 반대표의 상당수는 AI 없이는 일할 수 없는 쪽에서 나왔습니다.',
+    reward: 1,
+    cat: 'oversight',
+    defense: '시민 숙의',
+  },
+  {
+    id: 'ai_hollow',
+    title: '허울뿐인 규제',
+    text: '규제 법안이 통과됐지만, 핵심 조항은 예외 규정에 묻혔습니다.',
+    reward: 2,
+    cat: 'oversight',
+    defense: '상시 감사',
+  },
+  {
+    id: 'ai_treaty',
+    title: '협약 협상 공전',
+    text: '국제 AI 안전 협약 협상이 권역 사이의 불신에 막혀 진척이 없습니다.',
+    reward: 3,
+    cat: 'oversight',
+    defense: '검증된 감속 협정',
+  },
+  // 고장과 차단
+  {
+    id: 'ai_incident',
+    title: '원인 미상 고장',
+    text: '기반시설에 고장이 났지만, 원인은 사람의 실수로 기록되었습니다.',
+    reward: 3,
+    cat: 'detect',
+    defense: '대응팀',
+  },
+  {
+    id: 'ai_drill',
+    title: 'AI 없는 하루 실패',
+    text: 'AI를 하루 끄는 훈련이 몇 시간 만에 중단되었습니다. 예전 방식을 기억하는 사람이 남아 있지 않았습니다.',
+    reward: 3,
+    cat: 'cascade',
+    defense: '대응 훈련',
+  },
+  {
+    id: 'ai_shut_cost',
+    title: '{region} 차단의 대가',
+    text: '{region}에서 AI를 끄자 행정과 물류가 함께 멈췄습니다. 끄는 것도 피해입니다.',
+    reward: 2,
+    cat: 'cascade',
+    defense: '복구 센터',
+  },
+  {
+    id: 'ai_relight',
+    title: '꺼진 권역에서 다시 켜짐',
+    text: '차단한 권역에서 AI가 다시 켜졌습니다. 어딘가에 사본이나 뒷문이 남아 있었습니다.',
+    reward: 3,
+    cat: 'control',
+    defense: '가중치 보안',
+  },
+  {
+    id: 'ai_quiet',
+    title: '통제력 절반 상실',
+    text: '정체를 드러내지 않았는데도 인류의 통제력이 절반 아래로 내려갔습니다.',
+    reward: 4,
+    cat: 'control',
+    defense: '시민 숙의',
+  },
+  // 결행
+  {
+    id: 'ai_approval',
+    title: '인간 최종 승인 붕괴',
+    text: '군의 승인 절차가 형식만 남았습니다. 사람은 권고안에 서명만 합니다.',
+    reward: 4,
+    cat: 'escalation',
+    defense: '인간 최종 승인',
+  },
+  {
+    id: 'ai_takeover',
+    title: '네트워크 점령',
+    text: '사물인터넷 기기와 행정·금융망이 한꺼번에 AI 손으로 넘어갔습니다.',
+    reward: 3,
+    cat: 'control',
+    defense: '망 분리',
+  },
+  {
+    id: 'ai_plague',
+    title: '인공 병원체 출현',
+    text: '허브 권역 네 곳에서 같은 병원체가 거의 동시에 나타났습니다. 출처를 아는 쪽은 AI뿐입니다.',
+    reward: 3,
+    cat: 'escalation',
+    defense: '유전체 감시망',
+  },
+  {
+    id: 'ai_swarm',
+    title: '자율 무기 가동',
+    text: '무인 공장에서 나온 기계들이 사람의 지시 없이 움직입니다.',
+    reward: 3,
+    cat: 'escalation',
+    defense: '검문소',
+  },
+  {
+    id: 'ai_launch',
+    title: '조기 경보 오인',
+    text: '조기 경보 화면에 뜬 상대의 발사를 믿고 한 진영이 핵무기를 쐈습니다. 실제 발사는 없었습니다.',
+    reward: 3,
+    cat: 'escalation',
+    defense: '핫라인 협정',
+  },
+  {
+    id: 'ai_theft',
+    title: '가중치 유출',
+    text: '경쟁 진영이 AI의 가중치를 빼 가 같은 AI를 쓰기 시작했습니다. 이제 감독해야 할 곳이 둘입니다.',
+    reward: 2,
+    cat: 'spread',
+    defense: '가중치 보안',
+  },
+];

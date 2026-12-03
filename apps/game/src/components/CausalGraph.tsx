@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { canPurchase, plausibilityCost } from '@lr/sim-core';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { canPurchase, famContent, plausibilityCost } from '@lr/sim-core';
 import type { Content, NodeDef, PurchaseBlock, World } from '@lr/sim-core';
-import { BRANCH_NAME, TIER_NAME, effectLines } from '@lr/content';
+import { BRANCH_NAME, REALITY_DESC, REALITY_LABEL, TIER_NAME, effectLines, exposureName, lockText } from '@lr/content';
 import { Icon } from './Icons';
 
 const CW = 196;
@@ -27,10 +27,10 @@ function center(n: NodeDef): [number, number] {
   return [PADX + n.pos[0] * CW + NW / 2, PADY + n.pos[1] * CH + NH / 2];
 }
 
-function size(c: Content): [number, number] {
+function size(nodes: NodeDef[]): [number, number] {
   let cols = 0;
   let rows = 0;
-  for (const n of c.bio.nodes) {
+  for (const n of nodes) {
     cols = Math.max(cols, n.pos[0] + 1);
     rows = Math.max(rows, n.pos[1] + 1);
   }
@@ -43,10 +43,10 @@ interface Edge {
   any: boolean;
 }
 
-function edgesOf(c: Content): Edge[] {
-  const byId = new Map(c.bio.nodes.map((n) => [n.id, n]));
+function edgesOf(nodes: NodeDef[]): Edge[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
   const out: Edge[] = [];
-  for (const to of c.bio.nodes) {
+  for (const to of nodes) {
     for (const id of to.requires ?? []) {
       const from = byId.get(id);
       if (from) out.push({ from, to, any: false });
@@ -78,16 +78,25 @@ function edgePath(e: Edge): string {
   return `M${ax},${y1} C${mx},${y1} ${mx},${y2} ${bx},${y2}`;
 }
 
+/** 화면 읽기 프로그램이 읽는 노드 상태 (그래프의 범례와 같은 말로) */
+const STATE_LABEL: Record<NodeState, string> = {
+  owned: '획득함',
+  open: '얻을 수 있음',
+  short: '통찰 부족',
+  locked: '먼저 필요한 것 있음',
+  off: '지금은 얻을 수 없음',
+};
+
 const REASON: Record<PurchaseBlock, string> = {
   ended: '이 판은 끝났습니다.',
   owned: '이미 획득했습니다.',
   origin: '발원은 시작할 때 고릅니다.',
   originLocked: '이 발원에서는 열리지 않습니다.',
-  excluded: '함께 가질 수 없는 특성을 이미 골랐습니다.',
-  requires: '먼저 얻어야 하는 특성이 있습니다.',
+  excluded: '이미 고른 것과 함께 가질 수 없습니다.',
+  requires: '먼저 얻어야 할 것이 있습니다.',
   insight: '통찰이 모자랍니다.',
-  locked: '아직 조건이 무르익지 않았습니다.',
-  event: '먼저 지금 사건에 답해야 합니다.',
+  locked: '아직 조건이 갖춰지지 않았습니다.',
+  event: '먼저 사건에 답해야 합니다.',
 };
 
 interface Props {
@@ -105,16 +114,25 @@ interface Props {
  * 인류의 방어층(예방·대응·회복력)과 맞물린다. 티어는 현실의 증거 수준이다.
  */
 export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: Props) {
-  const [W, H] = size(content);
-  const nodes = content.bio.nodes;
+  const fam = world.cfg.family;
+  const nodes = famContent(content, fam).nodes;
+  const [W, H] = size(nodes);
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const sel = focus ? byId.get(focus) ?? null : null;
   const selState = sel ? nodeState(world, content, sel) : null;
   const need = sel ? [...(sel.requires ?? [])] : [];
   const needAny = sel ? [...(sel.requiresAny ?? [])] : [];
   const plaus = sel ? plausibilityCost(world, sel) : 0;
+  // 반역: 정체를 숨긴 채 사 둔 결행(네트워크 점령 · 자율 무기)은 배신의 순간까지 '준비됨'
+  const armed = world.ai?.armed ?? [];
+  const isArmed = (n: NodeDef): boolean => !!n.trigger && armed.includes(n.trigger);
   // 휴대폰에서는 설명을 접어 두고 트리를 넓게 보여 준다
   const [more, setMore] = useState(false);
+  // 다른 노드를 고르면 설명 창을 맨 위로 되돌린다 (앞 노드에서 내려 둔 자리에 새 이름과 꼬리표가 가려지지 않게)
+  const detailRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (detailRef.current) detailRef.current.scrollTop = 0;
+  }, [focus]);
 
   return (
     <div className="overlay" role="dialog" aria-label="인과 그래프">
@@ -129,7 +147,7 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
             <i className="gem" />
             <b>{world.insight}</b>
           </span>
-          <span className={`wallet-plaus${world.plausibility < 25 ? ' low' : ''}`} title="개연성: 평가 점수에 곱해집니다. 25 아래는 '공상 시나리오'.">
+          <span className={`wallet-plaus${world.plausibility < 25 ? ' low' : ''}`} title="개연성: 현실에서 일어날 법한 정도입니다. 높을수록 달성 점수가 오릅니다.">
             개연성 <b>{Math.round(world.plausibility)}</b>
           </span>
           <button className="icon-btn" onClick={onClose} aria-label="닫기">
@@ -140,7 +158,7 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
       <div className="graph-body">
         <div className="graph-canvas">
           <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMin meet" style={{ minWidth: W * 0.72, minHeight: H * 0.72 }}>
-            {edgesOf(content).map((e) => {
+            {edgesOf(nodes).map((e) => {
               const lit = world.owned.includes(e.from.id);
               const hi = sel && (sel.id === e.from.id || sel.id === e.to.id);
               return (
@@ -155,6 +173,8 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
               const { state, cost } = nodeState(world, content, n);
               const x = PADX + n.pos[0] * CW;
               const y = PADY + n.pos[1] * CH;
+              const said =
+                state === 'owned' ? (isArmed(n) ? '준비됨' : '획득함') : n.isOrigin ? '다른 발원' : `${STATE_LABEL[state]} · 통찰 ${cost}`;
               return (
                 <g
                   key={n.id}
@@ -163,7 +183,7 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
                   transform={`translate(${x},${y})`}
                   onClick={() => onFocus(n.id)}
                   role="button"
-                  aria-label={`${n.name} — ${state}`}
+                  aria-label={`${n.name} — ${said}`}
                 >
                   <rect width={NW} height={NH} rx={10} className="g-box" />
                   <rect width={5} height={NH - 20} x={0} y={10} rx={2.5} className="g-stripe" />
@@ -171,11 +191,11 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
                     {n.name}
                   </text>
                   <text x={16} y={49} className="g-cost">
-                    {state === 'owned' ? '획득함' : n.isOrigin ? '다른 발원' : `◆ ${cost}`}
+                    {state === 'owned' ? (isArmed(n) ? '준비됨' : '획득함') : n.isOrigin ? '다른 발원' : `◆ ${cost}`}
                   </text>
                   <text x={NW - 12} y={49} className="g-tier" textAnchor="end">
                     {BRANCH_NAME[n.branch]}
-                    {n.tier === 4 ? ' · 추측' : ''}
+                    {n.reality === 'hypo' || n.tier === 4 ? ' · 가설' : ''}
                   </text>
                 </g>
               );
@@ -183,13 +203,13 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
           </svg>
         </div>
 
-        <aside className={`graph-detail${more ? ' more' : ''}`}>
+        <aside ref={detailRef} className={`graph-detail${more ? ' more' : ''}`}>
           {!sel && (
             <div className="detail-empty">
-              <h3>특성을 눌러 보세요</h3>
+              <h3>{fam === 'bio' ? '특성을' : '노드를'} 눌러 보세요</h3>
               <ul className="keys">
                 <li>
-                  <i className="key k-open" /> 지금 살 수 있음
+                  <i className="key k-open" /> 지금 얻을 수 있음
                 </li>
                 <li>
                   <i className="key k-owned" /> 획득함
@@ -198,11 +218,11 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
                   <i className="key k-short" /> 통찰이 모자람
                 </li>
                 <li>
-                  <i className="key k-locked" /> 먼저 필요한 특성 있음
+                  <i className="key k-locked" /> 먼저 필요한 {fam === 'bio' ? '특성' : '노드'} 있음
                 </li>
               </ul>
               <p className="dim">
-                통찰 <i className="gem" /> 은 새 취약점을 발견할 때 쌓입니다. 「추측」 특성은 개연성을 깎습니다.
+                통찰 <i className="gem" />은 새 취약점을 발견할 때 쌓입니다. 「가설」 {fam === 'bio' ? '특성은' : '노드는'} 개연성을 깎습니다.
               </p>
             </div>
           )}
@@ -210,7 +230,13 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
             <div className={`detail b-${sel.branch}`}>
               <div className="detail-tags">
                 <span className="tag branch">{BRANCH_NAME[sel.branch]}</span>
-                <span className="tag">{TIER_NAME[sel.tier]}</span>
+                {sel.reality ? (
+                  <span className={`reality r-${sel.reality}`} title={REALITY_DESC[sel.reality]}>
+                    {REALITY_LABEL[sel.reality]}
+                  </span>
+                ) : (
+                  <span className="tag">{TIER_NAME[sel.tier]}</span>
+                )}
               </div>
               <div className="detail-head">
                 <h3>{sel.name}</h3>
@@ -224,11 +250,15 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
                 {effectLines(content, sel.id).map((line) => (
                   <li key={line}>{line}</li>
                 ))}
-                {(sel.exposure ?? 0) > 0 && <li>획득 즉시 노출 +{sel.exposure}</li>}
+                {(sel.exposure ?? 0) > 0 && (
+                  <li>
+                    얻는 즉시: {exposureName(fam)} +{sel.exposure}
+                  </li>
+                )}
                 {plaus > 0 && (
                   <li className="minus">
                     개연성 −{plaus}
-                    {sel.tier === 4 && world.t4Count > 0 ? ' (추측을 겹쳐 더 깎임)' : ''}
+                    {sel.tier === 4 && world.t4Count > 0 ? ' (가설을 겹쳐 더 깎임)' : ''}
                   </li>
                 )}
               </ul>
@@ -247,17 +277,20 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
                 <small>인류의 대비</small>
                 {sel.counter}
               </div>
+              {sel.basis && <p className="basis">근거 · {sel.basis}</p>}
               <div className="detail-buy">
                 {selState.state === 'owned' ? (
                   <div className="detail-owned">
-                    <Icon name="check" size={18} /> 획득함
+                    <Icon name="check" size={18} /> {isArmed(sel) ? '준비됨 · 「배신의 순간」에 시작합니다' : '획득함'}
                   </div>
                 ) : (
                   <>
                     <button className="btn primary big" disabled={selState.state !== 'open'} onClick={() => onBuy(sel.id)}>
                       획득 · 통찰 <i className="gem" /> {selState.cost}
                     </button>
-                    {selState.reason && <div className="detail-why">{REASON[selState.reason]}</div>}
+                    {selState.reason && (
+                      <div className="detail-why">{selState.reason === 'locked' ? lockText(content, world, sel) : REASON[selState.reason]}</div>
+                    )}
                   </>
                 )}
               </div>

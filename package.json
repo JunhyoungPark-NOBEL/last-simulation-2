@@ -1,8 +1,8 @@
 {
-  "name": "last-simulation",
+  "name": "last-simulation-2",
   "private": true,
-  "version": "0.1.0",
-  "description": "《라스트시뮬레이션》 — 0~1단계: 시뮬레이션 코어 + 생물 계열 수직 단면",
+  "version": "2.0.0",
+  "description": "《라스트시뮬레이션 2》 — 역병·반역·전쟁 스테이지, 실시간 방어선, 보급·강화",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -26,6 +26,7 @@
   },
   "devDependencies": {
     "@capacitor/android": "9.0.0",
+    "@capacitor/app": "9.0.2",
     "@capacitor/cli": "9.0.0",
     "@capacitor/core": "9.0.0",
     "@types/d3-geo": "^3.1.0",

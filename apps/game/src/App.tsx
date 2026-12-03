@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { playMusic, setIntensity } from './audio';
 import { Tutorial } from './components/Tutorial';
-import { EarthScreen } from './screens/Earth';
+import { DefenseScreen } from './screens/Defense';
 import { Play } from './screens/Play';
 import { Result } from './screens/Result';
 import { Setup } from './screens/Setup';
@@ -11,9 +11,10 @@ export function App() {
   const version = useSession();
 
   // 화면에 맞는 곡. 판 안에서는 긴장도가 곡을 짙게 만든다
+  const fam = S.world?.cfg.family ?? 'bio';
   useEffect(() => {
-    playMusic(S.screen === 'play' ? 'bio' : S.screen === 'earth' ? 'defense' : S.screen === 'result' ? 'off' : 'menu');
-  }, [S.screen]);
+    playMusic(S.screen === 'play' ? fam : S.screen === 'defense' ? 'defense' : S.screen === 'result' ? 'off' : 'menu');
+  }, [S.screen, fam]);
   useEffect(() => {
     const w = S.world;
     if (S.screen !== 'play' || !w) return;
@@ -26,8 +27,8 @@ export function App() {
         <Play version={version} />
       ) : S.screen === 'result' ? (
         <Result />
-      ) : S.screen === 'earth' ? (
-        <EarthScreen version={version} />
+      ) : S.screen === 'defense' ? (
+        <DefenseScreen />
       ) : (
         <Setup />
       )}

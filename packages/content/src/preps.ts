@@ -21,8 +21,8 @@ export const preps: Record<PrepId, PrepDef> = {
   },
   current: {
     id: 'current',
-    name: '현재의 세계',
-    blurb: '지금 우리가 가진 만큼의 대비. 부유한 권역은 버티고, 나머지는 운에 맡깁니다.',
+    name: '지금의 세계',
+    blurb: '지금 우리가 갖춘 만큼의 대비입니다. 부유한 권역은 버티고, 나머지는 운에 맡깁니다.',
     prevent: { high: 0.45, mid: 0.25, low: 0.1 },
     respond: { high: 0.55, mid: 0.35, low: 0.2 },
     resilience: { high: 0.4, mid: 0.3, low: 0.2 },
@@ -35,7 +35,7 @@ export const preps: Record<PrepId, PrepDef> = {
   awakened: {
     id: 'awakened',
     name: '각성한 세계',
-    blurb: '한 번 크게 데인 뒤의 세계. 감시가 촘촘하고 프로젝트가 빠릅니다.',
+    blurb: '한 번 크게 데인 뒤의 세계. 감시가 촘촘하고 대응이 빠릅니다.',
     prevent: { high: 0.65, mid: 0.45, low: 0.25 },
     respond: { high: 0.65, mid: 0.45, low: 0.3 },
     resilience: { high: 0.5, mid: 0.38, low: 0.27 },

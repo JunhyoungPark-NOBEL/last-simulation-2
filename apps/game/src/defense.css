@@ -1,0 +1,1582 @@
+/*
+ * 살아남기 판 화면.
+ * 지도(캔버스)가 화면 전체를 쓰고, 머리 표시 · 손패 · 다음 웨이브 단추만 그 위에 얹는다.
+ * --free-* 는 지도가 길과 권역을 맞춰 넣을 빈 곳이다 (DefenseMap 이 .def-free 의 크기를 잰다).
+ * 겹침 순서: 지도 < 손패(7) < 띠(8) < 알림(9) < 머리(10) < 안내(11) < 자리 메뉴(12) < 길잡이(13) < 창(30)
+ */
+
+.def {
+  --top-h: 56px;
+  --free-t: calc(var(--top-h) + 8px);
+  --free-b: calc(112px + var(--sab));
+  --free-l: calc(10px + var(--sal));
+  --free-r: calc(10px + var(--sar));
+  --def-bad: #ff5a5a;
+  --def-bad-30: rgba(255, 90, 90, 0.36);
+  --halo: 0 0 3px var(--bg), 0 0 6px var(--bg), 0 0 10px var(--bg);
+  position: fixed;
+  inset: 0;
+  top: var(--sat);
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+:root[data-theme='light'] .def {
+  --def-bad: #c62828;
+  --def-bad-30: rgba(198, 40, 40, 0.3);
+}
+.def-empty {
+  display: grid;
+  place-items: center;
+}
+
+/* ───────── 지도 ───────── */
+
+.def-map {
+  position: absolute;
+  inset: 0;
+}
+.def-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.def-free {
+  position: absolute;
+  top: var(--free-t);
+  bottom: var(--free-b);
+  left: var(--free-l);
+  right: var(--free-r);
+  pointer-events: none;
+  visibility: hidden;
+}
+.def-fit {
+  position: absolute;
+  z-index: 6;
+  right: calc(12px + var(--sar));
+  top: calc(var(--top-h) + 8px);
+  background: var(--glass-strong);
+  border: 1px solid var(--line-2);
+  color: var(--ink);
+  box-shadow: 0 6px 16px var(--shadow);
+}
+
+/* ───────── 머리 표시 ───────── */
+
+.def-top {
+  position: absolute;
+  z-index: 10;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--top-h);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 calc(10px + var(--sar)) 0 calc(4px + var(--sal));
+  background: linear-gradient(180deg, var(--bar-a) 0%, var(--bar-b) 62%, transparent 100%);
+  pointer-events: none;
+}
+.def-top > * {
+  pointer-events: auto;
+}
+.def-pause {
+  color: var(--ink);
+}
+.def-stat {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  line-height: 1.12;
+}
+.def-cap {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-50);
+  white-space: nowrap;
+}
+.def-stat b {
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.def-trust {
+  flex: 1 1 auto;
+  max-width: 230px;
+}
+.def-trust-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.def-trust b {
+  min-width: 2.1ch;
+  color: var(--hum);
+}
+.def-meter {
+  position: relative;
+  flex: 1;
+  min-width: 44px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--ink-15);
+  overflow: hidden;
+}
+.def-meter i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 4px;
+  background: var(--hum);
+  transition: width 0.3s ease;
+}
+.def-meter em {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--bg);
+  opacity: 0.75;
+}
+.def-trust.low b {
+  color: var(--def-bad);
+}
+.def-trust.low .def-meter i {
+  background: var(--def-bad);
+}
+.def-meter.hit {
+  animation: def-hit 0.7s ease;
+}
+@keyframes def-hit {
+  0%,
+  35% {
+    background: var(--def-bad-30);
+    box-shadow:
+      0 0 0 2px var(--def-bad),
+      0 0 14px var(--def-bad);
+  }
+}
+.def-budget {
+  position: relative;
+}
+.def-budget b {
+  color: var(--gold);
+}
+.def-gain {
+  position: absolute;
+  left: 100%;
+  bottom: 2px;
+  margin-left: 4px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--gold);
+  white-space: nowrap;
+  pointer-events: none;
+  animation: def-gain 1.1s ease forwards;
+}
+@keyframes def-gain {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+  20% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+    translate: 0 -12px;
+  }
+}
+.def-wave b small {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-50);
+}
+.def-hard {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--fam-war-15);
+  color: var(--fam-war);
+}
+.def-speed {
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 40px;
+  padding: 0 12px 0 10px;
+  border-radius: 20px;
+  background: var(--glass);
+  border: 1px solid var(--line-2);
+  color: var(--ink-70);
+  font-size: 15px;
+}
+.def-speed b {
+  font-weight: 800;
+}
+.def-speed.s2,
+.def-speed.s3 {
+  color: var(--gold);
+  border-color: var(--gold-50);
+  background: var(--gold-15);
+}
+
+/* ───────── 보스 · 알림 · 띠 ───────── */
+
+.def-boss {
+  position: absolute;
+  z-index: 9;
+  top: calc(var(--top-h) + 2px);
+  left: 50%;
+  translate: -50% 0;
+  width: min(400px, calc(100% - 24px));
+  display: grid;
+  grid-template-columns: auto auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 14px;
+  background: var(--glass-strong);
+  border: 1px solid var(--fam-30);
+  color: var(--fam);
+  box-shadow: 0 6px 20px var(--shadow);
+}
+.def-boss b {
+  font-size: 13.5px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+/* 보스가 오는 레벨은 처음부터 보스 막대 자리를 비우고 지도를 맞춘다 (막대가 건설 자리 · 도착 표시를 덮지 않게).
+   낮은 가로 화면의 --free-t 보다 우선한다 */
+.def.has-boss {
+  --free-t: calc(var(--top-h) + 48px);
+}
+/* 막대에는 누를 것이 없다: 터치 화면에서는 누른 것이 아래 지도에 닿게 한다 (마우스로는 국면 점의 풀이를 본다) */
+@media (hover: none) {
+  .def-boss {
+    pointer-events: none;
+  }
+}
+.def-boss-bar {
+  position: relative;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--ink-15);
+  overflow: hidden;
+}
+.def-boss-bar i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--fam);
+  transition: width 0.2s ease;
+}
+.def-boss-bar em {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--panel);
+}
+/* 국면 점: 지난 국면 · 지금 국면 · 남은 국면 (막아 둔 다음 국면은 금색 점선) */
+.def-boss-ph {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.def-boss-ph i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-30);
+}
+.def-boss-ph i.done {
+  border-color: transparent;
+  background: var(--ink-30);
+}
+.def-boss-ph i.on {
+  width: 11px;
+  height: 11px;
+  border-color: var(--fam);
+  background: var(--fam);
+  box-shadow: 0 0 0 3px var(--fam-30);
+}
+.def-boss-ph i.sealed {
+  border: 1.5px dashed var(--gold);
+}
+
+.def-toasts {
+  position: absolute;
+  z-index: 9;
+  top: calc(var(--top-h) + 4px);
+  left: 50%;
+  translate: -50% 0;
+  width: min(440px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+.def-boss ~ .def-toasts {
+  top: calc(var(--top-h) + 48px);
+}
+.def-toast {
+  max-width: 100%;
+  padding: 6px 14px;
+  border-radius: 16px;
+  background: var(--glass-strong);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 6px 18px var(--shadow);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  animation: def-pop 0.18s ease;
+}
+.def-toast.bad {
+  border-color: var(--def-bad-30);
+  box-shadow:
+    inset 3px 0 0 var(--def-bad),
+    0 6px 18px var(--shadow);
+}
+.def-toast.good {
+  border-color: var(--hum-15);
+  box-shadow:
+    inset 3px 0 0 var(--hum),
+    0 6px 18px var(--shadow);
+}
+
+.def-hint {
+  position: absolute;
+  z-index: 11;
+  top: calc(var(--top-h) + 4px);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 5px 5px 14px;
+  border-radius: 22px;
+  background: var(--glass-strong);
+  border: 1px solid var(--hum);
+  color: var(--hum);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px var(--shadow);
+  /* 안전 영역(노치)을 placeHint 에 알려 준다 (.def-fresh 와 같은 방식) */
+  scroll-margin: 0 var(--sar) 0 var(--sal);
+}
+.def-hint .btn {
+  color: var(--ink);
+}
+/* 위 가운데가 권역 · 이름표 · 보스 막대를 가리면 아래 줄로, 그래도 가리면 옆으로 (Defense.tsx 의 placeHint) */
+.def-hint.low {
+  top: auto;
+  bottom: calc(var(--free-b) + 4px);
+}
+
+.def-banner {
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  top: 36%;
+  translate: -50% -50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  animation: def-banner 1.8s ease forwards;
+}
+.def-banner b {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-shadow: var(--halo);
+}
+.def-banner span {
+  padding: 3px 12px;
+  border-radius: 12px;
+  background: var(--glass-strong);
+  border: 1px solid var(--fam-30);
+  color: var(--fam);
+  font-size: 14px;
+  font-weight: 700;
+}
+@keyframes def-banner {
+  0% {
+    opacity: 0;
+    scale: 0.92;
+  }
+  14% {
+    opacity: 1;
+    scale: 1;
+  }
+  74% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.03;
+  }
+}
+@keyframes def-pop {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+
+/* ───────── 자리 메뉴: 짓기 넷 ───────── */
+
+.def-ring {
+  position: absolute;
+  z-index: 12;
+  width: 0;
+  height: 0;
+}
+.def-opt {
+  --dx: 0px;
+  --dy: 0px;
+  position: absolute;
+  left: calc(var(--dx) - 42px);
+  top: calc(var(--dy) - 27px);
+  width: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  animation: def-pop 0.16s ease backwards;
+}
+.def-opt.o0 {
+  --dx: -50px;
+  --dy: -52px;
+}
+.def-opt.o1 {
+  --dx: 50px;
+  --dy: -52px;
+  animation-delay: 0.03s;
+}
+.def-opt.o2 {
+  --dx: -50px;
+  --dy: 50px;
+  animation-delay: 0.06s;
+}
+.def-opt.o3 {
+  --dx: 50px;
+  --dy: 50px;
+  animation-delay: 0.09s;
+}
+.def-opt-ic {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  margin-bottom: 2px;
+  background: var(--glass-strong);
+  border: 2px solid var(--hum);
+  color: var(--hum);
+  box-shadow: 0 6px 18px var(--shadow-strong);
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+.def-opt-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  text-shadow: var(--halo);
+}
+.def-opt-cost {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--gold);
+  white-space: nowrap;
+  text-shadow: var(--halo);
+}
+.def-opt:hover:not(.off) .def-opt-ic,
+.def-opt:focus-visible .def-opt-ic {
+  background: var(--hum);
+  color: var(--on-hum);
+}
+.def-opt.off .def-opt-ic {
+  border-color: var(--ink-30);
+  color: var(--ink-30);
+}
+.def-opt.off .def-opt-cost {
+  color: var(--ink-50);
+}
+.def-opt.off .def-opt-name {
+  color: var(--ink-50);
+}
+/* 터치로 한 번 누른 것: 사거리를 보여 주고, 한 번 더 누르면 짓는다 */
+.def-opt.armed .def-opt-ic {
+  background: var(--hum);
+  border-color: var(--hum);
+  color: var(--on-hum);
+  box-shadow:
+    0 0 0 4px var(--hum-15),
+    0 6px 18px var(--shadow-strong);
+}
+.def-opt.armed.off .def-opt-ic {
+  background: var(--glass-strong);
+  border-color: var(--ink-50);
+  color: var(--ink-50);
+  box-shadow: 0 6px 18px var(--shadow-strong);
+}
+
+/* ───────── 자리 메뉴: 지은 시설 ───────── */
+
+.def-fac {
+  position: absolute;
+  z-index: 12;
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--glass-strong);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 14px 36px var(--shadow-strong);
+  animation: def-pop 0.16s ease;
+}
+.def-fac header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.def-fac-ic {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--hum);
+  color: var(--hum);
+}
+.def-fac-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.def-fac-title b {
+  font-size: 15px;
+}
+.def-fac-title small {
+  font-size: 11.5px;
+  color: var(--ink-50);
+}
+.def-fac-line {
+  padding: 0 2px;
+  font-size: 12.5px;
+  color: var(--ink-70);
+}
+.def-fac-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 6px 12px;
+  border-radius: 12px;
+  text-align: left;
+  background: var(--panel-2);
+  border: 1px solid var(--line-2);
+}
+.def-fac-btn:hover:not(.off) {
+  background: var(--panel-3);
+}
+.def-fac-btn > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.def-fac-btn b {
+  font-size: 13.5px;
+}
+.def-fac-btn small {
+  font-size: 11px;
+  color: var(--ink-50);
+}
+.def-fac-btn em {
+  flex: none;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--gold);
+  white-space: nowrap;
+}
+.def-fac-btn.up {
+  border-color: var(--hum);
+}
+.def-fac-btn.up > .icon {
+  color: var(--hum);
+}
+.def-fac-btn.sell > .icon {
+  color: var(--ink-50);
+}
+.def-fac-btn.off {
+  opacity: 0.55;
+}
+/* 터치로 한 번 누른 강화: 올린 뒤의 사거리가 지도에 금색 점선으로 보인다. 한 번 더 누르면 올린다 */
+.def-fac-btn.up.armed {
+  background: var(--hum-15);
+  box-shadow: 0 0 0 3px var(--hum-15);
+}
+.def-fac-max {
+  font-size: 12px;
+  color: var(--ink-50);
+  text-align: center;
+}
+
+/* ───────── 손패 · 수호자 · 지도자 ───────── */
+
+.def-dock {
+  position: absolute;
+  z-index: 7;
+  left: calc(10px + var(--sal));
+  right: calc(112px + var(--sar));
+  bottom: calc(10px + var(--sab));
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+  gap: 8px 14px;
+  pointer-events: none;
+}
+.def-team,
+.def-hand {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+}
+.def-under {
+  max-width: 78px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink-70);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: var(--halo);
+}
+.def-cd {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+  text-shadow: var(--halo);
+  pointer-events: none;
+}
+
+.def-guard {
+  position: relative;
+  width: 66px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.def-portrait {
+  --cd: 0;
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--hum);
+  background: radial-gradient(circle at 50% 32%, var(--panel-3), var(--panel) 72%);
+  border: 2px solid var(--hum);
+  box-shadow: 0 6px 18px var(--shadow);
+}
+.def-portrait::after {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 50%;
+  background: conic-gradient(var(--dim) calc(var(--cd) * 360deg), transparent 0);
+  pointer-events: none;
+}
+.def-portrait[aria-disabled='true'] > .icon {
+  opacity: 0.4;
+}
+.def-guard.ready .def-portrait {
+  animation: def-ready 2.4s ease-in-out infinite;
+}
+@keyframes def-ready {
+  50% {
+    box-shadow:
+      0 0 0 5px var(--hum-15),
+      0 6px 18px var(--shadow);
+  }
+}
+.def-guard.away .def-portrait {
+  border-style: dashed;
+  border-color: var(--ink-30);
+  color: var(--ink-30);
+}
+.def-guard.moving .def-portrait {
+  border-color: var(--gold);
+  box-shadow:
+    0 0 0 4px var(--gold-15),
+    0 6px 18px var(--shadow);
+}
+.def-move {
+  position: absolute;
+  top: -9px;
+  right: -9px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--glass-strong);
+  border: 1px solid var(--line-2);
+  color: var(--ink-70);
+  box-shadow: 0 3px 8px var(--shadow);
+}
+/* 누르는 곳은 바깥쪽(위 · 오른쪽)으로만 넓힌다: 초상(기술)을 가리지 않게 */
+.def-move::before {
+  content: '';
+  position: absolute;
+  inset: -6px -6px 0 0;
+}
+.def-move:hover {
+  color: var(--ink);
+}
+.def-guard.moving .def-move {
+  background: var(--gold);
+  border-color: transparent;
+  color: var(--on-gold);
+}
+.def-leader .def-portrait {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.def-leader.ready .def-portrait {
+  animation-name: def-ready-gold;
+}
+@keyframes def-ready-gold {
+  50% {
+    box-shadow:
+      0 0 0 5px var(--gold-15),
+      0 6px 18px var(--shadow);
+  }
+}
+.def-left {
+  position: absolute;
+  z-index: 2;
+  right: -3px;
+  bottom: -3px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--gold);
+  color: var(--on-gold);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.def-card {
+  --cd: 0;
+  width: 66px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.def-card-ic {
+  position: relative;
+  width: 50px;
+  height: 56px;
+  border-radius: 13px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--gold);
+  background: linear-gradient(180deg, var(--panel-3), var(--panel));
+  border: 1.5px solid var(--gold-50);
+  box-shadow: 0 6px 18px var(--shadow);
+}
+.def-card-ic::after {
+  content: '';
+  position: absolute;
+  inset: -30%;
+  background: conic-gradient(var(--dim) calc(var(--cd) * 360deg), transparent 0);
+  pointer-events: none;
+}
+.def-card.ready .def-card-ic {
+  border-color: var(--gold);
+  box-shadow:
+    0 0 0 3px var(--gold-15),
+    0 6px 18px var(--shadow);
+}
+.def-card[aria-disabled='true'] .def-card-ic > .icon {
+  opacity: 0.4;
+}
+
+/* ───────── 다음 웨이브 ───────── */
+
+.def-next-wrap {
+  position: absolute;
+  z-index: 7;
+  right: calc(14px + var(--sar));
+  bottom: calc(8px + var(--sab));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.def-next {
+  position: relative;
+  width: 70px;
+  height: 70px;
+  margin-top: 7px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--on-hum);
+  background: var(--hum);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 8px 24px var(--shadow-strong);
+}
+.def-next:hover {
+  filter: brightness(1.07);
+}
+.def-next:active {
+  transform: translateY(1px);
+}
+.def-next .def-next-ring {
+  position: absolute;
+  inset: -7px;
+  width: calc(100% + 14px);
+  height: calc(100% + 14px);
+  rotate: -90deg;
+  pointer-events: none;
+}
+.def-next .track {
+  fill: none;
+  stroke: var(--ink-15);
+  stroke-width: 3;
+}
+.def-next .prog {
+  fill: none;
+  stroke: var(--gold);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.15s linear;
+}
+.def-next.first {
+  animation: def-next-pulse 1.8s ease-in-out infinite;
+}
+@keyframes def-next-pulse {
+  50% {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.35),
+      0 0 0 9px var(--hum-15),
+      0 8px 24px var(--shadow-strong);
+  }
+}
+.def-next-cap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+  text-shadow: var(--halo);
+  white-space: nowrap;
+}
+.def-next-cap b {
+  font-size: 12.5px;
+}
+.def-next-cap span {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--gold);
+}
+
+/* ───────── 새 위협 ───────── */
+
+/*
+ * 자리는 화면이 정한다 (Defense.tsx 의 placeFresh): 건설 자리 · 수호자 · 다음 웨이브 단추 · 손패를 가리지 않는 곳.
+ * scroll-margin 은 배치에 쓰이지 않는 속성이라, 안전 영역(노치)을 placeFresh 에 알려 주는 데 쓴다.
+ */
+.def-fresh {
+  position: absolute;
+  z-index: 8;
+  left: 0;
+  top: 0;
+  width: min(340px, calc(100% - 24px));
+  padding: 9px 40px 10px 14px;
+  border-radius: 14px;
+  background: var(--glass-strong);
+  border: 1px solid var(--fam-30);
+  box-shadow: 0 8px 24px var(--shadow);
+  pointer-events: auto;
+  scroll-margin: 0 var(--sar) var(--sab) var(--sal);
+  animation: def-pop 0.2s ease;
+}
+/* 자리가 모자라면 설명을 접는다 */
+.def-fresh.compact {
+  padding-top: 7px;
+  padding-bottom: 7px;
+}
+.def-fresh.compact p {
+  display: none;
+}
+.def-fresh-tag {
+  margin-right: 6px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--fam);
+}
+.def-fresh b {
+  font-size: 14px;
+}
+.def-fresh p {
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--ink-70);
+}
+.def-fresh .icon-btn {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+/* ───────── 길잡이 ───────── */
+
+/* 말풍선의 글에는 누를 것이 없다: 누른 것은 아래 지도(건설 자리 · 수호자)에 닿고, 닫기 단추만 받는다 */
+.def-coach {
+  --ax: 50%;
+  --ay: 50%;
+  position: absolute;
+  z-index: 13;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 9px 4px 9px 14px;
+  border-radius: 14px;
+  background: var(--tut-bg);
+  border: 1px solid var(--gold-50);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  box-shadow: 0 10px 30px var(--shadow-strong);
+  pointer-events: none;
+  scroll-margin: 0 var(--sar) var(--sab) var(--sal);
+  animation: def-pop 0.2s ease;
+}
+.def-coach > span {
+  flex: 1;
+}
+.def-coach .icon-btn {
+  pointer-events: auto;
+}
+.def-coach::after {
+  content: '';
+  position: absolute;
+  left: var(--ax);
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  background: var(--tut-bg);
+  border: solid var(--gold-50);
+  border-width: 0 1px 1px 0;
+  rotate: 45deg;
+}
+/* 첫 단계의 화살표: 자리는 Defense.tsx 의 placeCoach 가 고른다 (위 · 아래는 --ax, 옆은 --ay) */
+.def-coach.above::after {
+  bottom: -7px;
+}
+.def-coach.below::after {
+  top: -7px;
+  border-width: 1px 0 0 1px;
+}
+.def-coach.left::after,
+.def-coach.right::after {
+  top: var(--ay);
+  margin: -6px 0 0;
+  rotate: -45deg;
+}
+.def-coach.left::after {
+  left: auto;
+  right: -7px;
+}
+.def-coach.right::after {
+  left: -7px;
+  border-width: 1px 0 0 1px;
+}
+.def-coach.c1 {
+  right: calc(12px + var(--sar));
+  bottom: calc(176px + var(--sab));
+  width: min(250px, calc(100% - 24px));
+}
+.def-coach.c1::after {
+  left: auto;
+  right: 36px;
+  bottom: -7px;
+}
+.def-coach.c2 {
+  left: calc(10px + var(--sal));
+  bottom: calc(108px + var(--sab));
+  width: min(240px, calc(100% - 24px));
+}
+.def-coach.c2::after {
+  left: 38px;
+  bottom: -7px;
+}
+
+/* ───────── 창: 규범 · 결과 ───────── */
+
+.def-modal {
+  position: absolute;
+  z-index: 30;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal));
+  background: var(--scrim);
+  overflow: auto;
+  animation: fade 0.2s ease;
+}
+.def-norms {
+  width: min(780px, 100%);
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+.def-norms h2 {
+  font-size: 20px;
+  text-shadow: var(--halo);
+}
+.def-norms > p {
+  font-size: 13px;
+  text-shadow: var(--halo);
+}
+.def-norm-list {
+  width: 100%;
+  margin-top: 12px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.def-norm {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 150px;
+  padding: 18px 16px 16px;
+  border-radius: 18px;
+  text-align: left;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 14px 40px var(--shadow-strong);
+  animation: def-deal 0.3s ease backwards;
+}
+.def-norm:nth-child(2) {
+  animation-delay: 0.07s;
+}
+.def-norm:nth-child(3) {
+  animation-delay: 0.14s;
+}
+.def-norm:hover {
+  border-color: var(--hum);
+  background: var(--panel-2);
+}
+.def-norm b {
+  font-size: 17px;
+}
+.def-norm span {
+  font-size: 14px;
+  color: var(--ink-70);
+}
+.def-norm small {
+  margin-top: auto;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--sig);
+}
+@keyframes def-deal {
+  from {
+    opacity: 0;
+    translate: 0 16px;
+  }
+}
+
+.def-result {
+  width: min(420px, 100%);
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 22px 20px 18px;
+  border-radius: 22px;
+  text-align: center;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  box-shadow: 0 24px 60px var(--shadow-strong);
+  animation: def-pop 0.25s ease;
+}
+.def-result h2 {
+  font-size: 24px;
+  font-weight: 800;
+}
+.def-result.win h2 {
+  color: var(--hum);
+}
+.def-result.lose h2 {
+  color: var(--sig);
+}
+.def-stars {
+  display: flex;
+  gap: 8px;
+}
+.def-stars i {
+  width: 40px;
+  height: 40px;
+  background: var(--ink-15);
+  clip-path: polygon(50% 0%, 61.8% 35.4%, 97.6% 34.5%, 69% 57.3%, 79.4% 90.5%, 50% 70%, 20.6% 90.5%, 31% 57.3%, 2.4% 34.5%, 38.2% 35.4%);
+}
+.def-stars i.on {
+  background: var(--gold);
+  animation: def-star 0.4s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes def-star {
+  from {
+    scale: 1.8;
+    opacity: 0;
+  }
+}
+.def-result-line {
+  font-size: 14px;
+  color: var(--ink-70);
+}
+.def-result-stats {
+  width: 100%;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.def-result-stats div {
+  padding: 8px 4px;
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+.def-result-stats dt {
+  font-size: 11.5px;
+  color: var(--ink-50);
+}
+.def-result-stats dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+}
+.def-unlocks {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.def-unlocks p {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--gold);
+}
+.def-rewards {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--panel-2);
+  text-align: left;
+}
+.def-rewards:empty {
+  display: none;
+}
+.def-result-btns {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* ───────── 멈춤 ───────── */
+
+.def-scrim {
+  z-index: 40;
+}
+.def-pausesheet .sheet-body {
+  gap: 0;
+}
+.def-pause-lv {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-50);
+}
+.def-pause-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.def-pause-btns .btn {
+  justify-content: flex-start;
+}
+.def-pause-btns .btn.big {
+  justify-content: center;
+}
+.def-ask {
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--panel-2);
+}
+.def-ask p {
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+.def-ask-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.def-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.def-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--panel-2);
+}
+.def-list li > .icon {
+  margin-top: 2px;
+  color: var(--gold);
+}
+.def-list span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.35;
+}
+.def-list b {
+  font-size: 13.5px;
+}
+.def-list small {
+  font-size: 12px;
+  color: var(--ink-50);
+}
+.def-settings-link {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  margin-top: 16px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-50);
+}
+.def-settings-link:hover {
+  color: var(--ink);
+  background: var(--ink-08);
+}
+
+/* ───────── 휴대폰 세로: 규범은 한 줄에 하나 ───────── */
+
+@media (max-width: 620px) and (orientation: portrait) {
+  .def-norm-list {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .def-norm {
+    min-height: 0;
+    padding: 14px 16px;
+    gap: 5px;
+  }
+  .def-top {
+    gap: 9px;
+  }
+  /* 보스 막대 밑으로 알림이 둘 쌓이면 지도 윗줄의 도착 표시를 가린다: 가장 새 알림 하나만 */
+  .def-boss ~ .def-toasts .def-toast:not(:last-child) {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .def-cap {
+    font-size: 10px;
+  }
+  .def-stat b {
+    font-size: 16px;
+  }
+  .def-speed {
+    padding: 0 9px 0 7px;
+  }
+}
+
+/* ───────── 휴대폰 가로: 손패는 왼쪽, 수호자는 오른쪽 ───────── */
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .def {
+    --top-h: 48px;
+    --free-t: calc(var(--top-h) + 4px);
+    --free-b: calc(8px + var(--sab));
+    --free-l: calc(80px + var(--sal));
+    --free-r: calc(100px + var(--sar));
+  }
+  .def-dock {
+    display: contents;
+  }
+  .def-hand {
+    position: absolute;
+    z-index: 7;
+    left: calc(10px + var(--sal));
+    top: calc(50% + var(--top-h) / 2);
+    translate: 0 -50%;
+    flex-direction: column;
+    align-items: center;
+  }
+  .def-team {
+    position: absolute;
+    z-index: 7;
+    right: calc(14px + var(--sar));
+    top: calc(var(--top-h) + 10px);
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .def-under {
+    display: none;
+  }
+  .def-portrait {
+    width: 50px;
+    height: 50px;
+  }
+  .def-guard,
+  .def-card {
+    width: 58px;
+  }
+  .def-card-ic {
+    width: 48px;
+    height: 50px;
+  }
+  .def-next {
+    width: 62px;
+    height: 62px;
+  }
+  .def-next-cap b {
+    display: none;
+  }
+  .def-fresh {
+    width: min(300px, calc(50% - 60px));
+  }
+  /*
+   * 알림은 하나만 (가장 새것), 기본 자리는 아래 가운데. 낮은 가로 화면에서 위쪽 띠는 보스 막대와 지도의 윗줄(이름표)이 쓰고,
+   * 알림 둘이 보스 막대 밑으로 쌓이면 지도 한가운데까지 내려왔다. 아래 가운데는 손패(왼쪽) · 수호자(오른쪽) ·
+   * 다음 웨이브 단추(오른쪽 아래) 사이의 빈 곳이다.
+   */
+  .def-toasts,
+  .def-boss ~ .def-toasts {
+    top: auto;
+    bottom: calc(10px + var(--sab));
+    width: min(420px, calc(100% - 260px - var(--sal) - var(--sar)));
+    scroll-margin: 0 var(--sar) 0 var(--sal);
+  }
+  /* 아래 가운데가 발원 · 이름표를 가리는 판은 옆이나 위 줄로 (Defense.tsx 의 placeToasts) */
+  .def-toasts.up {
+    top: calc(var(--top-h) + 4px);
+    bottom: auto;
+  }
+  .def-boss ~ .def-toasts.up {
+    top: calc(var(--top-h) + 48px);
+  }
+  .def-toast:not(:last-child) {
+    display: none;
+  }
+  .def-coach.c1 {
+    right: calc(96px + var(--sar));
+    bottom: calc(72px + var(--sab));
+  }
+  .def-coach.c1::after {
+    right: -7px;
+    left: auto;
+    bottom: 22px;
+    rotate: -45deg;
+  }
+  .def-coach.c2 {
+    left: auto;
+    right: calc(84px + var(--sar));
+    top: calc(var(--top-h) + 14px);
+    bottom: auto;
+  }
+  .def-coach.c2::after {
+    left: auto;
+    right: -7px;
+    top: 16px;
+    bottom: auto;
+    rotate: -45deg;
+  }
+  .def-banner {
+    top: 46%;
+  }
+  .def-banner b {
+    font-size: 26px;
+  }
+  /* 낮은 가로 화면: 왼쪽에 판정, 오른쪽에 보상과 단추 (스크롤 없이 한눈에) */
+  .def-result {
+    width: min(700px, 100%);
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      'title rwd'
+      'stars rwd'
+      'line rwd'
+      'stats btns'
+      'unl btns';
+    column-gap: 18px;
+    row-gap: 8px;
+    align-items: center;
+    justify-items: center;
+    padding: 16px 18px 14px;
+  }
+  .def-result h2 {
+    grid-area: title;
+  }
+  .def-stars {
+    grid-area: stars;
+  }
+  .def-result-line {
+    grid-area: line;
+  }
+  .def-result-stats {
+    grid-area: stats;
+  }
+  .def-unlocks {
+    grid-area: unl;
+  }
+  .def-rewards {
+    grid-area: rwd;
+    align-self: stretch;
+  }
+  .def-result-btns {
+    grid-area: btns;
+    align-self: end;
+  }
+  .def-stars i {
+    width: 32px;
+    height: 32px;
+  }
+  .def-norm {
+    min-height: 0;
+  }
+}
+
+/* ───────── 넓은 화면 ───────── */
+
+@media (min-width: 900px) and (min-height: 600px) {
+  .def {
+    --top-h: 62px;
+    --free-b: calc(120px + var(--sab));
+    --free-l: calc(24px + var(--sal));
+    --free-r: calc(24px + var(--sar));
+  }
+  .def-top {
+    gap: 22px;
+    padding-left: calc(10px + var(--sal));
+    padding-right: calc(18px + var(--sar));
+  }
+  .def-stat b {
+    font-size: 20px;
+  }
+  .def-dock {
+    left: calc(18px + var(--sal));
+    bottom: calc(16px + var(--sab));
+    gap: 10px 22px;
+  }
+  .def-next-wrap {
+    right: calc(22px + var(--sar));
+    bottom: calc(14px + var(--sab));
+  }
+  .def-coach.c1 {
+    right: calc(22px + var(--sar));
+    bottom: calc(134px + var(--sab));
+  }
+  .def-coach.c2 {
+    left: calc(18px + var(--sal));
+    bottom: calc(116px + var(--sab));
+  }
+}
+
+/* ───────── 움직임 줄이기 ───────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .def-banner,
+  .def-toast,
+  .def-opt,
+  .def-fac,
+  .def-fresh,
+  .def-coach,
+  .def-norm,
+  .def-result,
+  .def-stars i.on,
+  .def-guard.ready .def-portrait,
+  .def-next.first,
+  .def-meter.hit,
+  .def-gain {
+    animation: none;
+  }
+}

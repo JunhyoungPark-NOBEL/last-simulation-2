@@ -311,6 +311,8 @@ export interface StageDef {
   title: string;
   /** 공략의 핵심 한두 문장 */
   concept: string;
+  /** 펼쳤을 때 보이는 긴 공략 설명 (없어도 된다) */
+  detail?: string;
   /** 출발지의 특징 (화면에 짧게) */
   traits: string[];
   /** 깨려면 닿아야 할 결말 */
@@ -330,6 +332,8 @@ export interface StageMods extends AiStageMods, WarStageMods {
   projectSpeed?: number;
   /** 감시 배율 */
   detection?: number;
+  /** 사회적 신뢰 배율 (역병): 모든 권역의 순응과 접종 의향에 곱한다. 1 = 기본 */
+  publicTrust?: number;
   /** 관측 기간 (일) */
   horizon?: number;
   /** 시작 경보 단계 (보스 스테이지: 처음부터 경계 중) */
@@ -480,6 +484,10 @@ export interface RegionState {
   peakI: number;
   wave: number;
   wavePeak: number;
+  /** 역병: 이 권역이 지금 거는 방역 단계 (0~4). 올릴 때는 함께, 풀 때는 권역마다 따로 (옛 저장에는 없을 수 있다) */
+  measureLevel: number;
+  /** 역병: 걸린 조치보다 상황이 가벼운 날이 이어진 일수. 30일이 차면 한 단계 푼다 */
+  calmDays: number;
 }
 
 export interface RefugeState {
@@ -515,6 +523,12 @@ export interface HumanityState {
   eradication: boolean;
   driftCount: number;
   variantPending: boolean;
+  /** 첫 보고를 덮으면 이 틱 전까지 경보가 오르지 않는다 (-1 = 없음, 옛 저장에는 없을 수 있다) */
+  alertHold: number;
+  /** 첫 보고 사건이 열린 틱 (-1 = 아직) */
+  reportAt: number;
+  /** 어느 권역이든 처음으로 봉쇄를 푼 틱 (-1 = 아직) */
+  liftAt: number;
 }
 
 export type LogKind =

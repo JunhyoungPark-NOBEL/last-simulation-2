@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { canPurchase, cloneWorld, createWorld, judge, nodeCost, purchase, step, alive } from '@lr/sim-core';
+import { canPurchase, choose, cloneWorld, createWorld, judge, nodeCost, purchase, step, alive } from '@lr/sim-core';
 import type { RunConfig, World } from '@lr/sim-core';
 import { content, validateContent } from './index';
 
 const cfg: RunConfig = { seed: 2031, prep: 'current', originId: 'O1', startRegion: 'af_e' };
 
+/** n 틱 진행. 선택 사건(역병의 첫 보고)이 걸리면 첫 선택지로 답하고 계속한다 */
 function run(w: World, n: number): void {
-  for (let i = 0; i < n && !w.ended; i++) step(w, content);
+  for (let i = 0; i < n && !w.ended; i++) {
+    if (w.event) choose(w, content, w.event.choices[0].id);
+    step(w, content);
+  }
 }
 
 describe('콘텐츠 스키마', () => {

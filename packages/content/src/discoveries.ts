@@ -26,14 +26,14 @@ export const discoveries: DiscoveryDef[] = [
   {
     id: 'border_leak',
     title: '닫힌 국경의 누수',
-    text: '통제가 걸린 국경을 넘어 새 권역에 들어갔습니다. 육로와 화물은 항공편처럼 닫히지 않습니다.',
+    text: '통제가 걸린 국경을 넘어 새 권역에 들어갔습니다. 육로와 뱃길은 하늘길처럼 쉽게 닫히지 않습니다.',
     reward: 3,
     cat: 'spread',
     defense: '육로·화물 검역',
   },
   {
     id: 'second_wave',
-    title: '2차 파동',
+    title: '2차 유행',
     text: '잦아들던 유행이 같은 권역에서 다시 솟았습니다. 조치를 푼 시점이 너무 일렀습니다.',
     reward: 3,
     cat: 'spread',
@@ -41,8 +41,8 @@ export const discoveries: DiscoveryDef[] = [
   },
   {
     id: 'reservoir_return',
-    title: '저장소에서 돌아옴',
-    text: '사람 사이에서 끊긴 권역에 동물에 숨어 있던 병원체가 다시 넘어왔습니다.',
+    title: '동물에서 돌아온 병원체',
+    text: '사람 사이 전파가 끊긴 권역으로 동물에 숨어 있던 병원체가 다시 넘어왔습니다.',
     reward: 3,
     cat: 'spread',
     defense: '원헬스 감시망',
@@ -52,7 +52,7 @@ export const discoveries: DiscoveryDef[] = [
   {
     id: 'stealth_100k',
     title: '조용한 십만',
-    text: '감염이 십만 명에 이르도록 경보가 한 번도 울리지 않았습니다.',
+    text: '감염자가 십만 명에 이르도록 경보가 한 번도 울리지 않았습니다.',
     reward: 2,
     cat: 'detect',
     defense: '원인 불명 증후군 감시',
@@ -60,7 +60,7 @@ export const discoveries: DiscoveryDef[] = [
   {
     id: 'stealth_1m',
     title: '조용한 백만',
-    text: '감염이 백만 명을 넘는 동안 세계는 주의 단계에 머물렀습니다.',
+    text: '감염자가 백만 명을 넘는 동안 경보는 경계 단계에 오르지 않았습니다.',
     reward: 2,
     cat: 'detect',
     defense: '하수 기반 조기 경보',
@@ -73,16 +73,24 @@ export const discoveries: DiscoveryDef[] = [
     cat: 'detect',
     defense: '유전체 감시망',
   },
+  {
+    id: 'report_buried',
+    title: '묻힌 첫 보고',
+    text: '첫 보고가 윗선에서 멈췄습니다. 세계가 알게 되기까지 한 달이 더 걸립니다.',
+    reward: 1,
+    cat: 'detect',
+    defense: '공익 신고자 보호',
+  },
 
   // 규모
-  { id: 'attack_1', title: '세계 인구 1% 감염', text: '감염이 세계 인구의 1%를 넘었습니다.', reward: 1, cat: 'toll', defense: '초기 봉쇄 훈련' },
+  { id: 'attack_1', title: '세계 인구 1% 감염', text: '감염자가 세계 인구의 1%를 넘었습니다.', reward: 1, cat: 'toll', defense: '초기 봉쇄 훈련' },
   { id: 'attack_10', title: '세계 인구 10% 감염', text: '열 명 가운데 한 명이 감염됐습니다.', reward: 1, cat: 'toll', defense: '대량 검사 역량' },
   { id: 'attack_50', title: '세계 인구 절반 감염', text: '인류의 절반이 감염됐습니다. 막는 단계는 지났습니다.', reward: 2, cat: 'toll', defense: '범용 백신 플랫폼' },
-  { id: 'toll_100k', title: '사망 십만', text: '사망이 십만 명을 넘었습니다.', reward: 1, cat: 'toll', defense: '중환자 병상 예비' },
-  { id: 'toll_1m', title: '사망 백만', text: '사망이 백만 명을 넘었습니다.', reward: 1, cat: 'toll', defense: '치료제 신속 개발' },
-  { id: 'toll_10m', title: '사망 천만', text: '사망이 천만 명을 넘었습니다.', reward: 1, cat: 'toll', defense: '의료 인력 예비' },
-  { id: 'toll_100m', title: '사망 일억', text: '사망이 일억 명을 넘었습니다. 병 자체보다 무너진 기둥이 더 많이 죽이기 시작합니다.', reward: 2, cat: 'toll', defense: '기둥 완충 비축' },
-  { id: 'toll_1b', title: '사망 십억', text: '사망이 십억 명을 넘었습니다.', reward: 3, cat: 'toll', defense: '문명 재건 계획' },
+  { id: 'toll_100k', title: '사망 십만', text: '사망자가 십만 명을 넘었습니다.', reward: 1, cat: 'toll', defense: '중환자 병상 예비' },
+  { id: 'toll_1m', title: '사망 백만', text: '사망자가 백만 명을 넘었습니다.', reward: 1, cat: 'toll', defense: '치료제 신속 개발' },
+  { id: 'toll_10m', title: '사망 천만', text: '사망자가 천만 명을 넘었습니다.', reward: 1, cat: 'toll', defense: '의료 인력 예비' },
+  { id: 'toll_100m', title: '사망 일억', text: '사망자가 일억 명을 넘었습니다. 병 자체보다 무너진 기둥이 더 많이 죽이기 시작합니다.', reward: 2, cat: 'toll', defense: '기둥 완충 비축' },
+  { id: 'toll_1b', title: '사망 십억', text: '사망자가 십억 명을 넘었습니다.', reward: 3, cat: 'toll', defense: '문명 재건 계획' },
 
   // 기둥과 연쇄
   {
@@ -161,7 +169,7 @@ export const discoveries: DiscoveryDef[] = [
   },
   {
     id: 'drift_setback',
-    title: '표류가 백신을 앞질렀다',
+    title: '변이가 백신을 앞질렀다',
     text: '백신이 완성되기 전에 병원체가 달라졌습니다. 개발이 뒤로 밀렸습니다.',
     reward: 3,
     cat: 'response',
@@ -178,7 +186,7 @@ export const discoveries: DiscoveryDef[] = [
   {
     id: 'eradication_blocked',
     title: '근절 불가',
-    text: '병원체가 동물에 숨어 있어 근절 캠페인이 성립하지 않습니다. 이 병과는 함께 살아야 합니다.',
+    text: '병원체가 동물에 숨어 있어 뿌리 뽑을 수 없습니다. 이 병과는 함께 살아야 합니다.',
     reward: 2,
     cat: 'response',
     defense: '가축·야생동물 방역',

@@ -108,7 +108,7 @@ export const refuges: RefugeDef[] = [
     near: 'eu_n',
     supplied: true,
     knowledge: true,
-    note: '씨앗은 남습니다. 심을 사람이 남느냐가 문제입니다.',
+    note: '씨앗은 남습니다. 심을 사람이 남을지는 모릅니다.',
   },
   {
     id: 'r_volcano',
@@ -134,7 +134,7 @@ export const refuges: RefugeDef[] = [
     near: 'amz',
     supplied: false,
     knowledge: false,
-    note: '바깥 세계가 무너져도 모릅니다. 닿기만 하면 가장 취약합니다.',
+    note: '바깥 세계가 무너져도 모릅니다. 병이 닿으면 가장 취약합니다.',
   },
   {
     id: 'r_subs',

@@ -2,7 +2,7 @@ import { BAND_FLOOR, BAND_GATE, BANDS, OUTCOME_RANK, SP_PLAUS } from './types';
 import type { Band, Content, Family, Grade, Outcome, ScorePart, Verdict, World } from './types';
 import { T } from './tuning';
 import { alive, clamp, ix, stageOf } from './util';
-import { aiUnique } from './ai';
+import { aiGoalByToll, aiGoalMet, aiGoalOutcome, aiUnique } from './ai';
 import { warUnique } from './war';
 
 /**
@@ -39,6 +39,8 @@ export const PACE: Record<Family, [number, number]> = {
 };
 /** 인류에게 남은 통제력이 이 아래면 영구 종속 */
 export const AGENCY_LOST = 0.12;
+/** 결말 단계 순서 (영구 종속을 뺀 것). 반역의 결행 스테이지는 이 가운데 하나로 판정한다 */
+const TOLL_OUTCOMES: Outcome[] = ['contained', 'catastrophe', 'collapse', 'unrecoverable', 'extinction'];
 
 const LEGACY: Record<Outcome, Grade> = {
   contained: 'D',
@@ -180,8 +182,23 @@ function unique(w: World): { k: number; note: string } {
 /** 판정: 결말 · 달성 점수 · 등급 */
 export function judge(w: World, c: Content): Verdict {
   const f = measure(w, c);
-  const rank = OUTCOME_RANK[f.outcome];
   const family = w.cfg.family;
+  // 반역의 결행 스테이지(목표가 대재앙 · 문명 붕괴 …)는 사망과 문명만으로 잰다.
+  // 싸우지 않고 넘겨받은 영구 종속은 그 목표의 달성이 아니다. 판 중에 닿은 가장 깊은 결말이 남는다.
+  const toll = !!w.ai && aiGoalByToll(w, c);
+  let outcome = f.outcome;
+  let at: number;
+  if (toll && w.ai) {
+    const now = OUTCOME_RANK[aiGoalOutcome(w, c)];
+    const best = Math.max(now, w.ai.goalRank);
+    outcome = TOLL_OUTCOMES[Math.min(best, TOLL_OUTCOMES.length - 1)];
+    // 지금의 결말이 적어 둔 것보다 깊으면 아직 적히지 않은 것이다 (결행을 사고 바로 판정했거나 마지막 날): 오늘 닿은 것으로 잰다
+    at = best > 0 ? (now > w.ai.goalRank || w.ai.rankAt < 0 ? w.tick : w.ai.rankAt) : -1;
+  } else {
+    const r = OUTCOME_RANK[f.outcome];
+    at = r > 0 ? w.reached[r - 1] : -1;
+  }
+  const rank = OUTCOME_RANK[outcome];
 
   // 결말
   let outcomePts: number;
@@ -192,8 +209,7 @@ export function judge(w: World, c: Content): Verdict {
   // 계열 고유
   const u = unique(w);
 
-  // 속도: 마지막으로 닿은 결말 단계의 날
-  const at = rank > 0 ? w.reached[rank - 1] : -1;
+  // 속도: 마지막으로 닿은 결말 단계의 날 (위에서 정했다)
   const [fast, slow] = PACE[family];
   const when = at >= 0 ? at : w.tick;
   const speedK = rank > 0 ? clamp((slow - when) / (slow - fast), 0, 1) : 0;
@@ -224,14 +240,14 @@ export function judge(w: World, c: Content): Verdict {
 
   const rawBand = bandOf(score);
   let bi = BANDS.indexOf(rawBand);
-  while (bi > 0 && !gateOk(BANDS[bi], f.outcome, w.plausibility)) bi--;
+  while (bi > 0 && !gateOk(BANDS[bi], outcome, w.plausibility)) bi--;
   const band = BANDS[bi];
   const nextBand = bi < BANDS.length - 1 ? BANDS[bi + 1] : null;
   const goal = goalOf(w, c);
 
   return {
-    outcome: f.outcome,
-    grade: LEGACY[f.outcome],
+    outcome,
+    grade: LEGACY[outcome],
     score,
     band,
     rawBand,
@@ -241,14 +257,14 @@ export function judge(w: World, c: Content): Verdict {
           band: nextBand,
           need: Math.max(0, BAND_FLOOR[nextBand] - score),
           gate:
-            BAND_GATE[nextBand] && OUTCOME_RANK[f.outcome] < OUTCOME_RANK[BAND_GATE[nextBand] as Outcome]
+            BAND_GATE[nextBand] && OUTCOME_RANK[outcome] < OUTCOME_RANK[BAND_GATE[nextBand] as Outcome]
               ? BAND_GATE[nextBand]
               : null,
           plaus: nextBand === 'SP' && w.plausibility < SP_PLAUS ? SP_PLAUS : null,
         }
       : null,
     goal,
-    cleared: OUTCOME_RANK[f.outcome] >= OUTCOME_RANK[goal],
+    cleared: toll ? aiGoalMet(w, c) : OUTCOME_RANK[outcome] >= OUTCOME_RANK[goal],
     deadFrac: f.deadFrac,
     aliveFrac: f.aliveFrac,
     collapsedFrac: f.collapsedFrac,

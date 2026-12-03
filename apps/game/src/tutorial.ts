@@ -1,4 +1,6 @@
-import { S, setConfig, startRun, touch, watch } from './session';
+import type { RunConfig } from '@lr/sim-core';
+import { frontierStage } from './codex';
+import { S, selectStage, setConfig, startRun, touch, watch } from './session';
 import type { Session } from './session';
 
 /**
@@ -6,7 +8,7 @@ import type { Session } from './session';
  * 실제 한 판 위에서 화면 요소를 하나씩 짚어 준다. 설명 단계에서는 시간을 멈추고,
  * 행동 단계에서는 플레이어가 직접 누를 때까지 기다린다.
  */
-const KEY = 'lr.tutorial.v1';
+const KEY = 'ls2.tutorial';
 /** 튜토리얼에서 처음 사게 하는 특성 */
 const FIRST = 'S1';
 
@@ -17,6 +19,8 @@ export interface TutStep {
   target?: string;
   /** 가리킬 요소가 스크롤 영역 안에 있으면 보이는 곳으로 끌어온다 */
   scroll?: boolean;
+  /** 말풍선이 덮지 말아야 할 자리 (CSS 선택자). 말풍선을 그 밖 — 아래 판이면 위, 오른쪽 기둥이면 왼쪽 — 에 둔다 */
+  clear?: string;
   title: string;
   body: string;
   /** 있으면 '행동 단계': 이 조건이 참이 될 때까지 플레이어의 조작을 기다린다. 없으면 '다음' 버튼으로 넘긴다. */
@@ -37,14 +41,14 @@ export const STEPS: TutStep[] = [
     id: 'intro',
     screen: 'play',
     title: '여기서 시작합니다',
-    body: '지구 위의 주황 점이 병원체가 처음 나타난 곳입니다. 당신은 병원체 쪽에서, 인류의 방어가 어디서 뚫리는지 찾아냅니다.',
+    body: '지구 위의 주황 점이 병원체가 처음 나타난 곳입니다. 병원체 편에 서서 인류의 방어가 어디서 뚫리는지 찾아보세요.',
   },
   {
     id: 'open',
     screen: 'play',
     target: '.hud-main.design',
     title: '설계 열기',
-    body: '모아 둔 통찰(◆)로 병원체에 특성을 붙입니다. 이 버튼을 눌러 보세요.',
+    body: '여기서 모아 둔 통찰(◆)로 병원체에 특성을 붙입니다.',
     done: (s) => s.graphOpen || owns(s),
   },
   {
@@ -53,7 +57,7 @@ export const STEPS: TutStep[] = [
     target: `[data-node="${FIRST}"]`,
     scroll: true,
     title: '특성 고르기',
-    body: '금색 테두리가 지금 살 수 있는 특성입니다. 「호흡기 전파」를 눌러 보세요.',
+    body: '테두리가 금색이면 지금 얻을 수 있습니다. 「호흡기 전파」부터 고르세요.',
     done: (s) => (s.graphOpen && s.focusNode === FIRST) || owns(s),
     back: (s) => !s.graphOpen && !owns(s),
   },
@@ -61,8 +65,10 @@ export const STEPS: TutStep[] = [
     id: 'buy',
     screen: 'play',
     target: '.detail-buy .btn',
+    // 방금 고른 특성의 이름 · 효과를 읽으며 누르게, 말풍선은 설명 창 밖에 둔다
+    clear: '.graph-detail',
     title: '획득',
-    body: '효과를 확인하고 획득을 누르세요. 통찰 3이 듭니다.',
+    body: '획득을 누르면 특성이 붙습니다. 통찰 3이 듭니다.',
     done: owns,
     back: (s) => !owns(s) && (!s.graphOpen || s.focusNode !== FIRST),
   },
@@ -71,7 +77,7 @@ export const STEPS: TutStep[] = [
     screen: 'play',
     target: '.graph-head .icon-btn',
     title: '지구로 돌아가기',
-    body: '이제 병원체가 사람 사이로 퍼집니다. 설계를 닫으세요.',
+    body: '이제 병원체가 사람 사이로 퍼집니다. 설계 화면을 닫으세요.',
     done: (s) => !s.graphOpen,
   },
   {
@@ -79,7 +85,7 @@ export const STEPS: TutStep[] = [
     screen: 'play',
     target: '.speed',
     title: '시간 흐르게 하기',
-    body: '▶ 를 누르면 1초에 하루씩 시간이 흐릅니다. 기다릴 때는 2× 3× 로 빨리 넘기세요.',
+    body: '▶를 누르면 시간이 1초에 하루씩 흐릅니다. 기다릴 때는 2×나 3×로 빨리 넘기세요.',
     done: (s) => !s.paused,
   },
   {
@@ -87,7 +93,7 @@ export const STEPS: TutStep[] = [
     screen: 'play',
     target: '.hud-world',
     title: '세계 현황',
-    body: '감염, 사망, 남은 인구, 그리고 문명 지수입니다. 문명이 크게 무너질수록 높은 등급을 받습니다.',
+    body: '감염·사망·남은 인구·문명 지수입니다. 문명이 많이 무너질수록 점수가 높습니다.',
     ready: (s) => tick(s) >= 8,
   },
   {
@@ -95,7 +101,7 @@ export const STEPS: TutStep[] = [
     screen: 'play',
     target: '.hud-main.design',
     title: '통찰 모으기',
-    body: '병원체가 새 권역에 닿거나 방어가 뚫릴 때마다 통찰이 쌓입니다. 살 수 있는 특성이 생기면 이 버튼이 빛납니다.',
+    body: '병원체가 새 권역에 닿거나 방어가 뚫릴 때마다 통찰이 쌓입니다. 얻을 수 있는 특성이 생기면 이 버튼이 빛납니다.',
   },
   {
     id: 'alert',
@@ -108,7 +114,7 @@ export const STEPS: TutStep[] = [
     id: 'humanity',
     screen: 'play',
     target: '.hud-main.humanity',
-    title: '인류의 대응',
+    title: '인류 대응',
     body: '인류가 무엇을 준비하고 있는지, 백신까지 며칠 남았는지 여기서 봅니다.',
   },
   {
@@ -116,13 +122,13 @@ export const STEPS: TutStep[] = [
     screen: 'play',
     target: '.chip-card.goal',
     title: '이번 판의 목표',
-    body: '이 등급에 닿으면 성공입니다. 마지막 날에 판정이 나오고, 왼쪽 위 메뉴에서 미리 받을 수도 있습니다.',
+    body: '이 결말에 닿으면 성공입니다. 판정은 마지막 날에 나오며, 왼쪽 위 메뉴에서 먼저 받을 수도 있습니다.',
   },
   {
     id: 'free',
     screen: 'play',
     title: '이제 직접 해 보세요',
-    body: '권역을 누르면 상세가 보이고, 실수했다면 위쪽의 되감기로 돌아갈 수 있습니다. 막히면 왼쪽 아래 조언을 참고하세요.',
+    body: '권역을 누르면 자세한 정보가 나옵니다. 실수했다면 위쪽 되감기로 돌아가면 됩니다. 막힐 때는 왼쪽 아래 조언을 보세요.',
     button: '시작',
   },
   {
@@ -144,6 +150,10 @@ export const Tut = {
 /** 설명 단계에서 우리가 시간을 멈췄다면, 넘어갈 때 다시 흐르게 한다 */
 let resume = false;
 let savedAutoPause = true;
+/** 튜토리얼 판이 덮어쓴 캠페인 설정 (스테이지 · 난이도). 끝나면 되돌린다 */
+let savedCfg: RunConfig | null = null;
+/** 처음 온 사람의 튜토리얼이었나: 끝나면 방금 익힌 역병의 스테이지에 놓는다 */
+let firstVisit = false;
 /** 저장소를 쓸 수 없는 환경에서는 이번 실행 동안만 기억한다 */
 let seenInMemory = false;
 
@@ -180,14 +190,37 @@ function finish(): void {
   Tut.shown = false;
   resume = false;
   S.autoPause = savedAutoPause;
+  restoreConfig();
+}
+
+/**
+ * 튜토리얼 판은 스테이지 없이 연다. 끝나면 고르던 스테이지와 난이도로 되돌린다
+ * (그대로 두면 「시작」·「한 판 더」가 보상도 기록도 없는 튜토리얼 판을 다시 연다).
+ * 처음 온 사람은 방금 익힌 역병의 스테이지로 간다.
+ */
+function restoreConfig(): void {
+  const cfg = savedCfg;
+  savedCfg = null;
+  if (!cfg) return;
+  S.cfg = cfg;
+  if (firstVisit || !cfg.stage) {
+    const st = frontierStage('bio');
+    if (st) selectStage(st.id);
+  }
 }
 
 /** 가장 쉬운 설정으로 새 판을 열고 안내를 시작한다. */
 export function startTutorial(): void {
+  if (!savedCfg) savedCfg = { ...S.cfg };
+  firstVisit = !tutorialSeen();
   markSeen();
-  setConfig({ originId: 'O1', prep: 'complacent', startRegion: 'af_e' });
+  setConfig({ originId: 'O1', prep: 'complacent', startRegion: 'af_e', family: 'bio', stage: undefined });
   startRun();
-  if (S.screen !== 'play') return;
+  if (S.screen !== 'play') {
+    // 판을 열지 못했으면 설정만 되돌린다
+    restoreConfig();
+    return;
+  }
   // 안내 중에는 자동 정지 알림이 말풍선과 겹치지 않게 꺼 둔다
   savedAutoPause = S.autoPause;
   S.autoPause = false;

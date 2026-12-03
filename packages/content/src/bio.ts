@@ -103,7 +103,7 @@ export const nodes: NodeDef[] = [
     effects: [{ trait: 'reservoir', op: 'set', value: 1 }],
     causal: '사람에게서 사라져도 → 동물에게서 되돌아옵니다',
     desc: '병원체가 동물 집단에 자리를 잡습니다. 사람 사이에서 끊겨도 다시 넘어오며, 근절 캠페인이 성립하지 않습니다.',
-    counter: '원헬스 감시 — 사람·가축·야생동물을 함께 본다',
+    counter: '사람·가축·야생동물을 함께 보는 원헬스 감시',
     pos: [1, 9],
   },
   {
@@ -197,7 +197,7 @@ export const nodes: NodeDef[] = [
     ],
     causal: '물건·화물 → 사람이 오가지 않아도 닿습니다',
     desc: '표면과 화물에서 오래 버팁니다. 해상 화물로 번지고, 보급품을 통해 느슨한 피난처까지 닿습니다.',
-    counter: '화물 소독 절차, 보급 검역',
+    counter: '화물 소독 절차, 보급품 검역',
     pos: [2, 6],
   },
   {
@@ -387,7 +387,6 @@ export const nodes: NodeDef[] = [
     branch: 'conceal',
     tier: 2,
     cost: 6,
-    requires: ['C1'],
     effects: [{ trait: 'fatigueBoost', op: 'set', value: 1 }],
     causal: '조치가 길어지면 → 사람들이 지칩니다',
     desc: '강한 조치가 이어지는 권역에서 방역 피로가 두 배로 쌓입니다. 선포된 조치와 실제 순응 사이가 벌어집니다.',
@@ -431,7 +430,6 @@ export const nodes: NodeDef[] = [
     branch: 'cascade',
     tier: 3,
     cost: 10,
-    requires: ['C3'],
     effects: [{ trait: 'supplyCascade', op: 'set', value: 1 }],
     causal: '방역 조치 자체가 → 물류를 멈춥니다',
     desc: '거리두기와 국경 통제가 물류 기둥에 주는 부담이 크게 늘어납니다. 인류가 강하게 대응할수록 교역망이 먼저 섭니다.',
@@ -448,7 +446,7 @@ export const nodes: NodeDef[] = [
     origins: ['O3'],
     plausibility: 10,
     effects: [{ trait: 'costMult', op: 'mul', value: 0.75 }],
-    causal: 'AI 가 설계를 도와 → 다음 특성이 싸집니다',
+    causal: 'AI가 설계를 도와 → 다음 특성이 싸집니다',
     desc: '설계 병원체 전용입니다. 이후 얻는 모든 특성의 비용이 25% 줄어듭니다. 인공지능이 생물 위험의 문턱을 낮추는 연결 고리입니다.',
     counter: 'AI 모델의 생물 위험 평가, 접근 통제',
     pos: [1, 7],
@@ -480,7 +478,7 @@ export const projects: ProjectDef[] = [
     work: 160,
     minAlert: 2,
     requires: ['identify'],
-    desc: '치명률을 40% 낮추고 병상 부담을 줄입니다.',
+    desc: '치사율을 40% 낮추고 병상 부담을 줄입니다.',
   },
   {
     id: 'vaccine',
@@ -514,7 +512,7 @@ export const projects: ProjectDef[] = [
     work: 220,
     minAlert: 2,
     requires: ['vaccine'],
-    desc: '남은 유행을 포위해 끊습니다. 병원체가 동물에 숨어 있으면 성립하지 않습니다.',
+    desc: '남은 유행을 포위해 끊습니다. 병원체가 동물에 숨어 있으면 진행할 수 없습니다.',
   },
   {
     id: 'variant',
@@ -523,6 +521,6 @@ export const projects: ProjectDef[] = [
     work: 90,
     minAlert: 1,
     requires: ['vaccine'],
-    desc: '표류한 변이에 맞춰 백신을 고칩니다. 끝날 때까지 접종 효과가 떨어져 있습니다.',
+    desc: '새 변이에 맞춰 백신을 고칩니다. 끝날 때까지는 접종 효과가 떨어집니다.',
   },
 ];

@@ -1,4 +1,4 @@
-import { canPurchase, createWorld, judge, purchase, step } from '@lr/sim-core';
+import { canPurchase, choose, createWorld, judge, purchase, step } from '@lr/sim-core';
 import type { Content, PrepId, RunConfig, Verdict, World } from '@lr/sim-core';
 
 /**
@@ -15,6 +15,8 @@ export interface Bot {
   priorityFor?: Record<string, string[]>;
   /** 조건이 참이 될 때까지 해당 노드를 사지 않고 기다린다 */
   gates?: Record<string, (w: World) => boolean>;
+  /** 역병의 첫 보고: 'bury' 면 통찰이 되는 한 덮는다 (생략하면 그대로 둔다) */
+  report?: 'leave' | 'bury';
 }
 
 const attack = (w: World): number => w.stats.cumInf / w.stats.pop0;
@@ -54,8 +56,22 @@ export const BOTS: Bot[] = [
     gates: {
       E2: (w) => attack(w) > 0.15 || w.alert >= 3 || w.tick > 300,
     },
+    // 첫 보고를 덮어 한 달을 번다 (다른 봇은 그대로 둔다. 은밀형도 덮으면 16시드 기준 오히려 덜 깬다)
+    report: 'bury',
   },
 ];
+
+/**
+ * 걸려 있는 선택 사건에 답한다. 역병의 첫 보고는 봇의 성향대로 고르고 (덮을 통찰이 모자라면 그대로 둔다),
+ * 그 밖의 사건은 낼 수 있는 첫 선택지를 고른다. 봇이 없으면(아무 조작 없는 세계) 늘 그대로 둔다.
+ */
+export function answerEvent(w: World, c: Content, bot: Bot | null): void {
+  const ev = w.event;
+  if (!ev || w.ended) return;
+  if (ev.kind === 'report' && bot?.report === 'bury' && choose(w, c, 'bury')) return;
+  const ch = ev.choices.find((x) => (x.cost ?? 0) <= w.insight) ?? ev.choices[0];
+  choose(w, c, ch.id);
+}
 
 /** 봇의 한 틱: 살 수 있는 만큼 산다. */
 export function botAct(w: World, c: Content, bot: Bot, skip?: ReadonlySet<string>): void {
@@ -101,6 +117,10 @@ export function runBot(c: Content, bot: Bot, opt: RunOptions): RunResult {
   };
   const w = createWorld(c, cfg);
   while (!w.ended) {
+    if (w.event) {
+      answerEvent(w, c, bot);
+      if (w.event) throw new Error(`봇이 답하지 못한 사건: ${w.event.kind}`);
+    }
     botAct(w, c, bot, opt.skip);
     step(w, c);
   }
