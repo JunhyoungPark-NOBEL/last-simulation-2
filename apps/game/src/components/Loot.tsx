@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { withJosa } from '@lr/content';
 import { Glyph } from './Glyphs';
+import { Art } from './ItemArt';
 
 /**
  * 보급·강화 화면의 작은 부품들.
@@ -47,6 +48,53 @@ export function GradeChip({ grade, name }: { grade: number; name: string }) {
   return <span className={`gchip gr-${grade}`}>{name}</span>;
 }
 
+const CORNERS = ['tl', 'tr', 'bl', 'br'] as const;
+
+/**
+ * 등급 장식 (기획서/12_디자인_아트.md 3장): 색을 못 봐도 모양으로 등급이 갈린다.
+ * 고급 = 아래 점 · 희귀 = 귀퉁이 꺾쇠 · 영웅 = 꺾쇠 + 보석 · 전설 = 겹 꺾쇠 + 위 장식 + 광택 · 신화 = 거기에 아래 장식 · 도는 테 · 불티.
+ * 움직임(광택 · 테 · 불티)은 CSS 가 맡고, 움직임 줄이기에서는 멈춘다
+ */
+export function GradeFrame({ grade }: { grade: number }) {
+  if (grade <= 0) return null;
+  return (
+    <span className="gfx" aria-hidden="true">
+      {grade === 1 && <i className="gfx-dot" />}
+      {grade >= 2 &&
+        CORNERS.map((c) => (
+          <svg key={c} className={`gfx-c ${c}`} viewBox="0 0 16 16">
+            {grade >= 4 ? (
+              <>
+                <path d="M1.5 14 V1.5 H14" fill="none" stroke="currentColor" strokeWidth={1.7} />
+                <path d="M5 10.5 V5 H10.5" fill="none" stroke="currentColor" strokeWidth={1.1} opacity={0.75} />
+                <path d="M1.9 -0.6 L4.6 1.9 L1.9 4.6 L-0.8 1.9 Z" fill="currentColor" />
+              </>
+            ) : grade === 3 ? (
+              <>
+                <path d="M1.5 11 V1.5 H11" fill="none" stroke="currentColor" strokeWidth={1.6} />
+                <path d="M6 3.6 L8.4 6 L6 8.4 L3.6 6 Z" fill="currentColor" />
+              </>
+            ) : (
+              <path d="M1.5 9.5 V1.5 H9.5" fill="none" stroke="currentColor" strokeWidth={1.5} />
+            )}
+          </svg>
+        ))}
+      {grade >= 4 && (
+        <svg className="gfx-crest" viewBox="0 0 28 10">
+          <path d="M2 9.5 L6.5 3.5 L10.5 6.5 L14 1 L17.5 6.5 L21.5 3.5 L26 9.5 Z" fill="currentColor" />
+        </svg>
+      )}
+      {grade >= 5 && (
+        <svg className="gfx-crest b" viewBox="0 0 28 10">
+          <path d="M4 9.5 L9 4.5 L14 7.5 L19 4.5 L24 9.5 Z" fill="currentColor" />
+        </svg>
+      )}
+      {grade >= 4 && <i className="gfx-sheen" />}
+      {grade >= 5 && <i className="gfx-sparks" />}
+    </span>
+  );
+}
+
 /**
  * 보급 카드: 처음엔 뒷면(등급 색 테두리만 보임) → 누르거나 차례가 되면 뒤집힌다.
  * 뒷면에서 등급 색을 먼저 보여 주고, 앞면에서 무엇인지 알려 준다.
@@ -57,6 +105,7 @@ export function LootCard({
   onOpen,
   delay = 0,
   label,
+  back = 'std',
   children,
 }: {
   grade: number;
@@ -64,6 +113,8 @@ export function LootCard({
   onOpen?: () => void;
   delay?: number;
   label: string;
+  /** 뒷면 무늬: 어느 상자에서 나왔는지 (std 장비 · sci 인재 · elite 특별 · lead 지도자) */
+  back?: string;
   children: ReactNode;
 }) {
   return (
@@ -75,11 +126,16 @@ export function LootCard({
       aria-label={open ? label : '뒤집기'}
       data-sfx="none"
     >
+      {grade >= 3 && <span className="loot-burst" aria-hidden="true" />}
       <span className="loot-in">
-        <span className="loot-back">
+        <span className={`loot-back b-${back}`}>
           <span className="loot-mark" />
+          <GradeFrame grade={grade} />
         </span>
-        <span className="loot-face">{children}</span>
+        <span className="loot-face">
+          {children}
+          <GradeFrame grade={grade} />
+        </span>
       </span>
     </button>
   );
@@ -91,6 +147,7 @@ export function LootCard({
  */
 export function LootFace({
   glyph,
+  art,
   name,
   gradeName,
   kind,
@@ -100,6 +157,8 @@ export function LootFace({
   amount,
 }: {
   glyph: string;
+  /** 고유 그림의 id (장비 · 인물). 없으면 선 아이콘 */
+  art?: string;
   name: string;
   gradeName: string;
   kind?: string;
@@ -114,8 +173,8 @@ export function LootFace({
         <span className="lf-grade">{gradeName}</span>
         {tag && <span className={`lf-tag ${tagTone ?? ''}`}>{tag}</span>}
       </span>
-      <span className="lf-glyph">
-        <Glyph name={glyph} size={30} />
+      <span className={`lf-glyph${art ? ' has-art' : ''}`}>
+        <Art id={art} icon={glyph} size={art ? 58 : 30} />
       </span>
       <b className="lf-name">{name}</b>
       {amount !== undefined && amount > 1 && <span className="lf-amt">×{fmt(amount)}</span>}
@@ -132,6 +191,7 @@ export function LootFace({
 export function ItemTile({
   grade,
   glyph,
+  art,
   level,
   stars,
   equipped,
@@ -147,6 +207,8 @@ export function ItemTile({
 }: {
   grade: number;
   glyph: string;
+  /** 고유 그림의 id (장비 · 인물). 없으면 선 아이콘 */
+  art?: string;
   level?: number;
   stars?: number;
   equipped?: boolean;
@@ -168,9 +230,10 @@ export function ItemTile({
       aria-label={label}
       aria-pressed={selected}
     >
-      <span className="tile-glyph">
-        <Glyph name={glyph} size={28} />
+      <span className={`tile-glyph${art ? ' has-art' : ''}`}>
+        <Art id={art} icon={glyph} size={art ? 46 : 28} />
       </span>
+      <GradeFrame grade={grade} />
       {stars !== undefined && stars > 0 && (
         <span className="tile-stars" aria-hidden="true">
           {Array.from({ length: Math.min(stars, 5) }, (_, i) => (

@@ -7,6 +7,7 @@ import { initSettings } from './settings';
 import './styles.css';
 import './v2.css';
 import './meta.css';
+import './art.css';
 import './home.css';
 import './defense.css';
 

@@ -10,6 +10,8 @@ import { people, pctFine } from '../fmt';
 import { Settings } from '../settings';
 import type { Theme } from '../settings';
 import { Icon } from './Icons';
+import { GlobeFx } from './globeFx';
+import type { GlobeFrame } from './globeFx';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // 지형: 공유 저작물인 공개 지도 데이터(Natural Earth 1:110m)
@@ -133,6 +135,12 @@ export function Globe({ world, marks: given, center: centerId, content, version,
   const tipRef = useRef<HTMLDivElement>(null);
   const tipTimer = useRef(0);
   const marksRef = useRef<RegionMark[]>([]);
+  // 효과 캔버스: 지구와 같은 투영을 쓰고(frameRef), 일지의 새 줄을 연출로 바꾼다 (globeFx.ts)
+  const fxRef = useRef<HTMLCanvasElement>(null);
+  const fxEng = useRef<GlobeFx | null>(null);
+  const frameRef = useRef<GlobeFrame | null>(null);
+  const worldRef = useRef(world);
+  worldRef.current = world;
   const start = content.regions.find((r) => r.id === (world ? world.cfg.startRegion : centerId));
   const view = useRef<View>({
     lon: start ? start.lon : 0,
@@ -212,6 +220,7 @@ export function Globe({ world, marks: given, center: centerId, content, version,
     ctx.stroke();
 
     const center: [number, number] = [v.lon, v.lat];
+    frameRef.current = { proj, cx, cy, R, ms, zoom: v.zoom, center };
     const byId = new Map(content.regions.map((d, i) => [d.id, i]));
     const marks = given ?? (world ? worldMarks(world, content) : []);
     marksRef.current = marks;
@@ -391,6 +400,7 @@ export function Globe({ world, marks: given, center: centerId, content, version,
       }
     }
     v.pts = pts;
+    fxEng.current?.redraw();
   };
 
   const drawRef = useRef(draw);
@@ -398,6 +408,7 @@ export function Globe({ world, marks: given, center: centerId, content, version,
 
   // 상태가 바뀔 때마다 다시 그린다
   useEffect(() => {
+    fxEng.current?.sync(worldRef.current);
     drawRef.current();
   }, [version, selected]);
 
@@ -418,6 +429,7 @@ export function Globe({ world, marks: given, center: centerId, content, version,
       cv.height = Math.max(1, Math.round(rect.height * dpr));
       cv.style.width = `${rect.width}px`;
       cv.style.height = `${rect.height}px`;
+      fxEng.current?.resize(rect.width, rect.height, dpr);
       drawRef.current();
     };
     fit();
@@ -425,6 +437,23 @@ export function Globe({ world, marks: given, center: centerId, content, version,
     ro.observe(wrap);
     return () => ro.disconnect();
   }, []);
+
+  // 효과 캔버스 (멸망 설계의 사건 연출 · 상시 효과). 지구가 사라지면 고리도 멈춘다
+  useEffect(() => {
+    const cv = fxRef.current;
+    if (!cv) return;
+    const eng = new GlobeFx(cv, content, () => frameRef.current, () => marksRef.current);
+    fxEng.current = eng;
+    eng.resize(view.current.w, view.current.h, window.devicePixelRatio || 1);
+    eng.sync(worldRef.current);
+    // 개발용 손잡이: 창이 뒤에 있어 rAF 가 멈췄을 때 콘솔에서 한 프레임씩 그려 본다
+    if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__globeFx = eng;
+    return () => {
+      eng.dispose();
+      fxEng.current = null;
+      if (import.meta.env.DEV) delete (window as unknown as Record<string, unknown>).__globeFx;
+    };
+  }, [content]);
 
   const pick = (x: number, y: number, slack = 6): Pt | null => {
     let best: Pt | null = null;
@@ -568,6 +597,7 @@ export function Globe({ world, marks: given, center: centerId, content, version,
         onWheel={onWheel}
         aria-label="지구. 끌어서 돌리고, 휠이나 두 손가락으로 확대하고, 권역을 눌러 고릅니다."
       />
+      <canvas ref={fxRef} className="globe-fx" aria-hidden="true" />
       <div className="tip" ref={tipRef} />
       <div className="zoom">
         <button className="icon-btn small" onClick={() => zoomBy(1.25)} aria-label="확대">

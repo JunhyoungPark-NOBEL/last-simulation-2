@@ -35,6 +35,8 @@ export type Sfx =
   | 'reveal'
   | 'coin'
   | 'glitch'
+  | 'shield'
+  | 'shieldUp'
   // 보급 · 강화
   | 'rattle'
   | 'charge'
@@ -48,7 +50,7 @@ export type Sfx =
   | 'star';
 
 /** 같은 소리가 너무 촘촘히 겹치지 않게 (디펜스에서 명중음이 수십 번 날 때) */
-const GAP: Partial<Record<Sfx, number>> = { hit: 0.045, zap: 0.06, coin: 0.05, tap: 0.03, leak: 0.12, reveal: 0.1, flip: 0.035, rattle: 0.05 };
+const GAP: Partial<Record<Sfx, number>> = { shield: 0.09, hit: 0.045, zap: 0.06, coin: 0.05, tap: 0.03, leak: 0.12, reveal: 0.1, flip: 0.035, rattle: 0.05 };
 const last: Partial<Record<Sfx, number>> = {};
 
 export interface SfxOpt {
@@ -203,6 +205,17 @@ const RECIPE: Record<Sfx, Recipe> = {
   coin: (b, d, t, k, p) => {
     tone(b, d, { t, f: 1568 * p, dur: 0.06, gain: 0.05 * k, type: 'triangle' });
     tone(b, d, { t: t + 0.05, f: 2093 * p, dur: 0.12, gain: 0.05 * k, type: 'triangle' });
+  },
+  // 도시 방어막이 위협을 튕겨 냄: 유리 같은 막이 울리는 '팅' + 짧은 전기음
+  shield: (b, d, t, k, p, pan) => {
+    noise(b, d, { t, dur: 0.07, gain: 0.05 * k, f: 3600, q: 3, pan });
+    bell(b, d, { t, f: 740 * p, dur: 0.45, gain: 0.06 * k, ratio: 1.41, index: 0.9, verb: 0.35, pan });
+    tone(b, d, { t, f: 220 * p, f2: 140 * p, dur: 0.16, gain: 0.07 * k, pan });
+  },
+  // 방어막이 다시 참: 낮은 데서 올라오는 맑은 화음
+  shieldUp: (b, d, t, k) => {
+    noise(b, d, { t, dur: 0.5, gain: 0.03 * k, f: 500, f2: 2600, q: 2, attack: 0.2 });
+    [0, 7, 12].forEach((n, i) => tone(b, d, { t: t + 0.08 + i * 0.07, f: 440 * Math.pow(2, n / 12), dur: 0.6, gain: 0.035 * k, type: 'triangle', attack: 0.04, verb: 0.45 }));
   },
   glitch: (b, d, t, k) => {
     for (let i = 0; i < 8; i++) {

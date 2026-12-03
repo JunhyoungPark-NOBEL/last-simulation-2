@@ -425,6 +425,7 @@ export function createDefense(cfg: DefConfig): DefWorld {
       shield: { t: 0, k: 0 },
       jamImmune: 0,
     },
+    dome: geo.wr.map((_, i) => (geo.isTarget[i] ? domeCap(bonus) : 0)),
     reported: [],
     stats: {
       earned: { time: 0, kill: 0, clear: 0, early: 0, facility: 0, leader: 0, norm: 0 },
@@ -591,6 +592,7 @@ export function defTick(w: DefWorld): void {
   w.time = Math.round(w.tick * TICK * 1000) / 1000;
   const dt = TICK;
   timers(w, dt);
+  domeRegen(w, geo, dt);
   director(w, dt);
   const ctx = prepare(w, geo, true);
   gainBudget(w, TUNE.income * modsOf(w).income * ctx.nm.income * dt, 'time');
@@ -887,7 +889,9 @@ function moveEnemies(w: DefWorld, geo: LevelGeo, ctx: Ctx, dt: number): void {
     const slow = i < ctx.n ? ctx.slow[i] : 0;
     const spd = e.spd * laneK(e.kind, leg.kinds) * (1 - slow) * (e.boostT > 0 ? e.boostK : 1);
     e.v = spd;
+    const d0 = e.d;
     e.d += spd * dt;
+    if (e.leg === route.legs.length - 1 && domeBlock(w, ctx, e, route.target, leg.len, d0)) continue;
     if (e.d < leg.len) continue;
 
     // 구간 끝: 검문 → 지나가거나 닿는다
@@ -957,6 +961,52 @@ export function jamPulse(w: DefWorld, ctx: Ctx | null, at: Vec, range: number, s
     emit(w, { type: 'jam', uid, region: w.regions[ref.ri].id, site: ref.si });
   }
   return n;
+}
+
+// ───────── 도시 방어막 ─────────
+
+/** 지킬 권역 하나의 막기 횟수 (차단 위력이 늘린다) */
+export function domeCap(bonus: DefenseBonus): number {
+  return Math.max(1, Math.round(TUNE.domeMax + (bonus.power.block - 1) * TUNE.domePer));
+}
+
+/** 이 판의 막기 횟수 상한 */
+export function domeMaxOf(w: DefWorld): number {
+  return domeCap(w.cfg.bonus);
+}
+
+/** 막기가 domeRegen 초마다 하나씩 다시 찬다 (지킬 권역만) */
+function domeRegen(w: DefWorld, geo: LevelGeo, dt: number): void {
+  const cap = domeMaxOf(w);
+  const d = w.dome;
+  for (let i = 0; i < d.length; i++) if (geo.isTarget[i] && d[i] < cap) d[i] = Math.min(cap, d[i] + dt / TUNE.domeRegen);
+}
+
+/**
+ * 도시 방어막: 마지막 구간에서 막의 경계(목표에서 domeR 도)를 이번 틱에 넘어섰고 막기가 남았으면,
+ * 막기 1 (보스 2) 을 쓰고 체력 비율 피해를 준 뒤 밀어내 잠깐 멈춰 세운다. 그 피해로 쓰러지면 처치로 친다. 막았으면 true.
+ */
+function domeBlock(w: DefWorld, ctx: Ctx, e: Enemy, ri: number, len: number, d0: number): boolean {
+  const edge = len - TUNE.domeR;
+  if (d0 >= edge || e.d < edge) return false;
+  const n = w.dome[ri] ?? 0;
+  if (n < 1 - 1e-9) return false;
+  const def = ENEMIES[e.kind];
+  const big = !def.boss && (traitsOf(e) & TRAIT_BIT.big) !== 0;
+  w.dome[ri] = Math.max(0, n - (def.boss ? 2 : 1));
+  e.d = edge;
+  e.v = 0;
+  const { lat, lon } = llOf(enemyVec(w, e, vec()));
+  const hp0 = e.hp;
+  const frac = def.boss ? TUNE.domeHit.boss : big ? TUNE.domeHit.big : TUNE.domeHit.normal;
+  hurt(w, e, e.maxHp * frac, 1, 0, null, ctx.nm);
+  if (!e.dead) {
+    e.d = Math.max(0, edge - TUNE.domePush);
+    e.stun = Math.max(e.stun, TUNE.domeStun);
+  }
+  const dmg = Math.round(((hp0 - Math.max(0, e.hp)) / e.maxHp) * 100) / 100;
+  emit(w, { type: 'dome', uid: e.uid, enemy: e.kind, region: w.regions[ri].id, lat, lon, left: Math.floor(w.dome[ri] + 1e-9), dmg, killed: e.dead });
+  return true;
 }
 
 /** 목표에 닿았다: 신뢰가 깎인다 */
@@ -1151,6 +1201,14 @@ function cleanup(w: DefWorld, ctx: Ctx): void {
       if (ctx.nm.cleanTrust) gainTrust(w, ctx.nm.cleanTrust);
     }
     emit(w, { type: 'waveClear', wave: i + 1, clean, bonus: Math.round(got) });
+    // 도시 방어막이 다시 가득 찬다
+    const cap = domeMaxOf(w);
+    const geo = geoOf(w);
+    w.dome.forEach((n, ri) => {
+      if (!geo.isTarget[ri] || n >= cap) return;
+      w.dome[ri] = cap;
+      emit(w, { type: 'domeUp', region: w.regions[ri].id, n: cap });
+    });
     if (!w.cfg.noWaves && level.picks.includes(i + 1)) queuePick(w);
   }
 }

@@ -167,6 +167,8 @@ function DefenseRun() {
   const [step, setStep] = useState<number>(coachOn ? 0 : 3);
   const toastId = useRef(0);
   const jamAt = useRef(-1e9);
+  /** 이 판에서 방어막이 막은 적이 있는가 (처음 한 번만 알린다) */
+  const domeSeen = useRef(false);
 
   // 길잡이 첫 단계에서는 시간이 흐르지 않는다
   useEffect(() => {
@@ -259,6 +261,11 @@ function DefenseRun() {
           case 'waveClear':
             if (e.bonus > 0) setGain({ key: e.seq, n: Math.round(e.bonus) });
             break;
+          case 'dome':
+            if (domeSeen.current) return;
+            domeSeen.current = true;
+            toast(HUD_TEXT.domeFirst, 'info');
+            return;
           case 'jam': {
             // 오작동 알림은 가끔만
             const now = performance.now();

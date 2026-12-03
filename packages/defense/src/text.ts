@@ -76,6 +76,8 @@ export const HUD_TEXT = {
   pickNorm: '규범을 하나 고르세요',
   paused: '고르는 동안 멈춥니다',
   speed: '배속',
+  /** 판에서 처음 방어막이 막았을 때 한 번 */
+  domeFirst: '도시 방어막이 위협을 밀어냈습니다 · 웨이브를 넘기면 다시 찹니다',
 } as const;
 
 /** '웨이브 3/10' */
@@ -535,6 +537,8 @@ export function eventText(e: DefEvent, total: number): string | null {
     case 'leader':
       return LEADER_NAME[e.effect];
     case 'jam':
+    case 'dome':
+    case 'domeUp':
       return null;
     case 'end':
       return e.win ? '방어 성공' : '방어 실패';

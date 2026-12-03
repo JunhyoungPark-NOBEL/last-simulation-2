@@ -5,6 +5,7 @@ import type { BoxOdds, CostLine, CurrencyId, ItemFamily, PullResult } from '@lr/
 import { sfx } from '../audio';
 import { Crate } from '../components/Crate';
 import { Glyph } from '../components/Glyphs';
+import { Art } from '../components/ItemArt';
 import { Icon } from '../components/Icons';
 import { FillBar, GradeChip, LootCard, LootFace, PityBar } from '../components/Loot';
 import { metaPort, selectBox, selectedBox } from '../metaView';
@@ -135,7 +136,8 @@ export function Supply() {
       setPhase('open');
       sfx('burst');
     });
-    later(t + 400, () => toCards(list.length));
+    // 상자가 열리는 연출(빛기둥 · 빛살 · 불티)을 보인 뒤 카드로
+    later(t + 650, () => toCards(list.length));
   }
 
   function run(n: 1 | 10): void {
@@ -160,7 +162,7 @@ export function Supply() {
     setTier(top);
     setPhase('open');
     sfx('burst');
-    later(300, () => toCards(resRef.current.length));
+    later(520, () => toCards(resRef.current.length));
   }
 
   function done(): void {
@@ -221,10 +223,12 @@ export function Supply() {
                   open={!!open[i]}
                   onOpen={() => flip(i)}
                   delay={i * 55}
+                  back={box.tint}
                   label={`${r.gradeName} ${r.name}${r.isNew ? ' · 신규' : r.converted ? ` · ${convText(r)}` : ''}`}
                 >
                   <LootFace
                     glyph={r.icon}
+                    art={r.defId}
                     name={r.name}
                     gradeName={r.gradeName}
                     kind={r.kind}
@@ -471,7 +475,7 @@ function SparkSheet({ box, picks, onClose, onPick }: { box: BoxCard; picks: Spar
                 }}
               >
                 <span className="spark-glyph">
-                  <Glyph name={p.icon} size={22} />
+                  <Art id={p.defId} icon={p.icon} size={36} />
                 </span>
                 <span className="spark-t">
                   <b>{p.name}</b>

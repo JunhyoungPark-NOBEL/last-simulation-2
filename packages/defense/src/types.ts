@@ -526,6 +526,11 @@ export interface DefWorld {
   guardians: GuardianState[];
   leader: LeaderState;
   fx: Effects;
+  /**
+   * 도시 방어막: 방어 권역마다 남은 막기 횟수 (목표가 아닌 권역은 0). 소수는 다시 차오르는 중인 몫이다.
+   * 위협이 목표의 막(TUNE.domeR)에 닿으면 1 (보스는 2) 을 쓰고 위협을 밀어내며 피해를 준다. 0 이면 막지 못한다.
+   */
+  dome: number[];
   /** 사고 보고 의무로 드러난 위협 종류 */
   reported: EnemyId[];
   stats: DefStats;
@@ -543,6 +548,10 @@ export type DefEventBody =
   | { type: 'kill'; uid: number; enemy: EnemyId; lat: number; lon: number; bounty: number }
   | { type: 'split'; uid: number; enemy: EnemyId; n: number }
   | { type: 'leak'; uid: number; enemy: EnemyId; region: string; loss: number }
+  /** 도시 방어막이 막았다: 닿은 곳 (lat, lon), 남은 막기 (내림), 준 피해 (체력 비율), 그 피해로 쓰러졌는가 */
+  | { type: 'dome'; uid: number; enemy: EnemyId; region: string; lat: number; lon: number; left: number; dmg: number; killed: boolean }
+  /** 웨이브를 넘겨 방어막이 다시 찼다 (n = 찬 막기 횟수) */
+  | { type: 'domeUp'; region: string; n: number }
   | { type: 'jam'; uid: number; region: string; site: number }
   | { type: 'drain'; uid: number; amount: number }
   | { type: 'waveStart'; wave: number; boss: boolean; early: number }

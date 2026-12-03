@@ -4,8 +4,9 @@ import type { CostLine as Cost, EffectView, ItemFamily, ItemView, LeaderId, Scie
 import { sfx } from '../audio';
 import { selectedLevel } from '../defenseStore';
 import { Glyph } from '../components/Glyphs';
+import { Art } from '../components/ItemArt';
 import { Icon } from '../components/Icons';
-import { CostLine, FillBar, GradeChip, ItemTile, LevelBar, StatDiff } from '../components/Loot';
+import { CostLine, FillBar, GradeChip, GradeFrame, ItemTile, LevelBar, StatDiff } from '../components/Loot';
 import { RewardList } from '../components/RewardList';
 import { fieldTeam, metaPort } from '../metaView';
 import type { FieldMember } from '../metaView';
@@ -104,6 +105,7 @@ function BagTile({ it, benched, onOpen }: { it: ItemView; benched: boolean; onOp
     <ItemTile
       grade={it.grade}
       glyph={it.icon}
+      art={it.defId}
       level={it.owned ? it.level : undefined}
       stars={it.owned ? (it.stars ?? undefined) : undefined}
       equipped={it.equipped}
@@ -214,6 +216,7 @@ export function Armory() {
                     <ItemTile
                       grade={g.grade}
                       glyph={g.icon}
+                      art={g.defId}
                       dim
                       equipped
                       eqLabel="대기"
@@ -230,6 +233,7 @@ export function Armory() {
                     <ItemTile
                       grade={g.grade}
                       glyph={g.icon}
+                      art={g.defId}
                       level={g.level}
                       stars={g.stars ?? undefined}
                       badge={g.canStar ? '별' : g.canUp ? '▲' : undefined}
@@ -246,6 +250,7 @@ export function Armory() {
                     <ItemTile
                       grade={d.grade}
                       glyph={d.icon}
+                      art={d.id}
                       dim={!d.owned}
                       equipped
                       eqLabel="기본"
@@ -335,6 +340,7 @@ function GearSlot({ s, onOpen, onEmpty }: { s: SlotView; onOpen: (uid: string) =
         <ItemTile
           grade={it.grade}
           glyph={it.icon}
+      art={it.defId}
           level={it.level}
           locked={it.locked}
           badge={!s.better && it.canUp ? '▲' : undefined}
@@ -369,7 +375,7 @@ function LeaderCard({ it, onOpen, onEmpty }: { it: ItemView | null; onOpen: (uid
   return (
     <button className={`arm-leader gr-${it.grade}`} onClick={() => onOpen(it.uid)} aria-label={`지도자 · ${tileLabel(it)}`}>
       <span className="arm-leader-glyph">
-        <Glyph name={it.icon} size={30} />
+        <Art id={it.defId} icon={it.icon} size={46} />
       </span>
       <span className="arm-leader-t">
         <GradeChip grade={it.grade} name={it.gradeName} />
@@ -568,7 +574,8 @@ function ItemSheet({ uid, onClose, onToast }: { uid: string; onClose: () => void
             <div className="arm-info-a">
               <div className="arm-hero">
                 <span key={merged} className={`arm-big gr-${it.grade}${merged ? ' merged' : ''}${it.owned ? '' : ' dim'}`}>
-                  <Glyph name={it.icon} size={40} />
+                  <Art id={it.defId} icon={it.icon} size={88} />
+                  <GradeFrame grade={it.grade} />
                   {bump && <i key={bump.k} className="arm-flash" aria-hidden="true" />}
                 </span>
                 <div className="arm-hero-t">
@@ -681,12 +688,12 @@ function ItemSheet({ uid, onClose, onToast }: { uid: string; onClose: () => void
         {mode === 'merge' && plan && (
           <div className="sheet-body arm-merge">
             <div className="arm-mrow">
-              <ItemTile grade={plan.target.grade} glyph={plan.target.icon} level={plan.target.level} label={`합성할 장비 · ${tileLabel(plan.target)}`} />
+              <ItemTile grade={plan.target.grade} glyph={plan.target.icon} art={plan.target.defId} level={plan.target.level} label={`합성할 장비 · ${tileLabel(plan.target)}`} />
               {plan.fodder.map((f, i) => (
                 <span key={i} className="arm-mplus">
                   <Icon name="plus" size={14} />
                   {f ? (
-                    <ItemTile grade={f.grade} glyph={f.icon} level={f.level} label={`재료 · ${tileLabel(f)}`} />
+                    <ItemTile grade={f.grade} glyph={f.icon} art={f.defId} level={f.level} label={`재료 · ${tileLabel(f)}`} />
                   ) : (
                     <span className="arm-empty small" aria-label="재료 칸 비어 있음">
                       <Glyph name={plan.target.icon} size={20} />
@@ -697,7 +704,7 @@ function ItemSheet({ uid, onClose, onToast }: { uid: string; onClose: () => void
               <span className="arm-marrow" aria-hidden="true">
                 <Icon name="next" size={18} />
               </span>
-              <ItemTile grade={plan.result.grade} glyph={plan.target.icon} label={`결과 · ${plan.result.gradeName} ${plan.target.name}`} />
+              <ItemTile grade={plan.result.grade} glyph={plan.target.icon} art={plan.target.defId} label={`결과 · ${plan.result.gradeName} ${plan.target.name}`} />
             </div>
             {mats.length > 0 && (
               <p className="arm-mname">
@@ -733,7 +740,8 @@ function ItemSheet({ uid, onClose, onToast }: { uid: string; onClose: () => void
           <div className="sheet-body arm-merge">
             <div className="arm-star-head">
               <span className={`arm-big gr-${it.grade}${it.owned ? '' : ' dim'}`}>
-                <Glyph name={it.icon} size={34} />
+                <Art id={it.defId} icon={it.icon} size={64} />
+                <GradeFrame grade={it.grade} />
               </span>
               <div className="arm-star-to">
                 <StarLine n={star.stars.from} />
@@ -797,7 +805,7 @@ function DismantleView({ it, msg, onBack, onGo }: { it: ItemView; msg: { text: s
   return (
     <div className="sheet-body arm-merge">
       <div className="arm-mrow">
-        <ItemTile grade={it.grade} glyph={it.icon} level={it.level} label={tileLabel(it)} />
+        <ItemTile grade={it.grade} glyph={it.icon} art={it.defId} level={it.level} label={tileLabel(it)} />
       </div>
       <p className="arm-mname">
         <GradeChip grade={it.grade} name={it.gradeName} /> {it.name}
@@ -853,7 +861,7 @@ function MergeAllSheet({ onClose, onToast }: { onClose: () => void; onToast: (t:
               </p>
               <div className="arm-mall-grid" aria-label={`합성 ${plan.count}번의 결과`}>
                 {plan.results.map((v) => (
-                  <ItemTile key={v.uid} grade={v.grade} glyph={v.icon} level={v.level} label={tileLabel(v)} />
+                  <ItemTile key={v.uid} grade={v.grade} glyph={v.icon} art={v.defId} level={v.level} label={tileLabel(v)} />
                 ))}
               </div>
               <Refund lines={plan.refund} label="돌려받는 것" />

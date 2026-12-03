@@ -2,17 +2,43 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { geoCircle, geoGraticule10, geoOrthographic, geoPath } from 'd3-geo';
 import { feature } from 'topojson-client';
 import landTopo from 'world-atlas/land-110m.json';
-import { ENEMIES, FACILITY_IDS, HUD_TEXT, LEVEL, alphaOf, enemyViews, forecast, guardianViews, levelMapView, stepCost } from '@lr/defense';
-import type { DefEvent, DefWorld, EnemyId, FacilityId, GuardianId, ThreatFamily } from '@lr/defense';
+import { ENEMIES, FACILITY_IDS, HUD_TEXT, LEVEL, TUNE, alphaOf, domeMaxOf, enemyViews, forecast, guardianViews, levelMapView, siteViews, stepCost } from '@lr/defense';
+import type { DefEvent, DefWorld, EnemyId, FacilityId, GuardianId, LeaderEffectId, ThreatFamily } from '@lr/defense';
 import { D, onDefEvent, setDefDraw } from '../defenseRun';
 import { Settings } from '../settings';
 import type { Theme } from '../settings';
+import {
+  CRACKS,
+  GUARD_COLOR,
+  NO_SKIN,
+  P_COIN,
+  P_GLOW,
+  P_PLUS,
+  P_RING,
+  P_SHARD,
+  P_SPARK,
+  P_SQUARE,
+  P_STAR,
+  Particles,
+  colorIndex,
+  domeBody,
+  domeStyle,
+  drawEnemy,
+  drawGuardMotif,
+  fxStyle,
+  glow,
+  readSkin,
+  shotColor,
+  shotStyle,
+} from './battleFx';
+import type { DomeStyle, FxColor, FxStyle, ShotStyle, Skin } from './battleFx';
 import { Icon } from './Icons';
 
 /*
  * 살아남기의 지도. 캔버스 하나에 정사영 지구를 그린다.
  * 움직이지 않는 것(바다·땅·길·권역)은 따로 그려 두고(cache), 매 프레임에는 위협·시설·효과만 얹는다.
  * 고리는 defenseRun 의 것 하나를 쓴다 (setDefDraw). 프레임마다 새 객체를 만들지 않도록 풀을 돌려 쓴다.
+ * 연출 재료(낀 장비에 따른 탄 · 방어막 무늬 · 위협의 모양 · 입자)는 battleFx.ts 에 있다 (기획서/12_디자인_아트.md 5절).
  * 이 파일은 컴포넌트만 내보낸다 (아이콘 이름은 defenseIcons.ts): Vite 가 고칠 때 화면을 통째로 새로 읽지 않게.
  */
 
@@ -284,6 +310,7 @@ const F_REVEAL = 16;
 
 interface Mob {
   uid: number;
+  kind: EnemyId;
   fam: ThreatFamily;
   boss: boolean;
   big: boolean;
@@ -301,6 +328,11 @@ interface Mob {
   hp: number;
   flags: number;
   stamp: number;
+  /** 마지막으로 맞은 때 (하얗게 번쩍) · 방어막에 튕긴 때와 그 자리 (잔상) */
+  hitT: number;
+  bumpT: number;
+  bx: number;
+  by: number;
 }
 
 interface Guard {
@@ -329,7 +361,20 @@ interface Beam {
   y0: number;
   x1: number;
   y1: number;
+  /** 탄 색 (구급차는 번갈아) · 광역이면 맞는 곳의 반지름 (px) */
+  col: FxColor;
+  splash: number;
 }
+
+/** 지도 전체에 걸리는 큰 연출 (지도자 능력 · 웨이브 시작의 지휘 장비 · 수호자 기술) */
+interface Big {
+  t0: number;
+  life: number;
+  kind: LeaderEffectId | 'cmdBoard' | 'cmdCar' | 'cmdTablet' | 'cmdManual' | 'skillOrbit' | 'skillComm' | 'none';
+  /** 권역 번호 (수호자 기술) */
+  ri: number;
+}
+const BIG_N = 6;
 interface Ring {
   t0: number;
   life: number;
@@ -349,8 +394,15 @@ interface Floater {
 const BEAM_N = 40;
 const RING_N = 28;
 const FLOAT_N = 22;
-const BEAM_LIFE = 140;
+/** 탄이 날아가는 시간 · 맞은 자리의 섬광까지 (ms). 피해는 규칙에서 이미 들어갔다: 그림만 짧게 늦는다 */
+const SHOT_FLY = 110;
+const BEAM_LIFE = 260;
 const FLOAT_LIFE = 950;
+/** 방어막 그림의 가장 작은 반지름 (px): 좁은 화면에서도 막이 읽히게 */
+const DOME_MIN = 18;
+/** 방어막이 막을 때 번쩍임 · 다시 찰 때 차오름 (ms) */
+const DOME_HIT_MS = 420;
+const DOME_UP_MS = 900;
 
 /** '+N' 글자를 한 번만 만든다 */
 const plusText: string[] = [];
@@ -445,6 +497,8 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     let regXY: Pt[] = [];
     /** 건설 자리를 그리고 누르는 곳: 참 위치에서 서로 · 권역 중심 · 발원과 떨어지게 민 자리 (relaxSites) */
     let siteXY: Pt[][] = [];
+    /** 건설 자리의 참 위치 (사거리 · 훑기 연출의 중심) */
+    let siteTru: Pt[][] = [];
     let srcXY: Pt[] = [];
     let srcDir: Pt[] = [];
     /** 이름표 (지킬 권역 · 발원): 글자 가운데 x, 위 y, 반너비 hw. src 는 발원 번호 (권역이면 -1). 자리는 placeLabels 가 잰다 */
@@ -506,7 +560,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     let minCost = Infinity;
 
     // 효과
-    const beams: Beam[] = Array.from({ length: BEAM_N }, () => ({ t0: -1e9, x0: 0, y0: 0, x1: 0, y1: 0 }));
+    const beams: Beam[] = Array.from({ length: BEAM_N }, () => ({ t0: -1e9, x0: 0, y0: 0, x1: 0, y1: 0, col: 'teal' as FxColor, splash: 0 }));
     const rings: Ring[] = Array.from({ length: RING_N }, () => ({ t0: -1e9, life: 1, x: 0, y: 0, r0: 0, r1: 0, kind: 0 as const }));
     const floats: Floater[] = Array.from({ length: FLOAT_N }, () => ({ t0: -1e9, x: 0, y: 0, text: '' }));
     let bi = 0;
@@ -514,6 +568,42 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     let fi = 0;
     let leakT = -1e9;
     let nowMs = performance.now();
+
+    // 낀 장비에 따른 연출 (판마다 읽는다) · 연출 색 · 입자 · 큰 연출
+    let skin: Skin = NO_SKIN;
+    let FX: FxStyle = fxStyle(theme);
+    let shot: ShotStyle = 'beam';
+    let dome: DomeStyle = 'glass';
+    let shotN = 0;
+    const parts = new Particles();
+    parts.on = !still;
+    const bigs: Big[] = Array.from({ length: BIG_N }, () => ({ t0: -1e9, life: 1, kind: 'none' as Big['kind'], ri: -1 }));
+    let bgi = 0;
+    /** 권역마다: 방어막이 막은 때 · 닿은 쪽 (라디안) · 다시 찬 때 */
+    let domeHitT: number[] = [];
+    let domeHitA: number[] = [];
+    let domeUpT: number[] = [];
+    /** 탐지 시설의 사거리 (도). 열쇠 ri*4+si. 짓기 · 강화 · 팔기 때와 2초마다 다시 잰다 */
+    const facRange = new Map<number, number>();
+    let rangeAt = -1e9;
+    /** 회복 시설 연출의 다음 입자 시각 (열쇠 ri*4+si) */
+    const recNext = new Map<number, number>();
+    /** 큰 순간의 가장자리 빛 */
+    let edgeT = -1e9;
+    let edgeCol: FxColor = 'gold';
+    const big = (kind: Big['kind'], life: number, ri = -1): void => {
+      const b = bigs[bgi];
+      bgi = (bgi + 1) % BIG_N;
+      b.t0 = nowMs;
+      b.life = life;
+      b.kind = kind;
+      b.ri = ri;
+    };
+    const edge = (col: FxColor): void => {
+      if (still) return;
+      edgeT = nowMs;
+      edgeCol = col;
+    };
 
     const fit = (): void => {
       if (!geo) return;
@@ -632,6 +722,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       regXY = g.regions.map((r) => (project(r.lat, r.lon), { x: P.x, y: P.y }));
       srcXY = g.sources.map((s) => (project(s.lat, s.lon), { x: P.x, y: P.y }));
       siteXY = g.regions.map((r) => r.sites.map((s) => (project(s.lat, s.lon), { x: P.x, y: P.y })));
+      siteTru = g.regions.map((r) => r.sites.map((s) => (project(s.lat, s.lon), { x: P.x, y: P.y })));
       relaxSites();
       // 발원에서 길이 나가는 쪽 (예보를 반대편에 둔다)
       srcDir = g.sources.map((_, si) => {
@@ -1011,6 +1102,11 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         if (!m) {
           m = spare.pop() ?? ({} as Mob);
           m.uid = v.uid;
+          m.kind = v.kind;
+          m.hitT = -1e9;
+          m.bumpT = -1e9;
+          m.bx = 0;
+          m.by = 0;
           m.fam = geo!.famOf(v.kind);
           m.boss = v.boss;
           m.big = v.big;
@@ -1065,6 +1161,12 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       });
       minCost = Infinity;
       for (const k of FACILITY_IDS) minCost = Math.min(minCost, stepCost(w, k, 1));
+      // 탐지 시설의 사거리 (훑기 연출의 크기). 수호자가 움직이면 바뀌므로 가끔 다시 잰다
+      if (nowMs - rangeAt > 2000) {
+        rangeAt = nowMs;
+        facRange.clear();
+        for (const v of siteViews(w)) if (v.facility && v.facility.kind === 'detect') facRange.set(v.ri * 4 + v.site, v.facility.range);
+      }
     };
 
     const resetWorld = (w: DefWorld): void => {
@@ -1085,7 +1187,19 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       for (const b of beams) b.t0 = -1e9;
       for (const r of rings) r.t0 = -1e9;
       for (const f of floats) f.t0 = -1e9;
+      for (const b of bigs) b.t0 = -1e9;
+      parts.clear();
       leakT = -1e9;
+      edgeT = -1e9;
+      skin = readSkin();
+      // 움직임 줄이기: 날아가는 탄 대신 원래의 짧은 사격선
+      shot = still ? 'beam' : shotStyle(skin);
+      dome = domeStyle(skin);
+      domeHitT = w.regions.map(() => -1e9);
+      domeHitA = w.regions.map(() => -Math.PI / 2);
+      domeUpT = w.regions.map(() => -1e9);
+      rangeAt = -1e9;
+      recNext.clear();
       snapshot(w);
       for (const m of live) {
         m.la0 = m.la1;
@@ -1110,30 +1224,71 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       const k = geo?.regionIndex[region];
       return k === undefined ? null : (siteXY[k]?.[site] ?? null);
     };
+    /** 방어막의 화면 반지름 (px): 막에 닿는 거리(TUNE.domeR 도)를 투영한 크기, 좁은 화면에서는 DOME_MIN */
+    const domePx = (): number => Math.max(DOME_MIN, cam.R * Math.sin(TUNE.domeR * RAD));
+    const regionK = (region: string): number => geo?.regionIndex[region] ?? -1;
+    /** 지도자 능력의 색 (가장자리 빛) */
+    const LEADER_COLOR: Record<LeaderEffectId, FxColor> = {
+      emergencyOrder: 'gold',
+      budgetSurge: 'gold',
+      trustSurge: 'teal',
+      fastTrack: 'teal',
+      globalSlow: 'frost',
+      rally: 'warm',
+      aiAudit: 'purple',
+      relief: 'green',
+    };
+    /** 지킬 권역들의 화면 위치 */
+    const targetsXY = (): Pt[] => (geo ? regXY.filter((_, k) => geo!.regions[k]?.target) : []);
+
     // 사건은 그리기 바로 앞에 꺼내지므로 지난 프레임의 시각을 쓴다
     const onEvent = (e: DefEvent): void => {
       if (!geo) return;
+      const now = nowMs;
       switch (e.type) {
         case 'fire': {
           const s = sitePt(e.region, e.site);
           if (!s || !project(e.lat, e.lon)) break;
           const b = beams[bi];
           bi = (bi + 1) % BEAM_N;
-          b.t0 = nowMs;
+          b.t0 = now;
           b.x0 = s.x;
           b.y0 = s.y;
           b.x1 = P.x;
           b.y1 = P.y;
-          if (e.splash > 0) ring(P.x, P.y, 4, Math.max(14, cam.R * Math.sin(e.splash * RAD)), 420, 0);
+          b.col = shotColor(shot, shotN++);
+          b.splash = e.splash > 0 ? Math.max(14, cam.R * Math.sin(e.splash * RAD)) : 0;
+          // 맞는 순간(탄이 닿을 때): 하얗게 번쩍 + 불티. 등급이 높으면 불티가 늘고 고리가 하나 더
+          const fly = shot === 'beam' ? 0 : SHOT_FLY;
+          const m = byUid.get(e.uid);
+          if (m) m.hitT = now + fly;
+          const tier = skin.respond?.tier ?? 0;
+          const a = Math.atan2(P.y - s.y, P.x - s.x);
+          parts.burst(now + fly, P_SPARK, b.col, P.x, P.y, 2 + tier, 80, 260, 1.3, 0.5, a, 1.7, 5);
+          if (tier >= 2) parts.spawn(now + fly, P_RING, b.col, P.x, P.y, 0, 0, 320, 3, 13);
+          if (b.splash > 0) ring(P.x, P.y, 4, b.splash, 420, 0);
           break;
         }
         case 'kill': {
           if (!project(e.lat, e.lon)) break;
-          ring(P.x, P.y, 3, 16, 380, 0);
+          const def = ENEMIES[e.enemy];
+          const col = def.family as FxColor;
+          if (def.boss) {
+            parts.burst(now, P_SHARD, col, P.x, P.y, 16, 160, 950, 4, 1.4, 0, Math.PI * 2, 2.2);
+            parts.burst(now, P_SPARK, 'gold', P.x, P.y, 12, 240, 650, 2, 0.6, 0, Math.PI * 2, 3);
+            parts.spawn(now, P_GLOW, col, P.x, P.y, 0, 0, 600, 34, 8);
+            ring(P.x, P.y, 8, 72, 820, 2);
+            edge(col);
+          } else {
+            // 조각이 흩어진다 (AI 는 네모 화소)
+            const large = def.traits.includes('big');
+            parts.burst(now, def.family === 'ai' ? P_SQUARE : P_SHARD, col, P.x, P.y, large ? 9 : 5, large ? 120 : 85, 560, large ? 2.6 : 1.9, 0.6, 0, Math.PI * 2, 3.2);
+            parts.spawn(now, P_GLOW, col, P.x, P.y, 0, 0, 280, large ? 17 : 10, 3);
+          }
           if (e.bounty > 0) {
             const f = floats[fi];
             fi = (fi + 1) % FLOAT_N;
-            f.t0 = nowMs;
+            f.t0 = now;
             f.x = P.x;
             f.y = P.y - 8;
             f.text = plus(Math.round(e.bounty));
@@ -1141,36 +1296,152 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           break;
         }
         case 'leak': {
-          leakT = nowMs;
-          const k = geo.regionIndex[e.region];
-          if (k !== undefined) ring(regXY[k].x, regXY[k].y, 10, 46, 700, 2);
+          leakT = now;
+          const k = regionK(e.region);
+          if (k >= 0) {
+            const c0 = regXY[k];
+            ring(c0.x, c0.y, 10, 46, 700, 2);
+            // 막이 없을 때 뚫고 들어온 자리에 붉은 조각
+            const m = byUid.get(e.uid);
+            const a = m ? Math.atan2(m.y1 - c0.y, m.x1 - c0.x) : -Math.PI / 2;
+            const r = domePx();
+            parts.burst(now, P_SHARD, 'red', c0.x + Math.cos(a) * r, c0.y + Math.sin(a) * r, 7, 95, 620, 2.3, 0.7, a + Math.PI, 2.2, 3);
+          }
+          break;
+        }
+        case 'dome': {
+          const k = regionK(e.region);
+          if (k < 0) break;
+          const c0 = regXY[k];
+          const vis = project(e.lat, e.lon);
+          const a = vis ? Math.atan2(P.y - c0.y, P.x - c0.x) : -Math.PI / 2;
+          domeHitT[k] = now;
+          domeHitA[k] = a;
+          const r = domePx();
+          const hx = c0.x + Math.cos(a) * r;
+          const hy = c0.y + Math.sin(a) * r;
+          const tier = skin.block?.tier ?? 0;
+          const col: FxColor = dome === 'circuit' ? 'yellow' : dome === 'flow' ? 'frost' : 'teal';
+          parts.burst(now, P_SPARK, col, hx, hy, 6 + tier * 2, 130, 400, 1.5, 0.5, a, 2, 4);
+          parts.spawn(now, P_GLOW, col, hx, hy, 0, 0, 340, 15 + tier * 3, 4);
+          parts.spawn(now, P_RING, col, hx, hy, 0, 0, 440, 2, r * 0.75);
+          const m = byUid.get(e.uid);
+          if (m) {
+            m.bumpT = now;
+            m.hitT = now;
+            m.bx = vis ? P.x : hx;
+            m.by = vis ? P.y : hy;
+          }
+          if (e.killed) parts.burst(now, P_SHARD, ENEMIES[e.enemy].family as FxColor, hx, hy, 7, 95, 540, 2.1, 0.6, a, 2.6, 3);
+          break;
+        }
+        case 'domeUp': {
+          const k = regionK(e.region);
+          if (k < 0) break;
+          domeUpT[k] = now;
+          const c0 = regXY[k];
+          const r = domePx();
+          for (let j = 0; j < 8; j++) {
+            const a = (j / 8) * Math.PI * 2;
+            parts.spawn(now + j * 45, P_STAR, 'teal', c0.x + Math.cos(a) * r, c0.y + Math.sin(a) * r, 0, -16, 720, 3.6, 0.8);
+          }
+          break;
+        }
+        case 'held': {
+          // 검문소가 붙잡을 때: 차단 칸 장비의 모양
+          const m = byUid.get(e.uid);
+          if (!m) break;
+          const id = skin.block?.id;
+          if (id === 'netSwitch') parts.burst(now, P_SPARK, 'yellow', m.x1, m.y1, 6, 95, 320, 1.2, 0.5);
+          else if (id === 'airFilter') parts.burst(now, P_GLOW, 'frost', m.x1, m.y1, 4, 28, 520, 4, 1, 0, Math.PI * 2, 1.5);
+          else if (id === 'suit') parts.spawn(now, P_RING, 'teal', m.x1, m.y1, 0, 0, 400, 4, 15);
+          else if (id === 'gate') parts.burst(now, P_SQUARE, 'amber', m.x1, m.y1, 4, 55, 380, 1.3, 0.6);
           break;
         }
         case 'jam': {
           const s = sitePt(e.region, e.site);
-          if (s) ring(s.x, s.y, 8, 26, 600, 3);
+          if (s) {
+            ring(s.x, s.y, 8, 26, 600, 3);
+            parts.burst(now, P_SQUARE, 'ai', s.x, s.y, 5, 60, 420, 1.4, 0.5);
+          }
           break;
         }
         case 'build':
         case 'upgrade': {
           const s = sitePt(e.region, e.site);
-          if (s) ring(s.x, s.y, 10, 34, 520, 1);
+          if (s) {
+            ring(s.x, s.y, 10, 34, 520, 1);
+            parts.burst(now, P_STAR, e.type === 'upgrade' ? 'gold' : 'teal', s.x, s.y, e.type === 'upgrade' ? 8 : 5, 62, 620, 3.2, 0.8, 0, Math.PI * 2, 3);
+          }
+          rangeAt = -1e9;
           break;
         }
         case 'sell': {
           const s = sitePt(e.region, e.site);
           if (s) ring(s.x, s.y, 16, 6, 360, 1);
+          rangeAt = -1e9;
           break;
         }
         case 'skill': {
-          const k = geo.regionIndex[e.region];
-          if (k !== undefined) ring(regXY[k].x, regXY[k].y, 12, Math.max(60, cam.R * Math.sin(12 * RAD)), 800, 1);
+          const k = regionK(e.region);
+          if (k < 0) break;
+          const c0 = regXY[k];
+          ring(c0.x, c0.y, 12, Math.max(60, cam.R * Math.sin(12 * RAD)), 800, 1);
+          const col = GUARD_COLOR[e.guardian];
+          parts.burst(now, P_GLOW, col, c0.x, c0.y, 10, 130, 720, 6, 1.5, 0, Math.PI * 2, 2.5);
+          if (e.guardian === 'orbit') big('skillOrbit', 950, k);
+          if (e.guardian === 'rescue') parts.burst(now, P_PLUS, 'green', c0.x, c0.y, 6, 55, 820, 3.6, 2, -Math.PI / 2, 1.8, 1.5, -20);
+          // 위기 소통가의 기술: 도시 방어막이 밝아진다
+          if (e.guardian === 'comm') geo.regions.forEach((r, j) => r.target && (domeUpT[j] = now));
+          break;
+        }
+        case 'leader': {
+          big(e.effect, 1500);
+          edge(LEADER_COLOR[e.effect]);
+          if (e.effect === 'budgetSurge') {
+            // 복구 센터(없으면 지킬 권역)에서 동전이 솟는다
+            let n = 0;
+            world?.regions.forEach((reg, k) =>
+              reg.sites.forEach((f, j) => {
+                const s0 = siteXY[k]?.[j];
+                if (!f || f.kind !== 'recover' || !s0) return;
+                n++;
+                parts.burst(now, P_COIN, 'gold', s0.x, s0.y - 6, 6, 70, 1000, 3.2, 2.6, -Math.PI / 2, 1.3, 1.6, 40);
+              }),
+            );
+            if (!n) for (const q of targetsXY()) parts.burst(now, P_COIN, 'gold', q.x, q.y - 8, 8, 80, 1000, 3.2, 2.6, -Math.PI / 2, 1.4, 1.6, 40);
+          } else if (e.effect === 'globalSlow') {
+            for (let j = 0; j < 18; j++) parts.spawn(now + j * 30, P_STAR, 'frost', area.x + Math.random() * area.w, area.y + Math.random() * area.h, 0, 10, 900, 3, 1);
+          } else if (e.effect === 'relief' || e.effect === 'trustSurge') {
+            const col: FxColor = e.effect === 'relief' ? 'green' : 'teal';
+            for (const q of targetsXY()) parts.burst(now, P_PLUS, col, q.x, q.y, 5, 60, 900, 3.6, 2, -Math.PI / 2, 2, 1.5, -18);
+          }
+          break;
+        }
+        case 'waveStart': {
+          const cmd = skin.command?.id;
+          if (cmd) big(cmd === 'board' ? 'cmdBoard' : cmd === 'commandCar' ? 'cmdCar' : cmd === 'tablet' ? 'cmdTablet' : 'cmdManual', 1400);
+          if (e.boss) edge('red');
+          break;
+        }
+        case 'waveClear': {
+          // 복구 센터: 예산(동전)과 신뢰(초록 십자)를 보탠다
+          world?.regions.forEach((reg, k) =>
+            reg.sites.forEach((f, j) => {
+              const s0 = siteXY[k]?.[j];
+              if (!f || f.kind !== 'recover' || !s0) return;
+              parts.burst(now, P_COIN, 'gold', s0.x, s0.y - 6, 4, 45, 950, 3, 2.4, -Math.PI / 2, 1.2, 1.4, 30);
+              if (f.level >= 2) parts.spawn(now + 160, P_PLUS, 'green', s0.x, s0.y - 10, 0, -26, 900, 4, 2.4);
+            }),
+          );
+          edge('teal');
           break;
         }
         case 'bossPhase':
         case 'card': {
           const m = byUid.get(e.uid);
           if (m) ring(m.x1, m.y1, 10, 48, 700, e.type === 'card' ? 1 : 2);
+          if (e.type === 'bossPhase') edge(ENEMIES[e.enemy].family as FxColor);
           break;
         }
         default:
@@ -1180,33 +1451,32 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     const offEvents = onDefEvent(onEvent);
 
     // ───── 매 프레임 ─────
-    const drawMob = (m: Mob, x: number, y: number, s: number): void => {
+    const TAU = Math.PI * 2;
+    const flash = (c: CanvasRenderingContext2D, col: FxColor, x: number, y: number, r: number): void => {
+      c.globalCompositeOperation = FX.add;
+      c.drawImage(glow(theme, col), x - r, y - r, r * 2, r * 2);
+      c.globalCompositeOperation = 'source-over';
+    };
+
+    const drawMob = (m: Mob, x: number, y: number, s: number, now: number, t: number): void => {
       const c = ctx;
       const r = (m.boss ? 11 : m.big ? 7 : 4.6) * s;
       const dim = (m.flags & (F_STUN | F_SEAL)) !== 0;
-      c.fillStyle = dim ? S.famDim[m.fam] : S.famBody[m.fam];
-      c.beginPath();
-      if (m.fam === 'bio') c.arc(x, y, r, 0, Math.PI * 2);
-      else if (m.fam === 'ai') {
-        c.moveTo(x, y - r * 1.15);
-        c.lineTo(x + r * 1.15, y);
-        c.lineTo(x, y + r * 1.15);
-        c.lineTo(x - r * 1.15, y);
-        c.closePath();
-      } else {
-        const a = m.ang;
-        const ca = Math.cos(a);
-        const sa = Math.sin(a);
-        const k = r * 1.25;
-        c.moveTo(x + ca * k, y + sa * k);
-        c.lineTo(x - ca * k * 0.7 - sa * k * 0.8, y - sa * k * 0.7 + ca * k * 0.8);
-        c.lineTo(x - ca * k * 0.7 + sa * k * 0.8, y - sa * k * 0.7 - ca * k * 0.8);
-        c.closePath();
+      // 방어막에 튕긴 자리의 잔상
+      const bk = now - m.bumpT;
+      if (bk >= 0 && bk < 340 && !still) {
+        c.globalAlpha = (1 - bk / 340) * 0.5;
+        drawEnemy(c, m.kind, m.bx, m.by, r, m.ang, 0, S.famBody[m.fam], S.base90, S.base70, true);
+        c.globalAlpha = 1;
       }
-      c.fill();
-      c.lineWidth = m.boss ? 2 : 1.2;
-      c.strokeStyle = S.base90;
-      c.stroke();
+      drawEnemy(c, m.kind, x, y, r, m.ang, t + (m.uid % 7) * 0.9, dim ? S.famDim[m.fam] : S.famBody[m.fam], S.base90, S.base70, still);
+      // 맞은 순간 번쩍
+      const hk = now - m.hitT;
+      if (hk >= 0 && hk < 95) {
+        c.globalAlpha = 1 - hk / 95;
+        flash(c, theme === 'dark' ? 'white' : m.fam, x, y, r * 1.7 + 3);
+        c.globalAlpha = 1;
+      }
       if (m.boss) {
         c.beginPath();
         c.arc(x, y, r + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * m.hp);
@@ -1219,6 +1489,843 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         c.fillRect(x - w2 / 2, y - r - 6, w2, 2.4);
         c.fillStyle = S.ink;
         c.fillRect(x - w2 / 2, y - r - 6, w2 * m.hp, 2.4);
+      }
+    };
+
+    /** 검문소에 붙잡힌 위협의 덧그림: 차단 칸 장비의 모양 (기본은 네모 틀) */
+    const drawHeld = (x: number, y: number, r: number, t: number): void => {
+      const c = ctx;
+      c.strokeStyle = S.hum;
+      switch (skin.block?.id) {
+        case 'suit': {
+          c.beginPath();
+          for (let q = 0; q <= 6; q++) {
+            const a = (q / 6) * TAU + Math.PI / 6;
+            if (q) c.lineTo(x + Math.cos(a) * (r + 1.5), y + Math.sin(a) * (r + 1.5));
+            else c.moveTo(x + Math.cos(a) * (r + 1.5), y + Math.sin(a) * (r + 1.5));
+          }
+          c.stroke();
+          return;
+        }
+        case 'gate': {
+          c.beginPath();
+          c.moveTo(x - r, y - r);
+          c.lineTo(x + r, y - r);
+          c.moveTo(x - r, y + r);
+          c.lineTo(x + r, y + r);
+          for (let q = -1; q <= 1; q++) {
+            c.moveTo(x + q * r * 0.7, y - r);
+            c.lineTo(x + q * r * 0.7, y + r);
+          }
+          c.stroke();
+          return;
+        }
+        case 'netSwitch': {
+          c.strokeRect(x - r, y - r, r * 2, r * 2);
+          c.fillStyle = FX.solid[colorIndex('yellow')];
+          const on = still ? 0 : Math.floor(t * 8) % 4;
+          for (let q = 0; q < 4; q++) {
+            const px = q % 2 ? x + r : x - r;
+            const py = q < 2 ? y - r : y + r;
+            c.globalAlpha = q === on ? 1 : 0.45;
+            c.fillRect(px - 1.6, py - 1.6, 3.2, 3.2);
+          }
+          c.globalAlpha = 1;
+          return;
+        }
+        case 'airFilter': {
+          const a = still ? 0 : t * 4;
+          c.beginPath();
+          c.arc(x, y, r + 1, a, a + 2.2);
+          c.moveTo(x + Math.cos(a + Math.PI) * (r + 1), y + Math.sin(a + Math.PI) * (r + 1));
+          c.arc(x, y, r + 1, a + Math.PI, a + Math.PI + 2.2);
+          c.stroke();
+          return;
+        }
+        default:
+          c.strokeRect(x - r, y - r, r * 2, r * 2);
+      }
+    };
+
+    /** 방어막이 막은 자리: 테가 번쩍이고 그 자리의 무늬가 드러난다 */
+    const drawDomeHit = (x: number, y: number, r: number, a: number, k: number): void => {
+      const c = ctx;
+      const hx = x + Math.cos(a) * r;
+      const hy = y + Math.sin(a) * r;
+      const w = 0.5 + (1 - k) * 0.35;
+      c.globalAlpha = k;
+      c.lineCap = 'round';
+      c.strokeStyle = FX.solid[colorIndex('white')];
+      c.lineWidth = 2.6;
+      c.beginPath();
+      c.arc(x, y, r, a - w, a + w);
+      c.stroke();
+      c.strokeStyle = FX.solid[colorIndex(dome === 'circuit' ? 'yellow' : dome === 'flow' ? 'frost' : 'teal')];
+      c.lineWidth = 1.3;
+      c.beginPath();
+      switch (dome) {
+        case 'hex': {
+          const sz = Math.max(3.5, r / 4.2);
+          for (let j = -1; j <= 1; j++) {
+            const b = a + (j * sz * 1.75) / r;
+            const cx = x + Math.cos(b) * (r - sz);
+            const cy = y + Math.sin(b) * (r - sz);
+            for (let q = 0; q <= 6; q++) {
+              const h = (q / 6) * TAU;
+              if (q) c.lineTo(cx + Math.cos(h) * sz, cy + Math.sin(h) * sz);
+              else c.moveTo(cx + Math.cos(h) * sz, cy + Math.sin(h) * sz);
+            }
+          }
+          break;
+        }
+        case 'bars': {
+          const nx = -Math.sin(a);
+          const ny = Math.cos(a);
+          for (let j = -2; j <= 2; j++) {
+            const bx = hx + nx * j * 4 - Math.cos(a) * 3;
+            const by = hy + ny * j * 4 - Math.sin(a) * 3;
+            c.moveTo(bx, by - 6);
+            c.lineTo(bx, by + 6);
+          }
+          break;
+        }
+        case 'circuit': {
+          // 닿은 곳에서 안쪽으로 튀는 번개 두 줄
+          for (let side = -1; side <= 1; side += 2) {
+            c.moveTo(hx, hy);
+            for (let q = 1; q <= 4; q++) {
+              const u = q / 5;
+              const jx = -Math.sin(a) * side * (q % 2 ? 4 : -2) * k;
+              const jy = Math.cos(a) * side * (q % 2 ? 4 : -2) * k;
+              c.lineTo(hx + (x - hx) * u * 0.7 + jx + side * 2, hy + (y - hy) * u * 0.7 + jy);
+            }
+          }
+          break;
+        }
+        case 'flow': {
+          const rr = 4 + (1 - k) * 9;
+          c.arc(hx, hy, rr, a + Math.PI * 0.6, a + Math.PI * 1.6);
+          c.moveTo(hx + Math.cos(a + Math.PI * 0.9) * rr * 1.7, hy + Math.sin(a + Math.PI * 0.9) * rr * 1.7);
+          c.arc(hx, hy, rr * 1.7, a + Math.PI * 0.9, a + Math.PI * 1.5);
+          break;
+        }
+        default: {
+          // 유리: 닿은 곳에서 안쪽으로 퍼지는 물결
+          const r1 = 4 + (1 - k) * 12;
+          c.arc(hx, hy, r1, a + Math.PI * 0.55, a + Math.PI * 1.45);
+          c.moveTo(hx + Math.cos(a + Math.PI * 0.6) * r1 * 1.8, hy + Math.sin(a + Math.PI * 0.6) * r1 * 1.8);
+          c.arc(hx, hy, r1 * 1.8, a + Math.PI * 0.6, a + Math.PI * 1.4);
+        }
+      }
+      c.stroke();
+      c.globalAlpha = 1;
+    };
+
+    /**
+     * 도시 방어막 (지킬 권역마다). 밝기 · 위쪽 호의 칸이 남은 막기, 막기가 없으면 점선 테 + 금.
+     * 무늬는 차단 칸 장비가 정한다 (battleFx.domeStyle). 막은 자리에 섬광 · 물결, 다시 차면 가운데에서 테까지 차오른다.
+     */
+    const drawDomes = (w: DefWorld, now: number, t: number): void => {
+      const c = ctx;
+      const g = geo!;
+      const max = domeMaxOf(w);
+      const r = domePx();
+      const body = domeBody(dome, theme, r, dpr);
+      const half = body.width / dpr / 2;
+      const tier = skin.block?.tier ?? 0;
+      const hum = colorIndex('teal');
+      for (let k = 0; k < g.regions.length; k++) {
+        if (!g.regions[k].target || !regXY[k]) continue;
+        const { x, y } = regXY[k];
+        const n = w.dome?.[k] ?? 0;
+        const up = n >= 1 - 1e-9;
+        const lvl = Math.max(0, Math.min(1, n / max));
+        const hk = still ? 0 : Math.max(0, 1 - (now - domeHitT[k]) / DOME_HIT_MS);
+        const uk = still ? 0 : Math.max(0, 1 - (now - domeUpT[k]) / DOME_UP_MS);
+        const flick = up || still ? 1 : 0.72 + 0.28 * Math.sin(t * 13 + k);
+        // 바깥 빛
+        c.globalAlpha = Math.min(1, (up ? 0.14 + 0.12 * lvl : 0.04) + 0.4 * hk + 0.3 * uk);
+        flash(c, 'teal', x, y, r * 1.7);
+        // 몸 (유리 + 무늬 + 반사광)
+        c.globalAlpha = Math.min(1, (up ? 0.5 + 0.5 * lvl : 0.22) * flick + 0.45 * hk + 0.35 * uk);
+        if (dome === 'flow' && !still) {
+          c.save();
+          c.translate(x, y);
+          c.rotate(t * 0.5);
+          c.drawImage(body, -half, -half, half * 2, half * 2);
+          c.restore();
+        } else c.drawImage(body, x - half, y - half, half * 2, half * 2);
+        // 테
+        c.globalAlpha = up ? Math.min(1, 0.55 + 0.35 * lvl + 0.3 * hk) : 0.42 * flick;
+        c.lineWidth = 1.4 + tier * 0.45;
+        c.strokeStyle = FX.solid[hum];
+        if (!up) c.setLineDash([4, 3]);
+        c.beginPath();
+        c.arc(x, y, r, 0, TAU);
+        c.stroke();
+        c.setLineDash([]);
+        if (tier >= 2 && up) {
+          // 전설 · 신화: 겹 테 + 테를 도는 빛 한 점
+          c.globalAlpha = 0.45;
+          c.lineWidth = 0.8;
+          c.beginPath();
+          c.arc(x, y, r + 3, 0, TAU);
+          c.stroke();
+          const a = still ? -Math.PI / 4 : t * 0.9 + k;
+          c.globalAlpha = 0.95;
+          flash(c, 'white', x + Math.cos(a) * r, y + Math.sin(a) * r, 5);
+        }
+        // 금 (막기가 없을 때)
+        if (!up) {
+          c.globalAlpha = 0.7 * flick;
+          c.strokeStyle = S.bad;
+          c.lineWidth = 1.1;
+          c.beginPath();
+          for (const line of CRACKS)
+            line.forEach(([u, v], q) => (q ? c.lineTo(x + u * r, y + v * r) : c.moveTo(x + u * r, y + v * r)));
+          c.stroke();
+        }
+        // 막기 칸 (위쪽 호): 찬 칸은 밝게, 차오르는 칸은 그만큼만
+        const span = Math.PI * (max > 2 ? 0.7 : 0.55);
+        const gap = max > 1 ? 0.08 : 0;
+        const seg = (span - gap * (max - 1)) / max;
+        const a0 = -Math.PI / 2 - span / 2;
+        c.lineCap = 'round';
+        c.globalAlpha = 1;
+        for (let q = 0; q < max; q++) {
+          const s0 = a0 + q * (seg + gap);
+          c.lineWidth = 4.2;
+          c.strokeStyle = S.base70;
+          c.beginPath();
+          c.arc(x, y, r + 6, s0, s0 + seg);
+          c.stroke();
+          const fill = Math.max(0, Math.min(1, n - q));
+          if (fill <= 0.02) continue;
+          c.lineWidth = 2.4;
+          c.strokeStyle = fill >= 1 - 1e-9 ? FX.solid[hum] : FX.a('teal', 0.5);
+          c.beginPath();
+          c.arc(x, y, r + 6, s0, s0 + seg * fill);
+          c.stroke();
+        }
+        if (hk > 0) drawDomeHit(x, y, r, domeHitA[k], hk);
+        if (uk > 0) {
+          c.globalAlpha = uk;
+          c.strokeStyle = FX.solid[hum];
+          c.lineWidth = 2;
+          c.beginPath();
+          c.arc(x, y, Math.max(2, r * (1 - uk * 0.85)), 0, TAU);
+          c.stroke();
+        }
+        c.globalAlpha = 1;
+      }
+    };
+
+    /** 작은 무인기 (위에서 본 X 자 네 날개) */
+    const droneAt = (x: number, y: number, a: number): void => {
+      const c = ctx;
+      const k = 5;
+      c.strokeStyle = FX.solid[colorIndex('silver')];
+      c.lineWidth = 1.3;
+      c.beginPath();
+      for (let q = 0; q < 4; q++) {
+        const b = a + Math.PI / 4 + (q * Math.PI) / 2;
+        c.moveTo(x, y);
+        c.lineTo(x + Math.cos(b) * k, y + Math.sin(b) * k);
+      }
+      c.stroke();
+      c.fillStyle = FX.solid[colorIndex('teal')];
+      for (let q = 0; q < 4; q++) {
+        const b = a + Math.PI / 4 + (q * Math.PI) / 2;
+        c.beginPath();
+        c.arc(x + Math.cos(b) * k, y + Math.sin(b) * k, 1.6, 0, TAU);
+        c.fill();
+      }
+    };
+
+    /**
+     * 시설 둘레의 연출 (탐지 · 회복 칸 장비가 정한다). 멈춘 시설은 쉰다. 움직임 줄이기에서는 그리지 않는다.
+     * 칸 장비가 희귀 이상이면 시설 둘레에 그 색의 고리, 전설 이상이면 고리를 도는 빛.
+     */
+    const drawFacFx = (w: DefWorld, now: number, t: number): void => {
+      if (still) return;
+      const c = ctx;
+      const det = skin.detect?.id ?? '';
+      const rec = skin.recover?.id ?? '';
+      c.lineCap = 'round';
+      for (let k = 0; k < siteXY.length; k++) {
+        const reg = w.regions[k];
+        if (!reg) continue;
+        for (let j = 0; j < siteXY[k].length; j++) {
+          const f = reg.sites[j];
+          if (!f || f.stun > 0) continue;
+          const ic = siteXY[k][j];
+          const ph = t + k * 0.37 + j * 0.61;
+          const gear = skin[f.kind];
+          if (gear && gear.tier >= 1) {
+            const col: FxColor =
+              f.kind === 'respond' ? shotColor(shot, 0) : f.kind === 'recover' ? 'green' : f.kind === 'detect' && det === 'thermalCam' ? 'orange' : 'teal';
+            c.globalAlpha = 0.55;
+            c.lineWidth = 1;
+            c.strokeStyle = FX.solid[colorIndex(col)];
+            c.beginPath();
+            c.arc(ic.x, ic.y, 16, 0, TAU);
+            c.stroke();
+            if (gear.tier >= 2) {
+              const a = ph * 1.4;
+              c.globalAlpha = 0.95;
+              flash(c, col, ic.x + Math.cos(a) * 16, ic.y + Math.sin(a) * 16, 4.5);
+            }
+            c.globalAlpha = 1;
+          }
+          if (f.kind === 'detect') {
+            const tru = siteTru[k]?.[j] ?? ic;
+            const deg = facRange.get(k * 4 + j) ?? 0;
+            const R = deg > 0 ? Math.max(16, cam.R * Math.sin(deg * RAD)) : 40;
+            switch (det) {
+              case 'thermalCam': {
+                // 회전 부채꼴 훑기 (주황, 희귀 이상이면 보라 꼬리)
+                const a = ph * 2.2;
+                c.fillStyle = FX.a('orange', 0.12);
+                c.beginPath();
+                c.moveTo(tru.x, tru.y);
+                c.arc(tru.x, tru.y, R, a - 0.55, a);
+                c.closePath();
+                c.fill();
+                if ((skin.detect?.tier ?? 0) >= 1) {
+                  c.fillStyle = FX.a('purple', 0.07);
+                  c.beginPath();
+                  c.moveTo(tru.x, tru.y);
+                  c.arc(tru.x, tru.y, R, a - 1.1, a - 0.55);
+                  c.closePath();
+                  c.fill();
+                }
+                c.strokeStyle = FX.a('yellow', 0.6);
+                c.lineWidth = 1.2;
+                c.beginPath();
+                c.moveTo(tru.x, tru.y);
+                c.lineTo(tru.x + Math.cos(a) * R, tru.y + Math.sin(a) * R);
+                c.stroke();
+                break;
+              }
+              case 'drone': {
+                // 위를 도는 작은 무인기 (희귀 이상이면 둘)
+                const ro = Math.min(R * 0.6, 44);
+                c.setLineDash([2, 4]);
+                c.strokeStyle = FX.a('teal', 0.3);
+                c.lineWidth = 1;
+                c.beginPath();
+                c.arc(tru.x, tru.y, ro, 0, TAU);
+                c.stroke();
+                c.setLineDash([]);
+                const n = (skin.detect?.tier ?? 0) >= 1 ? 2 : 1;
+                for (let q = 0; q < n; q++) {
+                  const a = ph * 1.1 + q * Math.PI;
+                  droneAt(tru.x + Math.cos(a) * ro, tru.y + Math.sin(a) * ro, ph * 9);
+                }
+                break;
+              }
+              case 'sewageKit': {
+                // 물방울 파문 (납작한 타원 셋)
+                c.strokeStyle = FX.solid[colorIndex('water')];
+                c.lineWidth = 1.2;
+                for (let q = 0; q < 3; q++) {
+                  const u = (ph / 2.4 + q / 3) % 1;
+                  const rr = 8 + u * R * 0.75;
+                  c.globalAlpha = (1 - u) * 0.4;
+                  c.beginPath();
+                  c.ellipse(tru.x, tru.y, rr, rr * 0.5, 0, 0, TAU);
+                  c.stroke();
+                }
+                c.globalAlpha = 1;
+                break;
+              }
+              case 'diagKit': {
+                // 맥박 고리: 짧게 두 번
+                c.strokeStyle = FX.solid[colorIndex('teal')];
+                c.lineWidth = 1.4;
+                const u0 = (ph / 1.8) % 1;
+                for (let q = 0; q < 2; q++) {
+                  const u = u0 - q * 0.12;
+                  if (u < 0) continue;
+                  c.globalAlpha = (1 - u) * 0.38;
+                  c.beginPath();
+                  c.arc(tru.x, tru.y, 12 + u * (R - 12), 0, TAU);
+                  c.stroke();
+                }
+                c.globalAlpha = 1;
+                break;
+              }
+              default: {
+                // 기본: 옅은 탐지 고리 하나
+                const u = (ph / 2.6) % 1;
+                c.strokeStyle = FX.solid[colorIndex('teal')];
+                c.lineWidth = 1;
+                c.globalAlpha = (1 - u) * 0.2;
+                c.beginPath();
+                c.arc(tru.x, tru.y, 12 + u * (R - 12), 0, TAU);
+                c.stroke();
+                c.globalAlpha = 1;
+              }
+            }
+          } else if (f.kind === 'recover') {
+            const key = k * 4 + j;
+            switch (rec) {
+              case 'generator': {
+                // 깜박이는 전기 아크 둘
+                const seed = Math.floor(t * 7) + key * 13;
+                c.strokeStyle = FX.solid[colorIndex('yellow')];
+                c.lineWidth = 1.2;
+                c.globalAlpha = 0.85;
+                c.beginPath();
+                for (let q = 0; q < 2; q++) {
+                  const a = ((seed * 2.39 + q * 3.1) % TAU) - Math.PI;
+                  let px = ic.x + Math.cos(a) * 13;
+                  let py = ic.y + Math.sin(a) * 13;
+                  c.moveTo(px, py);
+                  for (let z = 1; z <= 3; z++) {
+                    const jit = ((seed * (z + 3) * 7.13) % 1) * 6 - 3;
+                    px += Math.cos(a) * 3.5 - Math.sin(a) * jit;
+                    py += Math.sin(a) * 3.5 + Math.cos(a) * jit;
+                    c.lineTo(px, py);
+                  }
+                }
+                c.stroke();
+                c.globalAlpha = 1;
+                break;
+              }
+              case 'rations': {
+                // 보급 꾸러미가 내려온다
+                if (now >= (recNext.get(key) ?? 0)) {
+                  recNext.set(key, now + 2300 + (key % 5) * 170);
+                  parts.spawn(now, P_SQUARE, 'amber', ic.x + ((key * 7) % 9) - 4, ic.y - 34, 0, 30, 1100, 2.3, 2);
+                }
+                break;
+              }
+              case 'purifier': {
+                c.strokeStyle = FX.solid[colorIndex('water')];
+                c.lineWidth = 1.2;
+                for (let q = 0; q < 2; q++) {
+                  const u = (ph / 2 + q / 2) % 1;
+                  c.globalAlpha = (1 - u) * 0.45;
+                  c.beginPath();
+                  c.arc(ic.x, ic.y, 13 + u * 14, 0, TAU);
+                  c.stroke();
+                }
+                c.globalAlpha = 1;
+                break;
+              }
+              case 'tent': {
+                // 따뜻한 빛 무리가 피어오른다
+                if (now >= (recNext.get(key) ?? 0)) {
+                  recNext.set(key, now + 460);
+                  parts.spawn(now, P_GLOW, 'warm', ic.x + (((now / 97 + key) % 1) - 0.5) * 18, ic.y + 4, 0, -15, 1400, 4, 1.5, 0.4);
+                }
+                break;
+              }
+              default: {
+                const u = (ph / 3) % 1;
+                c.strokeStyle = FX.solid[colorIndex('green')];
+                c.lineWidth = 1.2;
+                c.globalAlpha = (1 - u) * 0.32;
+                c.beginPath();
+                c.arc(ic.x, ic.y, 13 + u * 10, 0, TAU);
+                c.stroke();
+                c.globalAlpha = 1;
+              }
+            }
+          }
+        }
+      }
+    };
+
+    /** 통신 칸 장비: 수호자 둘레의 연출 */
+    const drawComm = (gd: Guard, x: number, y: number, t: number): void => {
+      const id = skin.comm?.id;
+      if (!id || still || gd.away) return;
+      const c = ctx;
+      c.lineCap = 'round';
+      switch (id) {
+        case 'walkie': {
+          // 짧은 전파 호 (양옆)
+          c.strokeStyle = FX.solid[colorIndex('teal')];
+          c.lineWidth = 1.5;
+          for (let q = 0; q < 2; q++) {
+            const u = (t * 1.2 + q * 0.5) % 1;
+            c.globalAlpha = (1 - u) * 0.9;
+            const rr = 18 + u * 9;
+            c.beginPath();
+            c.arc(x, y, rr, -0.5, 0.5);
+            c.stroke();
+            c.beginPath();
+            c.arc(x, y, rr, Math.PI - 0.5, Math.PI + 0.5);
+            c.stroke();
+          }
+          break;
+        }
+        case 'satPhone': {
+          // 하늘에서 내려오는 신호
+          const u = (t / 2.2) % 1;
+          if (u < 0.4) {
+            const k = u / 0.4;
+            c.globalAlpha = 1 - k;
+            c.strokeStyle = FX.solid[colorIndex('frost')];
+            c.lineWidth = 2;
+            c.beginPath();
+            c.moveTo(x, y - 90 + k * 64);
+            c.lineTo(x, y - 17);
+            c.stroke();
+            flash(c, 'frost', x, y - 16, 9);
+          }
+          break;
+        }
+        case 'megaphone': {
+          // 퍼지는 음파 (위쪽으로)
+          c.strokeStyle = FX.solid[colorIndex('amber')];
+          c.lineWidth = 1.5;
+          for (let q = 0; q < 3; q++) {
+            const u = (t * 0.9 + q / 3) % 1;
+            c.globalAlpha = (1 - u) * 0.85;
+            c.beginPath();
+            c.arc(x, y, 17 + u * 24, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55);
+            c.stroke();
+          }
+          break;
+        }
+        case 'hotline': {
+          // 수호자와 주변 효과 안의 시설을 잇는 선
+          const rr = cam.R * Math.sin(gd.aura * RAD);
+          const w = world;
+          if (!w || rr <= 0) break;
+          c.setLineDash([3, 5]);
+          c.lineDashOffset = -t * 22;
+          c.strokeStyle = FX.a('teal', 0.65);
+          c.lineWidth = 1.3;
+          c.beginPath();
+          for (let k = 0; k < siteTru.length; k++)
+            for (let j = 0; j < siteTru[k].length; j++) {
+              if (!w.regions[k]?.sites[j]) continue;
+              const q = siteTru[k][j];
+              if (Math.hypot(q.x - x, q.y - y) > rr) continue;
+              c.moveTo(x, y);
+              c.lineTo(siteXY[k][j].x, siteXY[k][j].y);
+            }
+          c.stroke();
+          c.setLineDash([]);
+          c.lineDashOffset = 0;
+          break;
+        }
+        default:
+          break;
+      }
+      c.globalAlpha = 1;
+    };
+
+    /** 대응 시설의 탄 (대응 칸 장비): 날아가는 동안 · 맞은 자리 */
+    const drawShots = (now: number): void => {
+      const c = ctx;
+      const tier = skin.respond?.tier ?? 0;
+      c.lineCap = 'round';
+      for (const b of beams) {
+        const age = now - b.t0;
+        if (age < 0 || age >= BEAM_LIFE) continue;
+        const ci = colorIndex(b.col);
+        const fly = shot === 'beam' ? 0 : SHOT_FLY;
+        if (age < fly) {
+          const u = age / fly;
+          const hx = b.x0 + (b.x1 - b.x0) * u;
+          const hy = b.y0 + (b.y1 - b.y0) * u;
+          switch (shot) {
+            case 'orb': {
+              // 맥박 구슬 (희귀 이상이면 잔상 둘)
+              if (tier >= 1)
+                for (let q = 1; q <= 2; q++) {
+                  const v = Math.max(0, u - q * 0.14);
+                  c.globalAlpha = 0.5 / q;
+                  flash(c, b.col, b.x0 + (b.x1 - b.x0) * v, b.y0 + (b.y1 - b.y0) * v, 5);
+                }
+              c.globalAlpha = 1;
+              flash(c, b.col, hx, hy, 7 + tier);
+              break;
+            }
+            case 'needle': {
+              // 가는 바늘: 긴 꼬리 (희귀 이상이면 흰 심)
+              const v = Math.max(0, u - (0.32 + tier * 0.12));
+              c.strokeStyle = FX.solid[ci];
+              c.lineWidth = 1.6;
+              c.beginPath();
+              c.moveTo(b.x0 + (b.x1 - b.x0) * v, b.y0 + (b.y1 - b.y0) * v);
+              c.lineTo(hx, hy);
+              c.stroke();
+              if (tier >= 1) {
+                c.strokeStyle = FX.solid[colorIndex('white')];
+                c.lineWidth = 0.7;
+                c.stroke();
+              }
+              break;
+            }
+            case 'helix': {
+              // 꼬인 두 줄 광선
+              const dx = b.x1 - b.x0;
+              const dy = b.y1 - b.y0;
+              const L = Math.hypot(dx, dy) || 1;
+              const nx = -dy / L;
+              const ny = dx / L;
+              for (let side = -1; side <= 1; side += 2) {
+                c.strokeStyle = FX.solid[colorIndex(side > 0 ? 'purple' : 'teal')];
+                c.lineWidth = 1.3 + tier * 0.2;
+                c.beginPath();
+                for (let q = 0; q <= 12; q++) {
+                  const v = (q / 12) * u;
+                  const off = side * 3.4 * Math.sin(v * L * 0.16 + age * 0.03);
+                  const px = b.x0 + dx * v + nx * off;
+                  const py = b.y0 + dy * v + ny * off;
+                  if (q) c.lineTo(px, py);
+                  else c.moveTo(px, py);
+                }
+                c.stroke();
+              }
+              break;
+            }
+            case 'siren': {
+              // 두 색을 번갈아 쏘는 짧은 토막
+              const v = Math.max(0, u - 0.24);
+              c.strokeStyle = FX.solid[ci];
+              c.lineWidth = 2.3;
+              c.beginPath();
+              c.moveTo(b.x0 + (b.x1 - b.x0) * v, b.y0 + (b.y1 - b.y0) * v);
+              c.lineTo(hx, hy);
+              c.stroke();
+              flash(c, b.col, hx, hy, 5 + tier);
+              break;
+            }
+            default:
+              break;
+          }
+          // 쏘는 자리의 섬광
+          if (age < 70) {
+            c.globalAlpha = 1 - age / 70;
+            flash(c, b.col, b.x0, b.y0, 8);
+          }
+        } else {
+          const k = (age - fly) / (BEAM_LIFE - fly);
+          if (shot === 'beam' && age < 150) {
+            // 기본: 곧은 빛줄기가 잠깐 남는다
+            c.globalAlpha = 1 - age / 150;
+            c.strokeStyle = FX.solid[ci];
+            c.lineWidth = 1.6;
+            c.beginPath();
+            c.moveTo(b.x0, b.y0);
+            c.lineTo(b.x1, b.y1);
+            c.stroke();
+          }
+          c.globalAlpha = 1 - k;
+          flash(c, b.col, b.x1, b.y1, 6 + tier * 2);
+          c.strokeStyle = FX.solid[ci];
+          c.lineWidth = 1.4;
+          c.beginPath();
+          c.arc(b.x1, b.y1, 2 + k * 6, 0, TAU);
+          c.stroke();
+        }
+        c.globalAlpha = 1;
+      }
+    };
+
+    /** 지도 전체에 걸리는 큰 연출 (지도자 능력 · 웨이브 시작의 지휘 장비 · 수호자 기술). 움직임 줄이기에서는 쉰다 */
+    const drawBigs = (now: number): void => {
+      if (still) return;
+      const c = ctx;
+      const cmdTier = skin.command?.tier ?? 0;
+      for (const b of bigs) {
+        const age = now - b.t0;
+        if (age < 0 || age >= b.life) continue;
+        const u = age / b.life;
+        const fade = u < 0.12 ? u / 0.12 : 1 - (u - 0.12) / 0.88;
+        const ease = 1 - (1 - u) * (1 - u);
+        c.globalAlpha = fade;
+        c.lineCap = 'round';
+        switch (b.kind) {
+          case 'emergencyOrder':
+          case 'trustSurge':
+          case 'relief': {
+            // 도시에서 퍼지는 파동
+            const col: FxColor = b.kind === 'emergencyOrder' ? 'gold' : b.kind === 'trustSurge' ? 'teal' : 'green';
+            const maxR = Math.hypot(W, H) * (b.kind === 'relief' ? 0.2 : 0.55);
+            c.strokeStyle = FX.solid[colorIndex(col)];
+            for (const q of targetsXY())
+              for (let z = 0; z < 2; z++) {
+                const v = Math.max(0, Math.min(1, u * 1.3 - z * 0.22));
+                if (v <= 0) continue;
+                c.lineWidth = 3.2 * (1 - v) + 0.6;
+                c.beginPath();
+                c.arc(q.x, q.y, 10 + maxR * (1 - (1 - v) * (1 - v)), 0, TAU);
+                c.stroke();
+              }
+            break;
+          }
+          case 'fastTrack': {
+            // 속도선
+            c.strokeStyle = FX.a('white', 0.75);
+            c.lineWidth = 1.6;
+            c.beginPath();
+            for (let i = 0; i < 14; i++) {
+              const yy = area.y + ((i * 0.618 + 0.1) % 1) * area.h;
+              const xx = area.x + (((u * 1.7 + i * 0.37) % 1.4) - 0.2) * area.w;
+              c.moveTo(xx, yy);
+              c.lineTo(xx - 46 - (i % 3) * 14, yy + 9);
+            }
+            c.stroke();
+            break;
+          }
+          case 'globalSlow': {
+            // 서리 파동 (지도 가운데에서)
+            const cx = area.x + area.w / 2;
+            const cy = area.y + area.h / 2;
+            c.strokeStyle = FX.solid[colorIndex('frost')];
+            for (let z = 0; z < 2; z++) {
+              const v = Math.max(0, Math.min(1, u * 1.25 - z * 0.2));
+              c.lineWidth = 5 * (1 - v) + 0.8;
+              c.beginPath();
+              c.arc(cx, cy, 10 + Math.hypot(W, H) * 0.6 * (1 - (1 - v) * (1 - v)), 0, TAU);
+              c.stroke();
+            }
+            break;
+          }
+          case 'rally': {
+            // 수호자에게 빛줄기
+            for (const gd of guards) {
+              const x = gd.x1;
+              const y = gd.y1;
+              c.strokeStyle = FX.a('warm', 0.8);
+              c.lineWidth = 7 * (1 - u) + 2;
+              c.beginPath();
+              c.moveTo(x, y - 140);
+              c.lineTo(x, y - 10);
+              c.stroke();
+              flash(c, 'warm', x, y, 22);
+            }
+            break;
+          }
+          case 'aiAudit': {
+            // 보라 주사선이 지도를 위에서 아래로 훑는다
+            const yy = area.y + area.h * ease;
+            c.fillStyle = FX.a('purple', 0.12);
+            c.fillRect(area.x, yy - 26, area.w, 26);
+            c.strokeStyle = FX.solid[colorIndex('purple')];
+            c.lineWidth = 1.8;
+            c.beginPath();
+            c.moveTo(area.x, yy);
+            c.lineTo(area.x + area.w, yy);
+            c.stroke();
+            break;
+          }
+          case 'cmdBoard': {
+            // 전술 격자가 왼쪽에서 오른쪽으로 훑고 지나간다
+            const bw = 90 + cmdTier * 30;
+            const bx = area.x - bw + (area.w + bw * 2) * u;
+            c.save();
+            c.beginPath();
+            c.rect(bx - bw / 2, area.y, bw, area.h);
+            c.clip();
+            c.strokeStyle = FX.a('teal', 0.32);
+            c.lineWidth = 1;
+            c.beginPath();
+            for (let xx = Math.floor((bx - bw) / 18) * 18; xx < bx + bw; xx += 18) {
+              c.moveTo(xx, area.y);
+              c.lineTo(xx, area.y + area.h);
+            }
+            for (let yy = area.y; yy < area.y + area.h; yy += 18) {
+              c.moveTo(bx - bw / 2, yy);
+              c.lineTo(bx + bw / 2, yy);
+            }
+            c.stroke();
+            c.restore();
+            c.globalAlpha = fade;
+            c.strokeStyle = FX.solid[colorIndex('teal')];
+            c.lineWidth = 1.8;
+            c.beginPath();
+            c.moveTo(bx + bw / 2, area.y);
+            c.lineTo(bx + bw / 2, area.y + area.h);
+            c.stroke();
+            break;
+          }
+          case 'cmdCar': {
+            // 도시에서 퍼지는 레이더 원 + 도는 바늘
+            const maxR = Math.min(W, H) * (0.42 + cmdTier * 0.06);
+            c.strokeStyle = FX.solid[colorIndex('teal')];
+            for (const q of targetsXY()) {
+              c.lineWidth = 2 * (1 - u) + 0.6;
+              c.beginPath();
+              c.arc(q.x, q.y, maxR * ease, 0, TAU);
+              c.stroke();
+              const a = u * TAU * 1.3 - Math.PI / 2;
+              c.lineWidth = 1.4;
+              c.beginPath();
+              c.moveTo(q.x, q.y);
+              c.lineTo(q.x + Math.cos(a) * maxR * ease, q.y + Math.sin(a) * maxR * ease);
+              c.stroke();
+            }
+            break;
+          }
+          case 'cmdTablet': {
+            // 발원마다 홀로그램 표식 (모서리 꺾쇠가 좁혀 들어온다)
+            const sz = 30 - 14 * ease;
+            c.strokeStyle = FX.solid[colorIndex('teal')];
+            c.lineWidth = 1.6;
+            c.beginPath();
+            for (const q of srcXY) {
+              for (let z = 0; z < 4; z++) {
+                const sx = z % 2 ? 1 : -1;
+                const sy = z < 2 ? -1 : 1;
+                c.moveTo(q.x + sx * sz, q.y + sy * (sz - 6));
+                c.lineTo(q.x + sx * sz, q.y + sy * sz);
+                c.lineTo(q.x + sx * (sz - 6), q.y + sy * sz);
+              }
+              c.moveTo(q.x, q.y - sz - 10);
+              c.lineTo(q.x + 4, q.y - sz - 6);
+              c.lineTo(q.x, q.y - sz - 2);
+              c.lineTo(q.x - 4, q.y - sz - 6);
+              c.closePath();
+            }
+            c.stroke();
+            break;
+          }
+          case 'cmdManual': {
+            // 체크 표시가 차례로 켜진다 (도시 위)
+            c.strokeStyle = FX.solid[colorIndex('green')];
+            c.lineWidth = 2.2;
+            for (const q of targetsXY())
+              for (let z = 0; z < 3; z++) {
+                if (u < z * 0.16) continue;
+                const cx = q.x + (z - 1) * 14;
+                const cy = q.y - domePx() - 18;
+                c.beginPath();
+                c.moveTo(cx - 4, cy);
+                c.lineTo(cx - 1, cy + 3.5);
+                c.lineTo(cx + 5, cy - 4);
+                c.stroke();
+              }
+            break;
+          }
+          case 'skillOrbit': {
+            // 행성방위관: 하늘에서 광선
+            const q = regXY[b.ri];
+            if (!q) break;
+            c.strokeStyle = FX.a('frost', 0.85);
+            c.lineWidth = 9 * (1 - u) + 2;
+            c.beginPath();
+            c.moveTo(q.x, q.y - 220);
+            c.lineTo(q.x, q.y);
+            c.stroke();
+            c.strokeStyle = FX.solid[colorIndex('white')];
+            c.lineWidth = 2;
+            c.stroke();
+            flash(c, 'frost', q.x, q.y, 26);
+            break;
+          }
+          default:
+            break;
+        }
+        c.globalAlpha = 1;
       }
     };
 
@@ -1317,6 +2424,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       if (Settings.theme !== theme) {
         theme = Settings.theme;
         S = stylesOf(PAL[theme]);
+        FX = fxStyle(theme);
         needCache = true;
       }
       if (ticks > 0) snapshot(w);
@@ -1420,7 +2528,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         // 손발이 묶인 동안에는 주변 효과가 꺼진다
         if (gd.away || !auraPath(c, la, lo, gd.aura)) return;
         const picked = props.moving === k;
-        c.fillStyle = picked ? S.hum12 : S.hum06;
+        c.fillStyle = FX.a(GUARD_COLOR[gd.id], picked ? 0.14 : 0.07);
         c.fill();
         if (picked) {
           c.setLineDash([5, 5]);
@@ -1473,6 +2581,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         c.strokeStyle = gd.away ? S.ink45 : preview ? S.hum70 : S.hum;
         c.stroke();
       }
+
+      // 도시 방어막 (위협 · 시설 아래)
+      drawDomes(w, now, t);
 
       // 발원: 맥박
       const spawning = w.waves.queue.length > 0;
@@ -1535,6 +2646,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         }
         c.globalAlpha = 1;
       }
+
+      // 시설 둘레의 연출 (탐지 훑기 · 회복의 빛 · 장비 등급 고리)
+      drawFacFx(w, now, t);
 
       // 건설 자리
       const budget = w.budget;
@@ -1618,7 +2732,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         if (!m.vis) continue;
         const x = m.x0 + (m.x1 - m.x0) * a;
         const y = m.y0 + (m.y1 - m.y0) * a;
-        drawMob(m, x, y, zoom);
+        drawMob(m, x, y, zoom, now, t);
       }
       // 덧그림 (붙잡힘 · 표시 · 드러남)을 한꺼번에
       c.lineWidth = 1.4;
@@ -1627,10 +2741,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         const x = m.x0 + (m.x1 - m.x0) * a;
         const y = m.y0 + (m.y1 - m.y0) * a;
         const r = (m.boss ? 11 : m.big ? 7 : 4.6) * zoom + 3.5;
-        if (m.flags & F_HELD) {
-          c.strokeStyle = S.hum;
-          c.strokeRect(x - r, y - r, r * 2, r * 2);
-        }
+        if (m.flags & F_HELD) drawHeld(x, y, r, t);
         if (m.flags & F_SEAL) {
           c.strokeStyle = S.ink70;
           c.beginPath();
@@ -1668,24 +2779,15 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         c.stroke();
         c.setLineDash([]);
         glyph(p.guard[gd.id], x, y, 16, gd.away ? S.ink45 : S.hum, 2);
+        if (!gd.away) {
+          drawGuardMotif(c, gd.id, x, y, 14, t + k * 1.3, FX, still);
+          drawComm(gd, x, y, t + k * 0.7);
+        }
       });
 
-      // 효과: 사격선
-      c.lineWidth = 1.6;
-      c.strokeStyle = S.hum;
-      for (const b of beams) {
-        const k = (now - b.t0) / BEAM_LIFE;
-        if (k < 0 || k >= 1) continue;
-        c.globalAlpha = 1 - k;
-        c.beginPath();
-        c.moveTo(b.x0, b.y0);
-        c.lineTo(b.x1, b.y1);
-        c.stroke();
-        c.beginPath();
-        c.arc(b.x1, b.y1, 2 + k * 5, 0, Math.PI * 2);
-        c.stroke();
-      }
-      c.globalAlpha = 1;
+      // 효과: 탄 (대응 칸 장비) · 입자 (불티 · 조각 · 빛)
+      drawShots(now);
+      parts.draw(c, now, FX);
       // 고리 (처치 · 짓기 · 놓침 · 멈춤)
       for (const o of rings) {
         const k = (now - o.t0) / o.life;
@@ -1699,6 +2801,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         c.stroke();
       }
       c.globalAlpha = 1;
+      // 지도 전체의 큰 연출 (지도자 능력 · 지휘 장비 · 수호자 기술)
+      drawBigs(now);
+
       // 떠오르는 '+N'
       c.font = FONT_NUM;
       c.textAlign = 'center';
@@ -1765,6 +2870,17 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         grad.addColorStop(0, 'rgba(0,0,0,0)');
         grad.addColorStop(1, S.bad50);
         c.globalAlpha = 1 - lk;
+        c.fillStyle = grad;
+        c.fillRect(0, 0, W, H);
+        c.globalAlpha = 1;
+      }
+      // 큰 순간(보스 · 웨이브 정리 · 지도자 능력)의 가장자리 빛. 흔들림은 쓰지 않는다
+      const ek = (now - edgeT) / 800;
+      if (ek >= 0 && ek < 1) {
+        const grad = c.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.4, W / 2, H / 2, Math.hypot(W, H) * 0.62);
+        grad.addColorStop(0, FX.a(edgeCol, 0));
+        grad.addColorStop(1, FX.a(edgeCol, 0.34));
+        c.globalAlpha = 1 - ek;
         c.fillStyle = grad;
         c.fillRect(0, 0, W, H);
         c.globalAlpha = 1;

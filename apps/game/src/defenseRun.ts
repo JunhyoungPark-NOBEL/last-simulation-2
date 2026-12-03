@@ -308,6 +308,12 @@ function sound(e: DefEvent): void {
     case 'leak':
       sfx('leak');
       break;
+    case 'dome':
+      sfx('shield', { gain: e.killed ? 0.9 : 0.75, pitch: e.left > 0 ? 1 : 0.8 });
+      break;
+    case 'domeUp':
+      sfx('shieldUp');
+      break;
     case 'jam':
       sfx('glitch', { gain: 0.7 });
       break;

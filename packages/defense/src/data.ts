@@ -73,6 +73,20 @@ export const TUNE = {
    * 반영되지 않는다. 배율을 견줄 때는 프로세스를 따로 띄운다.
    */
   hardHpLast: 1.3,
+  /**
+   * 도시 방어막 (지킬 권역마다 하나). 위협이 목표에서 domeR 도 앞의 막에 닿으면 막기 1 (보스 2) 을 쓰고,
+   * 체력의 domeHit 비율만큼 피해를 주며 domePush 도 밀어내고 domeStun 초 멈춰 세운다. 막기가 없으면 그대로 지나간다.
+   * 막기 수 = round(domeMax + (차단 위력 − 1) × domePer). domeRegen 초마다 하나씩, 웨이브를 넘기면 가득 다시 찬다.
+   * 밀려난 위협은 다시 걸어오므로 막은 놓침을 늦추고 깎을 뿐 없애지는 않는다: 시설 없이 막만으로는 이기지 못한다
+   * (밸런스 표: balance.ts, 기획서/12 8절).
+   */
+  domeMax: 1,
+  domePer: 1,
+  domeR: 4,
+  domePush: 1.5,
+  domeStun: 0.3,
+  domeRegen: 60,
+  domeHit: { normal: 0.15, big: 0.06, boss: 0.02 },
 };
 
 // ───────── 성질 ─────────
