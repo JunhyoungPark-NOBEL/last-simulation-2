@@ -105,7 +105,7 @@ export function Tutorial() {
   return (
     <div className="tut" role="dialog" aria-label={`튜토리얼 ${n}/${total}: ${st.title}`}>
       {/* 누를 수 없는 자리를 막는다 */}
-      {hole && action && (
+      {hole && action && !st.freePick && (
         <>
           <div className="tut-block" style={{ left: 0, top: 0, right: 0, height: hole.y }} />
           <div className="tut-block" style={{ left: 0, top: hole.y + hole.h, right: 0, bottom: 0 }} />
@@ -129,12 +129,10 @@ export function Tutorial() {
         </div>
         <h3>{st.title}</h3>
         <p>{st.body}</p>
-        {action ? (
-          <div className="tut-do">직접 눌러 보세요</div>
-        ) : (
+        {(!action || st.optional) && (
           <div className="tut-actions">
             <button key={st.id} className="btn primary small" onClick={nextStep} autoFocus>
-              {st.button ?? '다음'}
+              {st.optional ?? st.button ?? '다음'}
             </button>
           </div>
         )}

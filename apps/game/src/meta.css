@@ -635,6 +635,8 @@
 }
 .sup-box {
   position: relative;
+  min-height: 44px;
+  touch-action: manipulation;
   display: grid;
   gap: 3px;
   padding: 14px 16px 14px 20px;
@@ -714,6 +716,8 @@
 .sup-crate:not(:disabled) {
   cursor: pointer;
 }
+/* 광선은 상자 바깥까지 그린다. 터치 판정은 실제 상자 단추가 맡는다. */
+.sup-crate .crate, .sup-crate .crate * { pointer-events: none; }
 .sup.ph-idle .sup-crate .crate-svg {
   transition: transform 0.25s ease;
 }
@@ -940,14 +944,14 @@
   }
   .sup-boxes {
     align-self: stretch;
-    flex-direction: row;
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
   }
   .sup-box {
-    flex: none;
-    padding: 9px 14px 11px;
+    min-width: 0;
+    padding: 9px 4px 11px;
+    text-align: center;
     border-radius: 12px;
   }
   .sup-box-blurb {
@@ -1073,11 +1077,19 @@
   }
   .sup-body {
     grid-template-columns: 180px minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     gap: 14px;
     padding-top: 2px;
   }
   .sup-box {
     padding: 8px 12px 8px 18px;
+    text-align: left;
+  }
+  .sup-boxes {
+    display: flex;
+    flex-direction: column;
+    align-self: center;
+    gap: 5px;
   }
   .sup-box-blurb {
     display: none;

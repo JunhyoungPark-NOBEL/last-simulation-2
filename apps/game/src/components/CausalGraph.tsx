@@ -3,6 +3,8 @@ import { canPurchase, famContent, plausibilityCost } from '@lr/sim-core';
 import type { Content, NodeDef, PurchaseBlock, World } from '@lr/sim-core';
 import { BRANCH_NAME, REALITY_DESC, REALITY_LABEL, TIER_NAME, effectLines, exposureName, lockText } from '@lr/content';
 import { Icon } from './Icons';
+import { ScenarioSignals } from './ScenarioSignals';
+import { scenarioSignals } from '../scenarioSignals';
 
 const CW = 196;
 const CH = 86;
@@ -104,7 +106,7 @@ interface Props {
   content: Content;
   focus: string | null;
   onFocus: (id: string | null) => void;
-  onBuy: (id: string) => void;
+  onBuy: (id: string) => boolean;
   onClose: () => void;
 }
 
@@ -128,6 +130,16 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
   const isArmed = (n: NodeDef): boolean => !!n.trigger && armed.includes(n.trigger);
   // 휴대폰에서는 설명을 접어 두고 트리를 넓게 보여 준다
   const [more, setMore] = useState(false);
+  const [receipt, setReceipt] = useState<{ id: string; changes: string[] } | null>(null);
+  const branchCount = sel ? nodes.filter(n => !n.isOrigin && n.branch === sel.branch && world.owned.includes(n.id)).length : 0;
+  function take(node: NodeDef): void {
+    const before = scenarioSignals(world, content);
+    if (!onBuy(node.id)) return;
+    const changes = scenarioSignals(world, content).flatMap((s, i) =>
+      s.value === before[i].value ? [] : [`${s.label} ${before[i].value} → ${s.value}`],
+    );
+    setReceipt({ id: node.id, changes });
+  }
   // 다른 노드를 고르면 설명 창을 맨 위로 되돌린다 (앞 노드에서 내려 둔 자리에 새 이름과 꼬리표가 가려지지 않게)
   const detailRef = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
@@ -155,6 +167,15 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
           </button>
         </div>
       </header>
+      <div className="graph-signals">
+        <ScenarioSignals world={world} content={content} design />
+        {sel && !sel.isOrigin && <p className="graph-choice" aria-live="polite">
+          <b>{BRANCH_NAME[sel.branch]} 설계</b>{' '}
+          {receipt?.id === sel.id && selState?.state === 'owned'
+            ? `획득 · ${receipt.changes.join(' · ') || '지금 수치는 같아요. 재생한 뒤 변화를 보세요.'}`
+            : selState?.state === 'open' ? `${branchCount} → ${branchCount + 1}개` : `${branchCount}개 보유`}
+        </p>}
+      </div>
       <div className="graph-body">
         <div className="graph-canvas">
           <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMin meet" style={{ minWidth: W * 0.72, minHeight: H * 0.72 }}>
@@ -285,7 +306,7 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
                   </div>
                 ) : (
                   <>
-                    <button className="btn primary big" disabled={selState.state !== 'open'} onClick={() => onBuy(sel.id)}>
+                    <button className="btn primary big" disabled={selState.state !== 'open'} onClick={() => take(sel)}>
                       획득 · 통찰 <i className="gem" /> {selState.cost}
                     </button>
                     {selState.reason && (

@@ -4,7 +4,7 @@ import { warBlocName, warControlName, warDepName, warRungName } from '@lr/conten
 import type { RegionMark } from '../components/Globe';
 import { clamp01, people, pct, pctFine } from '../fmt';
 import { deadIn, popFill, projectHeadline } from './common';
-import type { FamBar, FamChip, FamLine, FamNum, FamTile, FamilyView } from './types';
+import type { FamBar, FamLine, FamNum, FamTile, FamilyView } from './types';
 
 /**
  * 전쟁: 위기가 붙은 권역이 진홍으로 번진다 (번짐 = 사다리의 단).
@@ -53,8 +53,8 @@ function blocOf(c: Content, i: number): number {
 
 const topRung = (w: World): number => (w.war?.crises ?? []).reduce((m, k) => Math.max(m, k.rung), 0);
 
-/** 가장 높이 오른 살아 있는 위기 (같은 단이면 확전 압력이 높은 쪽) */
-function hottest(w: World): CrisisState | null {
+/** 가장 높이 오른 살아 있는 위기 (같은 단이면 다음 단계 진행도이 높은 쪽) */
+export function hottest(w: World): CrisisState | null {
   let best: CrisisState | null = null;
   for (const k of w.war?.crises ?? []) {
     if (k.spent >= 0) continue;
@@ -118,7 +118,7 @@ function bar(w: World, c: Content): FamBar {
   return {
     dark: deadF,
     fam: frontF,
-    title: `확전 단계 ${warRungName(top)} · 전쟁 지역 인구 ${pctFine(frontF)} · 사망 ${pctFine(deadF)} · 문명 지수 ${s.civ.toFixed(0)}`,
+    title: `충돌 단계 ${warRungName(top)} · 전쟁 지역 인구 ${pctFine(frontF)} · 사망 ${pctFine(deadF)} · 문명 지수 ${s.civ.toFixed(0)}`,
     aria: `세계 인구 가운데 사망 ${pctFine(deadF)}, 전쟁 지역 ${pctFine(frontF)}`,
     nums: [
       { label: '전쟁 지역', value: people(front), tone: 'fam', title: '교전 단계 이상인 위기 권역의 인구' },
@@ -129,26 +129,9 @@ function bar(w: World, c: Content): FamBar {
   };
 }
 
-function chips(w: World): FamChip[] {
-  const war = w.war;
-  if (!war) return [];
-  const top = topRung(w);
-  const n = war.crises.length;
-  // 다음 단까지 얼마나 찼는가: 가장 높이 오른 살아 있는 위기의 확전 압력 (100 이면 한 단)
-  const k = hottest(w);
-  const press = k && k.rung === top && top < TOP_RUNG ? `압력 ${Math.round(Math.min(99, Math.max(0, k.heat)))}%` : '';
-  const sub = n === 0 ? `진영 긴장 ${Math.round(Math.max(0, ...war.tension))}/100` : [n > 1 ? `${n}곳` : '', press].filter(Boolean).join(' · ');
-  return [
-    {
-      key: 'ladder',
-      label: '확전 단계',
-      value: n > 0 ? warRungName(top) : '평온',
-      sub: sub || undefined,
-      tone: top >= 5 ? 'hot' : top >= 3 ? 'warn' : 'calm',
-      pips: { on: top, max: TOP_RUNG },
-      title: `진영 사이에 긴장이 쌓이면 위기가 생길 수 있습니다. 위기가 생긴 뒤에는 확전 압력 100%마다 한 단 오릅니다. 마지막 ${TOP_RUNG}단이 전면 핵전쟁입니다.`,
-    },
-  ];
+/** 위기가 진행 중일 때만 다음 단계를 향한 막대를 그린다. */
+export function crisisProgress(k: CrisisState): number | undefined {
+  return k.spent >= 0 || k.rung >= TOP_RUNG ? undefined : Math.max(0, Math.min(99, Math.round(k.heat)));
 }
 
 function regionNums(w: World, _c: Content, i: number): FamNum[] {
@@ -177,7 +160,8 @@ function regionMore(w: World, c: Content, i: number): FamLine[] {
     const a = c.war.blocs[crisis.a]?.name ?? '';
     const b = c.war.blocs[crisis.b]?.name ?? '';
     lines.push({ label: '위기', value: `${a}·${b} · ${warRungName(crisis.rung)}`, hot: crisis.rung >= 4 });
-    lines.push({ label: '확전 압력', value: `${Math.max(0, Math.round(crisis.heat))} / 100`, hot: crisis.heat >= 70 });
+    const progress = crisisProgress(crisis);
+    lines.push({ label: '다음 단계까지', value: progress === undefined ? '끝' : progress + '%', hot: progress !== undefined && progress >= 70 });
   }
   const bi = blocOf(c, i);
   if (bi >= 0) {
@@ -190,7 +174,7 @@ function regionMore(w: World, c: Content, i: number): FamLine[] {
     const ctl = controlOf(w, bs);
     lines.push({ label: '가장 높은 긴장', value: `${Math.round(tension)} / 100`, hot: tension >= 70 });
     lines.push({ label: '인간 통제', value: warControlName(ctl), hot: ctl < 1 });
-    lines.push({ label: '군 AI 의존', value: warDepName(bs.dep), hot: bs.dep >= 4 });
+    lines.push({ label: '군 AI 의존도', value: warDepName(bs.dep), hot: bs.dep >= 4 });
     lines.push({ label: '남은 탄두', value: Math.round(bs.arsenal).toLocaleString('ko-KR') });
   }
   lines.push({ label: '전쟁 피해', value: pct(war.dmg[i] ?? 0), hot: (war.dmg[i] ?? 0) > 0.3 });
@@ -216,7 +200,7 @@ export const WAR_VIEW: FamilyView = {
   signal: (theme) => (theme === 'light' ? '207,44,74' : '255,92,120'),
   marks,
   bar,
-  chips,
+  chips: () => [],
   regionNums,
   regionTag,
   regionMore,

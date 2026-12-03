@@ -4,7 +4,6 @@ import { CausalGraph } from '../components/CausalGraph';
 import { EventModal } from '../components/EventModal';
 import { Globe } from '../components/Globe';
 import {
-  Advisor,
   BottomHud,
   HumanitySheet,
   LogSheet,
@@ -15,7 +14,6 @@ import {
   RewindSheet,
   StatusChips,
   TopBar,
-  ViewSwitch,
 } from '../components/Hud';
 import { SystemView } from '../components/SystemView';
 import {
@@ -35,7 +33,6 @@ import {
   toSetup,
   togglePause,
 } from '../session';
-import { tutorialGuiding } from '../tutorial';
 
 type Panel = 'menu' | 'log' | 'rewind' | 'humanity' | 'refuges' | null;
 
@@ -70,8 +67,11 @@ export function Play({ version }: { version: number }) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
+      if (document.querySelector('.signals-scrim')) return;
+      if ((e.code === 'Space' || e.key === ' ') && (e.target as Element | null)?.closest?.('.scenario-signals')) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      if (e.defaultPrevented || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if ((e.code === 'Space' || e.key === 'Tab') && (e.target as HTMLElement | null)?.closest('button, summary, [role="dialog"]')) return;
       if (e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar') {
         e.preventDefault();
         if (!S.graphOpen) togglePause();
@@ -85,6 +85,7 @@ export function Play({ version }: { version: number }) {
         setView(S.view === 'globe' ? 'system' : 'globe');
       } else if (e.key === 'Escape') {
         if (S.graphOpen) closeGraph();
+        else if (!document.querySelector('.scrim') && S.view === 'system') setView('globe');
         else setPanel(null);
       }
     };
@@ -92,7 +93,7 @@ export function Play({ version }: { version: number }) {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // 휴대폰에서는 칩이 몇 줄이 될지 모른다: 기둥 보기가 보기 전환 바로 아래에서 시작하도록 그 높이를 잰다
+  // 좁은 화면에서는 상태 표시가 두 줄이 될 수 있다.
   const stackRef = useRef<HTMLDivElement>(null);
   const hasWorld = !!world;
   useLayoutEffect(() => {
@@ -101,9 +102,6 @@ export function Play({ version }: { version: number }) {
     if (!el || !root) return;
     const sync = (): void => {
       const top = root.getBoundingClientRect().top;
-      const views = el.querySelector('.hud-views');
-      const bottom = (views ?? el).getBoundingClientRect().bottom - top;
-      if (bottom > 0) root.style.setProperty('--stack-bottom', `${Math.round(bottom + 8)}px`);
       // 태블릿 폭에서는 칩이 두 줄이 되기도 한다: 가운데 알림이 둘째 줄을 덮지 않게 칩 아래 끝을 잰다
       const status = el.querySelector('.hud-status');
       const statusBottom = status ? status.getBoundingClientRect().bottom - top : 0;
@@ -149,7 +147,7 @@ export function Play({ version }: { version: number }) {
         {S.view === 'globe' ? (
           <Globe world={world} content={content} version={version} selected={S.selected} onSelect={selectRegion} />
         ) : (
-          <SystemView world={world} content={content} selected={S.selected} onSelect={selectRegion} />
+          <SystemView world={world} content={content} selected={S.selected} onSelect={selectRegion} onMap={() => setView('globe')} />
         )}
       </div>
 
@@ -165,16 +163,8 @@ export function Play({ version }: { version: number }) {
         onPause={togglePause}
         onSpeed={setSpeed}
       />
-      {/* 휴대폰에서는 한 기둥으로 쌓인다: 칩이 두 줄이 되면 보기 전환과 알림이 따라 내려간다 */}
       <div className="hud-stack" ref={stackRef}>
         <StatusChips world={world} content={content} onNote={showNotice} />
-        <ViewSwitch
-          view={S.view}
-          refuges={refugesAlive}
-          refugeTotal={world.refuges.length}
-          onView={setView}
-          onRefuges={() => setPanel('refuges')}
-        />
         <PauseToast
           note={note}
           sub={held ? S.notice : ''}
@@ -184,7 +174,6 @@ export function Play({ version }: { version: number }) {
       </div>
 
       {cardOpen && S.selected && <RegionCard world={world} content={content} id={S.selected} onClose={() => selectRegion(null)} />}
-      {S.view === 'globe' && !tutorialGuiding() && <Advisor world={world} />}
       <BottomHud
         world={world}
         content={content}
@@ -202,6 +191,9 @@ export function Play({ version }: { version: number }) {
       {panel === 'menu' && (
         <MenuSheet
           family={world.cfg.family ?? 'bio'}
+          refugeCount={`${refugesAlive}/${world.refuges.length}`}
+          onPillars={() => { setView('system'); close(); }}
+          onRefuges={() => setPanel('refuges')}
           autoPause={S.autoPause}
           onAutoPause={setAutoPause}
           onVerdict={requestVerdict}

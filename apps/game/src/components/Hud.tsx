@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { PILLAR_IDS, T, famContent, goalOf } from '@lr/sim-core';
 import type { Content, Family, Outcome, World } from '@lr/sim-core';
-import { ALERT_NAME, LAYER_NAME, OUTCOME_NAME, PILLAR_NAME, content as gameContent, exposureName, familyHint, formatLog, phaseName, withJosa } from '@lr/content';
+import { ALERT_NAME, LAYER_NAME, OUTCOME_NAME, PILLAR_NAME, exposureName, formatLog, phaseName, withJosa } from '@lr/content';
 import { famView } from '../family';
 import type { FamNum } from '../family';
 import { dateOf, dayOf, people } from '../fmt';
@@ -10,8 +10,8 @@ import type { Checkpoint } from '../session';
 import { LEVEL_NAME, Settings, setLevel, setTheme } from '../settings';
 import type { Level } from '../settings';
 import { nodeState } from './CausalGraph';
+import { ScenarioSignals } from './ScenarioSignals';
 import { Icon } from './Icons';
-import { Typewriter } from './Speech';
 import { TestPaymentSettings } from './TestPaymentSettings';
 import { shopEnabled } from '../pay';
 
@@ -217,7 +217,6 @@ export function StatusChips({ world, content, onNote }: { world: World; content:
   const goal = goalOf(world, content);
   // 꼭대기 목표는 멸종과 영구 종속 가운데 어느 쪽이든 된다
   const top = goal === 'extinction' || goal === 'subjugation';
-  const famChips = famView(world.cfg.family).chips(world, content);
   const fam = world.cfg.family ?? 'bio';
   // 노출(반역은 의심, 전쟁은 종말 시계)이 다음 단계까지 얼마나 찼는지 보여 준다 (숫자는 늘리지 않고, 풀이에 다음 문턱을 적는다)
   const fill = exposureFill(world);
@@ -269,68 +268,7 @@ export function StatusChips({ world, content, onNote }: { world: World; content:
           {top ? '멸종' : OUTCOME_NAME[goal]} <span>{top ? '또는 영구 종속' : '이상'}</span>
         </b>
       </div>
-      {famChips.map((ch) => (
-        <div
-          key={ch.key}
-          className={`chip-card fam${ch.tone ? ' ' + ch.tone : ''}`}
-          title={ch.title}
-          onClick={
-            onNote
-              ? () => {
-                  if (touchOnly()) onNote(ch.title);
-                }
-              : undefined
-          }
-        >
-          <small>{ch.label}</small>
-          <b>
-            {ch.value}
-            {ch.sub && <span>{ch.sub}</span>}
-          </b>
-          {ch.pips && (
-            <span className="pips">
-              {Array.from({ length: ch.pips.max }, (_, k) => (
-                <i key={k} className={ch.pips && ch.pips.on > k ? 'on' : ''} />
-              ))}
-            </span>
-          )}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// ───────── 우상단: 보기 전환 ─────────
-
-export function ViewSwitch({
-  view,
-  refuges,
-  refugeTotal,
-  onView,
-  onRefuges,
-}: {
-  view: 'globe' | 'system';
-  refuges: number;
-  refugeTotal: number;
-  onView: (v: 'globe' | 'system') => void;
-  onRefuges: () => void;
-}) {
-  return (
-    <div className="hud-views" role="group" aria-label="보기 전환">
-      <button className={view === 'globe' ? 'on' : ''} onClick={() => onView('globe')} title="지구 (Tab)">
-        <Icon name="globe" />
-        <span>지구</span>
-      </button>
-      <button className={view === 'system' ? 'on' : ''} onClick={() => onView('system')} title="일곱 기둥 (Tab)">
-        <Icon name="pillars" />
-        <span>기둥</span>
-      </button>
-      <button onClick={onRefuges} title="피난처">
-        <Icon name="refuge" />
-        <span>
-          {refuges}/{refugeTotal}
-        </span>
-      </button>
+      <ScenarioSignals world={world} content={content} />
     </div>
   );
 }
@@ -410,45 +348,6 @@ export function BottomHud({ world, content, onGraph, onHumanity, onNote }: Botto
         </span>
       </button>
     </footer>
-  );
-}
-
-// ───────── 길잡이 (카산드라) ─────────
-
-function hint(w: World): string {
-  // 선택 사건(첫 보고)이 열려 있는 동안은 카드가 말한다
-  if (w.event) return '';
-  if (w.owned.length === 1 && w.tick < 40) return '첫 특성을 고르세요. 「호흡기 전파」는 전파력을 높이고, 「감기로 위장」은 눈에 덜 띄게 합니다.';
-  if (w.stats.exhaustion < 0.85) return '숙주를 너무 빨리 쓰러뜨리면 전파력이 깎입니다. 「서서히 악화」가 그 손해를 줄입니다.';
-  if (w.phase === 4) return '남은 것은 흩어진 생존자와 피난처. 마지막 1%가 가장 어렵습니다.';
-  if (w.phase === 3) return '기둥이 서로를 끌어내립니다. 「기둥」 보기에서 번지는 방향을 확인하세요.';
-  if (w.hum.vaccine) return '접종이 시작됐습니다. 물류·정보가 약한 권역은 느립니다.';
-  // 경보는 내려가기도 하므로, 지금 단계가 아니라 한 번이라도 닿은 단계로 고른다
-  if (w.cfg.stage === 'bio-4' && w.alertAt[1] >= 0 && w.alertAt[3] < 0) return '여기서는 금방 들킵니다. 대신 조치가 오래 지켜지지 않습니다.';
-  if (w.alertAt[2] >= 0) return '백신 개발이 시작됐습니다. 「인류 대응」에서 남은 날을 확인하세요.';
-  if (w.alertAt[1] >= 0) return '누군가 눈치챘습니다. 원인 규명이 끝나면 위장은 통하지 않습니다.';
-  if (w.stats.active > 1000) return '아직 아무도 모릅니다. 들키기 전에 멀리 갈수록 통찰이 쌓입니다.';
-  return '통찰은 새 취약점을 발견할 때 쌓입니다. 새 권역에 닿는 것부터.';
-}
-
-export function Advisor({ world }: { world: World }) {
-  // 역병은 화면이 고른 한마디, 반역·전쟁은 갈래가 고른 한마디 (할 말이 없으면 조용히 있는다)
-  const bio = (world.cfg.family ?? 'bio') === 'bio';
-  const text = familyHint(gameContent, world) ?? (bio ? hint(world) : null);
-  // 숫자만 바뀌는 말(남은 날 · 긴장 · 그을음)은 같은 말로 본다: 날마다 처음부터 다시 찍지 않고, 닫은 말이 이튿날 다시 뜨지 않게
-  const key = text ? text.replace(/\d[\d.,]*/g, '#') : '';
-  const [closed, setClosed] = useState('');
-  if (!text || closed === key) return null;
-  // 반역 갈래에서 정체가 드러난 뒤에는 카산드라의 목소리가 조금씩 어긋난다
-  const creep = world.cfg.family === 'ai' && world.ai?.revealed ? 0.55 : 0;
-  return (
-    <div className="advisor" role="status">
-      <b>카산드라</b>
-      <Typewriter text={text} restart={key} creep={creep} />
-      <button className="icon-btn small" onClick={() => setClosed(key)} aria-label="길잡이 닫기">
-        <Icon name="close" size={14} />
-      </button>
-    </div>
   );
 }
 
@@ -754,6 +653,9 @@ export function RewindSheet({
 
 export function MenuSheet({
   family,
+  refugeCount,
+  onPillars,
+  onRefuges,
   autoPause,
   onAutoPause,
   onVerdict,
@@ -762,6 +664,9 @@ export function MenuSheet({
 }: {
   /** 지구 읽는 법을 갈래에 맞춘다 (없으면 공용 문구) */
   family?: Family;
+  refugeCount: string;
+  onPillars: () => void;
+  onRefuges: () => void;
   autoPause: boolean;
   onAutoPause: (on: boolean) => void;
   onVerdict: () => void;
@@ -795,6 +700,12 @@ export function MenuSheet({
       ) : (
         <>
           <div className="menu-list">
+            <button className="menu-item" onClick={onPillars}>
+              <Icon name="pillars" /><span><b>생활 상태</b></span>
+            </button>
+            <button className="menu-item" onClick={onRefuges}>
+              <Icon name="refuge" /><span><b>피난처 {refugeCount}</b></span>
+            </button>
             <button className="menu-item" onClick={() => setAsk('verdict')}>
               <Icon name="flag" />
               <span>

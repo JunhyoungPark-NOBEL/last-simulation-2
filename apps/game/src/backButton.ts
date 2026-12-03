@@ -1,7 +1,7 @@
 import type { AppPlugin } from '@capacitor/app';
 import { D, quitDefense, setPaused } from './defenseRun';
 import { backToSurvive } from './defenseStore';
-import { S, closeGraph, selectRegion, setTab, toSetup, togglePause } from './session';
+import { S, closeGraph, selectRegion, setTab, setView, toSetup, togglePause } from './session';
 import type { World } from '@lr/sim-core';
 import { Tut, currentStep, endTutorial } from './tutorial';
 
@@ -109,7 +109,11 @@ function backInPlay(): BackResult {
     closeGraph();
     return 'graph';
   }
-  if (S.view === 'globe' && S.selected) {
+  if (S.view === 'system') {
+    setView('globe');
+    return 'up';
+  }
+  if (S.selected) {
     selectRegion(null);
     return 'region';
   }

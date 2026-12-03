@@ -436,8 +436,6 @@ export interface RunConfig {
   family?: Family;
   /** 스테이지 id (있으면 그 스테이지의 조정과 목표를 쓴다) */
   stage?: string;
-  /** 같은 스테이지와 준비도에서 목표 달성 전에 받는 재도전 지원 */
-  retryAssist?: boolean;
   /** 관측 기간 (틱 = 일). 생략하면 기본값 */
   horizon?: number;
 }

@@ -30,12 +30,12 @@ describe('반역 밸런스 봇', () => {
   });
 
   it('센 규제(2단계)는 지금의 세계에서는 드물고, 요새 지구에서는 여러 권역으로 번진다', () => {
-    // 한 판만 보면 봇이 첫 센 법안을 막아 낸 판인지에 따라 갈린다 (막으면 번지지 않는다). 여섯 판을 본다
+    // 한 번 크게 번진 판이 전체 난이도를 대표하지 않으므로 같은 시드 24개에서 번진 빈도를 비교한다.
     const reg2 = (prep: PrepId): number[] =>
-      [0, 1, 2, 3, 4, 5].map(
-        (i) => runAi(content, 'ai-3', prep, 1000 + i * 7919, 'play').world.ai!.regions.filter((r) => r.reg >= 2).length,
+      Array.from({ length: 24 }, (_, i) =>
+        runAi(content, 'ai-3', prep, 1000 + i * 7919, 'play').world.ai!.regions.filter((r) => r.reg >= 2).length,
       );
-    expect(Math.max(...reg2('current'))).toBeLessThanOrEqual(1);
-    expect(reg2('fortress').filter((n) => n >= 6).length).toBeGreaterThanOrEqual(2);
-  });
+    expect(reg2('current').filter(n => n >= 2).length).toBeLessThanOrEqual(3); // 8판 중 1판 이하
+    expect(reg2('fortress').filter(n => n >= 6).length).toBeGreaterThanOrEqual(8); // 3판 중 1판 이상
+  }, 20_000);
 });

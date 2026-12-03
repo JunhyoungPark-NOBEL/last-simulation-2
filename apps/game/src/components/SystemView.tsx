@@ -1,12 +1,15 @@
+import { useRef, useState } from 'react';
 import { DEPS, PILLAR_IDS, T, alive, deficit } from '@lr/sim-core';
 import type { Content, PillarId, Pillars, World } from '@lr/sim-core';
 import { PILLAR_NAME } from '@lr/content';
+import './pillarOverview.css';
 
 interface Props {
   world: World;
   content: Content;
   selected: string | null;
   onSelect: (id: string | null) => void;
+  onMap: () => void;
 }
 
 const POS: Record<PillarId, [number, number]> = {
@@ -22,10 +25,10 @@ const POS: Record<PillarId, [number, number]> = {
 const R = 38;
 
 function statusOf(v: number): string {
-  if (v < T.pillar.collapse) return '붕괴';
-  if (v < T.pillar.warn) return '위태';
-  if (v < T.pillar.deficitFrom) return '결손';
-  return '';
+  if (v < T.pillar.collapse) return '무너짐';
+  if (v < T.pillar.warn) return '위험';
+  if (v < T.pillar.deficitFrom) return '부족';
+  return '안정';
 }
 
 /**
@@ -33,7 +36,10 @@ function statusOf(v: number): string {
  * 화살표는 "기대는 방향"의 반대, 곧 결손이 번지는 방향이다.
  * 기준선(T.pillar.deficitFrom) 아래로 내려간 기둥에서 나가는 간선이 주황으로 켜진다.
  */
-export function SystemView({ world, content, selected, onSelect }: Props) {
+export function SystemView({ world, content, selected, onSelect, onMap }: Props) {
+  const [page, setPage] = useState<'summary' | 'graph' | 'regions'>('summary');
+  const [chosen, setChosen] = useState<PillarId | null>(null);
+  const scroll = useRef<HTMLDivElement>(null);
   const si = selected ? content.regions.findIndex((d) => d.id === selected) : -1;
   let values: Pillars;
   let stress: Pillars | null = null;
@@ -62,17 +68,63 @@ export function SystemView({ world, content, selected, onSelect }: Props) {
     }
   }
 
+  const lowest = PILLAR_IDS.reduce((a, b) => values[b] < values[a] ? b : a);
+  const focus = chosen ?? lowest;
+  const value = values[focus];
+  const baseline = si >= 0 ? world.regions[si].base[focus]
+    : world.regions.reduce((sum, r) => sum + r.base[focus] * r.pop0, 0) / world.stats.pop0;
+  const change = Math.floor(value) - Math.floor(baseline);
+  const danger = world.regions.filter(r => PILLAR_IDS.some(p => r.pillars[p] < T.pillar.warn)).length;
+  const collapsed = world.stats.collapsedRegions;
+  function selectArea(id: string | null): void {
+    setChosen(null);
+    onSelect(id);
+    setPage('summary');
+    scroll.current?.scrollTo({ top: 0 });
+  }
+
   return (
-    <div className="system">
-      <div className="system-graph">
+    <div className="system pillar-console" ref={scroll}>
+      <div className="pillar-inner">
+        <header className="pillar-heading">
+          <button className="pillar-map" onClick={onMap} aria-label="지도로 돌아가기">‹ 지도</button>
+          <h2>생활 상태</h2>
+          <label><select aria-label="보는 곳" value={si < 0 ? '' : selected ?? ''} onChange={e => selectArea(e.target.value || null)}>
+            <option value="">세계 평균</option>
+            {content.regions.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select></label>
+        </header>
+        <div className="pillar-pages" role="group" aria-label="기둥 화면">
+          {([['summary', '요약'], ['graph', '연결 그림'], ['regions', '권역별 점수']] as const).map(([id, label]) =>
+            <button key={id} aria-pressed={page === id} onClick={() => setPage(id)}>{label}</button>)}
+        </div>
+        {page === 'summary' && <section className="pillar-overview" data-guide="pillar-summary" aria-label="기둥 요약">
+          <div className="pillar-readout" data-state={value < T.pillar.warn ? 'danger' : value < T.pillar.deficitFrom ? 'low' : 'steady'}>
+            <small>{chosen ? '선택한 항목' : '가장 낮은 항목'} · {statusOf(value)}</small>
+            <div className="pillar-reading"><h3>{PILLAR_NAME[focus]}</h3><strong>{Math.floor(value)}<small> / 100</small></strong>
+              {change !== 0 && <small className="pillar-baseline">평소보다 {Math.abs(change)}점 {change > 0 ? '높음' : '낮음'}</small>}
+            </div>
+            <progress max={100} value={value} aria-label={`${PILLAR_NAME[focus]} 점수`} />
+          </div>
+          <div className="pillar-area-status">
+            {si < 0 ? <span>위험 권역 {danger}곳 · 무너진 권역 {collapsed}/{world.regions.length}곳</span>
+              : <span>문명 {Math.floor(world.regions[si].civ)}점 · {world.regions[si].collapsed ? '권역 붕괴' : '생활 유지 중'}</span>}
+          </div>
+          <details className="pillar-choose">
+            <summary>일곱 항목 보기</summary>
+            <div>{PILLAR_IDS.map(p => <button key={p} aria-pressed={p === focus} onClick={() => {
+              setChosen(p);
+              scroll.current?.querySelector('.pillar-readout')?.scrollIntoView({ block: 'nearest' });
+            }}>
+              {PILLAR_NAME[p]} <b>{Math.floor(values[p])}</b></button>)}
+              {chosen && <button onClick={() => setChosen(null)}>가장 낮은 항목 보기</button>}
+            </div>
+          </details>
+        </section>}
+      {page === 'graph' && <div className="system-graph">
         <div className="system-title">
           <b>{title}</b>
           <span className="dim small">일곱 기둥</span>
-          {si >= 0 && (
-            <button className="link-btn" onClick={() => onSelect(null)}>
-              세계 평균
-            </button>
-          )}
         </div>
         <svg viewBox="0 0 620 430" role="img" aria-label="일곱 기둥의 의존망">
           <defs>
@@ -148,11 +200,12 @@ export function SystemView({ world, content, selected, onSelect }: Props) {
           })}
         </svg>
         <div className="system-note">
-          화살표는 결손이 번지는 방향. 굵을수록 강하게 기댑니다.
+          한 기둥이 약해지면 화살표 끝의 기둥도 영향을 받아요. 색이 켜진 선을 따라 읽어 보세요.
         </div>
-      </div>
+      </div>}
 
-      <div className="heat">
+      {page === 'regions' && <div className="heat">
+        <p className="pillar-region-tip">권역 이름을 누르면 그곳의 생활 상태가 열려요.</p>
         <div className="heat-head">
           <span className="heat-name">권역</span>
           {PILLAR_IDS.map((p) => (
@@ -166,7 +219,7 @@ export function SystemView({ world, content, selected, onSelect }: Props) {
           {content.regions.map((d, i) => {
             const r = world.regions[i];
             return (
-              <button key={d.id} className={`heat-row${selected === d.id ? ' on' : ''}${r.collapsed ? ' down' : ''}`} onClick={() => onSelect(d.id)}>
+              <button key={d.id} className={`heat-row${selected === d.id ? ' on' : ''}${r.collapsed ? ' down' : ''}`} onClick={() => selectArea(d.id)}>
                 <span className="heat-name">
                   {r.collapsed ? '✕ ' : ''}
                   {d.name}
@@ -185,6 +238,7 @@ export function SystemView({ world, content, selected, onSelect }: Props) {
             );
           })}
         </div>
+      </div>}
       </div>
     </div>
   );

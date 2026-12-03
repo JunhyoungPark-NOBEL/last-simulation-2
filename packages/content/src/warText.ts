@@ -11,7 +11,7 @@ import { withJosa } from './josa';
  *  warLockText    노드가 '전쟁만의 조건'으로 잠겼을 때 그 조건 한 줄. 모르면 null
  * 화면이 쓸 만한 이름표: WAR_RUNG_NAME · WAR_DEP_NAME · WAR_CONTROL_NAME · WAR_CAUSE_NAME, warBlocName, warEpilogue
  *
- * 위기의 heat 는 화면에서 '확전 압력'이라 부른다 (100 이면 한 단 오른다).
+ * 위기의 heat 는 화면에 ‘다음 단계까지’ 막대로 표시한다 (100 이면 한 단 오른다).
  */
 
 /** 사다리 0~7 ('위기'는 위기 그 자체를 부르는 말이라 단 이름으로 쓰지 않는다) */
@@ -180,7 +180,7 @@ export function warHint(c: Content, w: World): string | null {
     if (A && B && !breaker && A.dep >= gate && B.dep >= gate) {
       const an = c.war.blocs[top.a]?.name ?? '';
       const bn = c.war.blocs[top.b]?.name ?? '';
-      return `${gwa(an)} ${bn} 모두 군 AI 의존이 '${warDepName(gate)}' 이상입니다. 이제 위기가 한 번에 두세 단을 오를 수 있습니다.`;
+      return `${gwa(an)} ${bn} 모두 군 AI 의존도가 '${warDepName(gate)}' 이상입니다. 이제 위기가 한 번에 두세 단을 오를 수 있습니다.`;
     }
     if (top.rung >= 3 && w.projects.some((p) => p.id === 'w_hotline' && p.status === 'done')) {
       return `핫라인이 열려 있어 ${regionName(c, top.region)} 위기가 내려오기 쉽습니다.`;
@@ -228,7 +228,7 @@ export function warLog(c: Content, e: LogEntry): string | null {
       return `위기 발생 — ${where()}, ${gwa(warBlocName(c, s('a')))} ${warBlocName(c, s('b'))}`;
     case 'warUp':
       // again: 이미 제한 핵을 쓴 위기가 그 단에 다시 올랐다 (새로 쏘지는 않는다)
-      return `확전 — ${where()} 위기 '${warRungName(n('rung'))}' 단 (${WAR_CAUSE_NAME[n('cause')] ?? '의도'})${n('again') === 1 ? ' · 새 발사 없음' : ''}`;
+      return `충돌 커짐 — ${where()} 위기 '${warRungName(n('rung'))}' 단 (${WAR_CAUSE_NAME[n('cause')] ?? '의도'})${n('again') === 1 ? ' · 새 발사 없음' : ''}`;
     case 'warDown':
       return `완화 — ${where()} 위기 '${warRungName(n('rung'))}' 단`;
     case 'warCalm': {
@@ -304,10 +304,10 @@ export function warEffectLines(_c: Content, node: NodeDef): string[] {
     const v = e.value;
     switch (e.trait) {
       case 'race':
-        out.push(`군 AI 의존이 느는 속도 +${pct(v)}, 기본 긴장 +${pct(0.45 * v)}`);
+        out.push(`군 AI 의존도가 느는 속도 +${pct(v)}, 기본 긴장 +${pct(0.45 * v)}`);
         break;
       case 'auto':
-        out.push(`군 AI 의존이 느는 속도 +${pct(1.5 * v)}, 자동 반응의 확전 압력 +${pct(v)}`);
+        out.push(`군 AI 의존도가 느는 속도 +${pct(1.5 * v)}, 자동 반응으로 차는 막대 +${pct(v)}`);
         break;
       case 'erode':
         out.push(`의존도 '표적 추천' 이상에서 인간 통제가 깎이는 세기 +${pct((0.3 * v) / 0.22)}`);
@@ -322,23 +322,23 @@ export function warEffectLines(_c: Content, node: NodeDef): string[] {
         out.push(`사람이 오경보를 걸러 낼 확률 −${Math.round(35 * v)}%p`);
         break;
       case 'ambig':
-        out.push(`대치 이상에서 걸러지지 않은 오경보의 확전 압력 +${pct(v)}`);
+        out.push(`대치 이상에서 오경보로 차는 막대 +${pct(v)}`);
         break;
       case 'deceive':
-        out.push(`위기 초반 오인의 확전 압력 하루 +${(1.76 * v).toFixed(1)} (긴장 50 기준, 100이면 한 단), 핵 위협 단부터는 약해짐`);
+        out.push(`위기 초반 오인으로 차는 막대 하루 +${(1.76 * v).toFixed(1)} (긴장 50 기준, 100이면 한 단), 핵 위협 단부터는 약해짐`);
         break;
       case 'entangle':
-        out.push(`교전 이상에서 오인의 확전 압력 하루 +${(0.8 * v).toFixed(1)} (긴장 50 기준), 출처 인증으로도 줄지 않음`);
+        out.push(`교전 이상에서 오인으로 차는 막대 하루 +${(0.8 * v).toFixed(1)} (긴장 50 기준), 출처 인증으로도 줄지 않음`);
         out.push(`교전 이상에서 사람이 오경보를 걸러 낼 확률 −${Math.round(10 * v)}%p`);
         break;
       case 'provoke':
         out.push(`위기가 터지는 빈도 +${pct(v)}`);
         break;
       case 'escalate':
-        out.push(`의도적 확전 +${pct(v)}`);
+        out.push(`의도적 충돌로 차는 막대 +${pct(v)}`);
         break;
       case 'silence':
-        out.push(`위기가 내려오는 힘 −${pct(0.6 * v)}, 오인의 확전 압력 +${pct(0.6 * v)}`);
+        out.push(`위기가 내려오는 힘 −${pct(0.6 * v)}, 오인으로 차는 막대 +${pct(0.6 * v)}`);
         break;
       case 'stick':
         out.push(`위기가 내려오는 힘 −${pct(0.5 * v)}`);
@@ -347,7 +347,7 @@ export function warEffectLines(_c: Content, node: NodeDef): string[] {
         out.push(`섬광 전쟁 확률 22% → ${Math.round(22 + 10 * v)}% (양쪽 의존도가 '작전 계획' 이상일 때)`);
         break;
       case 'threshold':
-        out.push(`교전 단계부터 의도적 확전 +${pct(1.5 * v)}`);
+        out.push(`교전 단계부터 의도적 충돌로 차는 막대 +${pct(1.5 * v)}`);
         break;
       case 'deadhand':
         out.push('인간 최종 승인이 자동 반응을 막지 못함, 제한 핵 사용 뒤에도 자동 반응 유지');
@@ -400,7 +400,7 @@ export function warEffectLines(_c: Content, node: NodeDef): string[] {
         break;
       case 'first':
         out.push(`두 진영 모두 탄두 1,000기 이상인 쌍: 긴장 +${Math.round(10 * v)}, 위기 빈도 ×${(1 + v).toFixed(0)}`);
-        out.push(`그 쌍의 교전·핵 위협 단에서 의도적 확전 +${pct(0.8 * v)}`);
+        out.push(`그 쌍의 교전·핵 위협 단에서 의도적 충돌로 차는 막대 +${pct(0.8 * v)}`);
         out.push("그 쌍의 '확실한 보복'이 사라짐: 핵 위협 단에서도 잘 물러서지 않음");
         break;
       case 'plague':
@@ -415,10 +415,10 @@ export function warEffectLines(_c: Content, node: NodeDef): string[] {
   }
   switch (node.trigger) {
     case 'crisis':
-      out.push('얻는 즉시: 긴장이 가장 높은 쌍에 위기 (확전 압력 40)');
+      out.push('얻는 즉시: 긴장이 가장 높은 쌍에 위기 발생 (다음 단계까지 40%)');
       break;
     case 'frame':
-      out.push('얻는 즉시: 가장 뜨거운 위기에 오인의 확전 압력 60, 그 쌍의 긴장 +10');
+      out.push('얻는 즉시: 가장 뜨거운 위기에 다음 단계 막대 +60점, 그 쌍의 긴장 +10');
       break;
     case 'blackout':
       out.push('얻는 즉시: 가장 뜨거운 위기의 두 진영 에너지 −22, 정보 −10, 물류 −8');
@@ -430,7 +430,7 @@ export function warEffectLines(_c: Content, node: NodeDef): string[] {
       out.push('얻는 즉시: 가장 뜨거운 위기에 걸러지지 않은 오경보');
       break;
     case 'exchange':
-      out.push('얻는 즉시: 핵 위협 이상인 위기에 확전 압력 100');
+      out.push('얻는 즉시: 핵 위협 이상인 위기의 다음 단계 막대 +100점');
       break;
     case 'endgame':
       out.push('얻는 즉시: 가장 굶주린 세 권역에 병원체');

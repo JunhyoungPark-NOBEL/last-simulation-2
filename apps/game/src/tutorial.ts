@@ -1,4 +1,6 @@
-import type { Family } from '@lr/sim-core';
+import { canPurchase, famContent, goalOf } from '@lr/sim-core';
+import type { Family, Outcome, World } from '@lr/sim-core';
+import { content, OUTCOME_NAME } from '@lr/content';
 import type { DefWorld } from '@lr/defense';
 import { D, startDefense } from './defenseRun';
 import { S, startRun, touch, watch } from './session';
@@ -15,45 +17,63 @@ export interface TutStep {
   done?: (s: Session) => boolean;
   back?: (s: Session) => boolean;
   button?: string;
+  optional?: string;
+  freePick?: boolean;
+  skip?: (s: Session) => boolean;
 }
 
-const gauges: Record<Family, Pick<TutStep, 'target' | 'title' | 'body'>> = {
-  bio: {
-    target: '.hud-world', title: '현재 수치와 누적 기록',
-    body: '‘감염 중’은 지금의 인원입니다. 지구본의 권역을 누르고 ‘자세히’를 열면 그곳의 누적 감염도 볼 수 있습니다.',
-  },
-  ai: {
-    target: '.chip-card.fam', title: '신뢰와 통제력',
-    body: '위쪽의 신뢰는 사람들이 AI를 믿는 정도입니다. 아래쪽의 인간 통제는 인류가 아직 되찾을 수 있는 통제력을 보여 줍니다.',
-  },
-  war: {
-    target: '.chip-card.fam', title: '확전 단계 읽기',
-    body: '현재 위기 가운데 가장 높은 단계가 표시됩니다. 압력이 100%에 닿으면 해당 위기가 한 단 올라갑니다. 권역마다 단계와 압력이 다를 수 있습니다.',
-  },
+const gauges: Record<Family, string> = {
+  bio: '전파력은 퍼지는 힘, 발각도는 들키기 쉬운 정도, 기본 치명률은 병의 위험도예요.',
+  ai: 'AI 의존도는 맡긴 일, AI 신뢰도는 믿는 정도, 인간 통제는 사람이 쥔 결정권이에요.',
+  war: '‘다음 단계까지’가 100%면 싸움이 한 단계 커져요. ‘대기’면 아직 위기가 없어요.',
 };
 
-function walkthrough(family: Family): TutStep[] {
+export function guideGoal(goal: Outcome): string {
+  switch (goal) {
+    case 'catastrophe': return '게임 속 세계 인구 10명 중 1명 이상이 사망하면 이 목표에 닿아요.';
+    case 'collapse': return `지도에 있는 ${content.regions.length}개 권역 중 ${Math.ceil(content.regions.length * 0.75)}곳에서 문명이 무너지면 돼요.`;
+    case 'unrecoverable': return '살아남은 사람이 아주 적고, 도시를 다시 세우기도 어려운 상태예요.';
+    case 'subjugation': return '사람들이 스스로 결정할 힘을 잃으면 ‘영구 종속’이에요. 이 판은 ‘멸종’으로도 이겨요.';
+    case 'extinction': return '다음 세대를 이어 갈 집단이 사라지면 이 판이 끝나요.';
+    case 'contained': return '지도 위 목표를 보고 이번 판의 결과를 확인해요.';
+  }
+}
+
+function walkthrough(w: World): TutStep[] {
+  const family = w.cfg.family ?? 'bio';
+  const goal = goalOf(w, content);
+  const initialCards = w.owned.length;
+  const hasChoice = famContent(content, family).nodes.some(n => canPurchase(w, content, n.id).ok);
   return [
-    { id: 'goal', screen: 'play', target: '.chip-card.goal', title: '이번 스테이지의 목표',
-      body: '목표 칩에서 이번에 도달해야 하는 결말을 읽으세요. 목표에 처음 닿으면 판정을 받을지, 계속 플레이할지 고를 수 있습니다.' },
-    { id: 'gauge', screen: 'play', ...gauges[family] },
-    { id: 'open', screen: 'play', target: '.hud-main.design', title: '설계 열기',
-      body: '설계 화면에서 서로 연결된 항목과 필요한 통찰을 볼 수 있습니다. 설계 단추를 눌러 보세요.',
+    { id: 'goal', screen: 'play', target: '.chip-card.goal', title: `이번 목표는 ‘${OUTCOME_NAME[goal]}’예요`,
+      body: guideGoal(goal) },
+    { id: 'gauge', screen: 'play', target: '[data-guide="signals"]', title: '이 숫자 세 개부터 보세요',
+      body: gauges[family] },
+    ...(family === 'bio' ? [{ id: 'population', screen: 'play' as const, target: '.hud-world', title: '지도 아래 두 숫자를 같이 봐요',
+      body: '‘감염 중’은 지금 아픈 사람, ‘사망’은 지금까지 죽은 사람이에요. 감염 중인 사람이 얼마 없으면 더 퍼지기 어려워요.' }] : []),
+    { id: 'open', screen: 'play', target: '.hud-main.design', title: '‘설계’를 눌러 보세요',
+      body: '옆의 보석 숫자가 통찰이에요. 이 점수로 새 카드를 골라요.',
       done: s => s.graphOpen },
-    { id: 'pick', screen: 'play', target: '.graph-canvas .g-node.s-owned', scroll: true,
-      title: '항목의 설명 읽기', body: '표시된 항목을 눌러 보세요. 설명 창에 이름과 효과가 나옵니다.',
+    { id: 'pick', screen: 'play', target: hasChoice ? '.graph-canvas .g-node.s-open' : '.graph-canvas .g-node.s-owned', scroll: true, freePick: true,
+      title: '카드 한 장을 눌러 보세요', body: '첫 번째 터치는 미리 보기예요. 아직 점수를 쓰지 않아요.',
       done: s => s.graphOpen && !!s.focusNode, back: s => !s.graphOpen },
-    { id: 'detail', screen: 'play', target: '.graph-wallet', clear: '.graph-detail', title: '통찰과 개연성',
-      body: '통찰은 이 판에서 쓸 수 있는 점수입니다. 새 항목에 필요한 통찰과 먼저 갖춰야 할 조건은 설명 창에서 확인하세요. 개연성은 판정 점수에 반영됩니다.',
+    { id: 'detail', screen: 'play', target: '[data-guide="design-signals"]', title: '카드를 고르면 무엇이 달라질까요?',
+      body: '여기서 내 설계를 확인해요. 카드마다 바꾸는 숫자가 달라요.',
       back: s => !s.graphOpen || !s.focusNode },
-    { id: 'close', screen: 'play', target: '.graph-head .icon-btn', title: '지구로 돌아가기',
-      body: '위쪽 닫기 단추를 누르면 지도와 세계 현황이 다시 보입니다.', done: s => !s.graphOpen },
-    { id: 'play', screen: 'play', target: '.speed', title: '시간 흐르게 하기',
-      body: '재생 단추를 눌러 하루씩 진행하세요. 언제든 멈추거나 2배속과 3배속으로 바꿀 수 있습니다.', done: s => !s.paused },
-    { id: 'free', screen: 'play', target: '.hud-main.humanity', title: '인류의 대응 확인하기',
-      body: '인류 대응에서 진행 중인 프로젝트를 읽을 수 있습니다. 이제 선택한 스테이지를 이어서 해 보세요.', button: '안내 마치기' },
-    { id: 'result', screen: 'result', title: '판정과 보상',
-      body: '이번 판의 등급과 받은 보상을 확인하세요. 다시 도전해도 이미 달성한 첫 보상은 한 번만 받습니다.', button: '확인' },
+    { id: 'buy', screen: 'play', target: '.detail-buy', scroll: true, title: '마음에 들면 ‘획득’을 누르세요',
+      body: '버튼이 흐리면 아직 살 수 없어요. 지금은 통찰을 아껴도 돼요.', optional: '지금은 넘어가기',
+      done: s => !!s.focusNode && !!s.world?.owned.includes(s.focusNode), back: s => !s.graphOpen || !s.focusNode },
+    { id: 'receipt', screen: 'play', target: '.graph-signals', title: '방금 바뀐 수치를 보세요',
+      body: '위쪽에 이번 선택의 결과가 나와요. 세계가 변하면서 나중에 움직이는 숫자도 있어요.',
+      skip: s => !s.graphOpen || (s.world?.owned.length ?? 0) <= initialCards },
+    { id: 'close', screen: 'play', target: '.graph-head .icon-btn', title: '×를 눌러 지도로 돌아가세요',
+      body: '지도에서도 같은 숫자를 볼 수 있어요.', done: s => !s.graphOpen },
+    { id: 'play', screen: 'play', target: '.speed-play', title: '▶를 눌러 시간을 보내세요',
+      body: '같은 자리를 다시 누르면 멈춰서 생각할 수 있어요.', done: s => !s.paused },
+    { id: 'free', screen: 'play', target: '.chip-card.goal', title: '이제 직접 해 보세요',
+      body: goal === 'extinction' || goal === 'subjugation' ? '목표에 닿으면 결과 화면이 열려요.' : '목표 달성 알림이 뜨면 ‘판정 받기’를 눌러 이 판을 끝내세요.', button: '게임 계속하기' },
+    { id: 'result', screen: 'result', title: '이번 판의 결과예요',
+      body: '‘목표 달성’ 표시가 있으면 성공이에요.', button: '확인' },
   ];
 }
 
@@ -65,7 +85,6 @@ const defensePractice = new WeakSet<DefWorld>();
 let startingDefensePractice = false;
 
 export function currentStep(): TutStep | null { return Tut.active ? STEPS[Tut.i] ?? null : null; }
-export function tutorialGuiding(): boolean { return currentStep()?.screen === 'play'; }
 
 /** Only the world launched by the explicit tutorial button gets map coaching. */
 export function isDefenseTutorial(w: DefWorld): boolean {
@@ -95,7 +114,7 @@ export function startTutorial(): boolean {
   if (S.screen !== 'play' || !S.world) return false;
   savedAutoPause = S.autoPause;
   S.autoPause = false;
-  STEPS = walkthrough(S.world.cfg.family ?? 'bio');
+  STEPS = walkthrough(S.world);
   Tut.active = true;
   Tut.i = 0;
   Tut.shown = false;
@@ -110,7 +129,7 @@ export function endTutorial(): void {
 }
 export function nextStep(): void {
   const st = currentStep();
-  if (!st || st.done) return;
+  if (!st || (st.done && !st.optional)) return;
   if (st.id === 'free' || st.id === 'result') {
     endTutorial();
     return;
@@ -132,7 +151,7 @@ function sync(): void {
     const st = currentStep();
     if (!st) { finish(); return; }
     if (st.back?.(S) && Tut.i > 0) { Tut.i--; continue; }
-    if (st.done?.(S)) { Tut.i++; continue; }
+    if (st.skip?.(S) || st.done?.(S)) { Tut.i++; continue; }
     break;
   }
   const st = currentStep();

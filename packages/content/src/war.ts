@@ -6,7 +6,7 @@ import type { BlocDef, FlashpointDef, NodeDef, OriginDef, ProjectDef } from '@lr
  * 진영은 실존 국가가 아니라 권역을 묶은 가상의 연합이다. 탄두 수는 게임 단위다.
  * 실존 사건은 근거(basis)에만 쓴다.
  *
- * 격자: 0열 발원, 1열 T1, 2~5열 뒤 단계. 행 띠는 경쟁(0~1) · 확전(0.5~2, 오른쪽) · 자동화(2~4) ·
+ * 격자: 0열 발원, 1열 T1, 2~5열 뒤 단계. 행 띠는 경쟁(0~1) · 충돌 확대(0.5~2, 오른쪽) · 자동화(2~4) ·
  * 오인(5~7) · 도발(8~11) · 여파(9.5~10.5, 오른쪽). 선행 간선은 모두 이웃한 열 사이에만 있다.
  *
  * 갈림길 (excludes):
@@ -84,7 +84,7 @@ export const warNodes: NodeDef[] = [
     cost: 3,
     origins: ROOT,
     effects: [{ trait: 'race', op: 'add', value: 0.35 }],
-    causal: '상대가 늘리면 우리도 늘립니다 → 긴장과 군 AI 의존이 함께 오릅니다',
+    causal: '상대가 늘리면 우리도 늘립니다 → 긴장과 군 AI 의존도가 함께 오릅니다',
     desc: '한쪽이 무기를 늘리면 다른 쪽도 따라 늘립니다. 모든 진영 쌍의 긴장이 전보다 높은 수준에 머뭅니다.',
     counter: '군비 통제 협상, 군사비 공개',
     reality: 'case',
@@ -119,7 +119,7 @@ export const warNodes: NodeDef[] = [
       { trait: 'auto', op: 'add', value: 0.35 },
       { trait: 'race', op: 'add', value: 0.15 },
     ],
-    causal: '시험을 덜 끝낸 체계가 지휘 계통에 들어갑니다 → 군 AI 의존이 빨리 오릅니다',
+    causal: '시험을 덜 끝낸 체계가 지휘 계통에 들어갑니다 → 군 AI 의존도가 빨리 오릅니다',
     desc: '시험과 평가를 다 마치지 않은 AI 체계를 먼저 배치합니다. 문제는 쓰면서 고칩니다.',
     counter: '배치 전 시험·평가 의무',
     reality: 'case',
@@ -165,7 +165,7 @@ export const warNodes: NodeDef[] = [
     pos: [3, 0],
   }),
 
-  // ───────── 확전 (esc) ─────────
+  // ───────── 충돌 확대 (esc) ─────────
   W({
     id: 'WE1',
     code: 'W-E1',
@@ -177,7 +177,7 @@ export const warNodes: NodeDef[] = [
     minRung: 3,
     exposure: 5,
     effects: [{ trait: 'threshold', op: 'add', value: 1 }],
-    causal: '핵 사용 조건을 넓힙니다 → 교전 단계부터 의도적 확전이 2.5배 빨라집니다',
+    causal: '핵 사용 조건을 넓힙니다 → 교전 단계부터 충돌 단계 막대가 더 빨리 찹니다',
     desc: '재래식 공격에도 핵으로 답할 수 있다고 선언합니다. 교전 다음 단이 가까워집니다.',
     counter: '핵 선제 불사용 선언',
     reality: 'case',
@@ -254,11 +254,11 @@ export const warNodes: NodeDef[] = [
     cost: 3,
     origins: ROOT,
     effects: [{ trait: 'auto', op: 'add', value: 0.4 }],
-    causal: 'AI가 먼저 안을 내놓습니다 → 진영의 군 AI 의존이 오릅니다',
+    causal: 'AI가 먼저 안을 내놓습니다 → 진영의 군 AI 의존도가 오릅니다',
     desc: '작전 계획과 표적 분석을 AI가 먼저 내놓습니다. 지휘관은 그 가운데 하나를 고르는 일이 늘어납니다.',
     counter: 'AI 판단 근거 기록 의무',
     reality: 'case',
-    basis: '2024년 워게임 연구에서 국가 역할을 맡은 언어 모델들은 확전 쪽으로 기울었습니다. 2026년의 한 연구(동료 평가 전)에서는 핵 위기 모의 21판 가운데 95%에서 핵 위협이나 전술핵 사용이 나왔고, 양보하거나 물러서는 선택은 한 번도 없었습니다.',
+    basis: '2024년 워게임 연구에서 국가 역할을 맡은 언어 모델들은 충돌을 키우는 쪽으로 기울었습니다. 2026년의 한 연구(동료 평가 전)에서는 핵 위기 모의 21판 가운데 95%에서 핵 위협이나 전술핵 사용이 나왔고, 양보하거나 물러서는 선택은 한 번도 없었습니다.',
     pos: [1, 3],
   }),
   W({
@@ -324,7 +324,7 @@ export const warNodes: NodeDef[] = [
       { trait: 'erode', op: 'add', value: 0.5 },
       { trait: 'haste', op: 'add', value: 0.15 },
     ],
-    causal: '승인 버튼만 사람에게 남습니다 → 높은 단에서도 사람이 확전을 막지 못합니다',
+    causal: '승인 버튼만 사람에게 남습니다 → 높은 단에서도 사람이 충돌이 커지는 것을 막지 못합니다',
     desc: '승인 버튼은 사람이 누르지만 판단은 이미 끝나 있습니다. 결재에 걸리는 시간은 몇십 초입니다.',
     counter: '승인 전 최소 검토 시간 규정',
     reality: 'partial',
@@ -429,7 +429,7 @@ export const warNodes: NodeDef[] = [
     requires: ['WF1'],
     effects: [{ trait: 'ambig', op: 'add', value: 0.6 }],
     causal: '상대의 대규모 훈련이 공격 준비로 보입니다 → 대치 이상에서 오경보가 더 무겁게 받아들여집니다',
-    desc: '훈련과 실제 공격 준비를 가르기 어려워집니다. 대치 이상에서 걸러지지 않은 오경보의 확전 압력이 1.6배가 됩니다.',
+    desc: '훈련과 실제 공격 준비를 가르기 어려워집니다. 대치 이상에서 걸러지지 않은 오경보로 차는 막대가 1.6배가 됩니다.',
     counter: '대규모 훈련 사전 통보 협정',
     reality: 'case',
     basis: '1983년 11월 나토의 핵 지휘 훈련 \'에이블 아처 83\'을 소련 지도부 일부가 실제 공격 준비로 의심했다는 기록이 남아 있습니다.',
@@ -537,7 +537,7 @@ export const warNodes: NodeDef[] = [
     ],
     causal: '한 쌍의 위기가 동맹 조약을 따라 번집니다 → 같은 진영이 낀 다른 쌍에도 위기가 생깁니다',
     desc: '대치 이상의 위기는 이웃 쌍의 긴장을 올리고, 교전 이상이면 이웃 쌍에 새 위기를 일으킵니다.',
-    counter: '동맹 안의 확전 협의 절차',
+    counter: '동맹 간 충돌 대응 협의',
     reality: 'case',
     basis: '1914년 6월 사라예보의 암살 사건은 동맹 조약을 따라 한 달여 만에 유럽 전체의 전쟁이 되었습니다.',
     pos: [2, 8],
@@ -553,7 +553,7 @@ export const warNodes: NodeDef[] = [
     excludes: ['WF6'],
     exposure: 3,
     effects: [{ trait: 'escalate', op: 'add', value: 0.6 }],
-    causal: '시한을 정해 요구합니다 → 의도적 확전이 1.6배 빨라집니다',
+    causal: '시한을 정해 요구합니다 → 충돌 단계 막대가 더 빨리 찹니다',
     desc: '물러설 여지가 줄고, 시한이 지나면 다음 단으로 갑니다. 「위장 공격」보다 빠르지만, 이 길로 오른 단은 의도로 기록됩니다.',
     counter: '중재와 시한 연장 관행',
     reality: 'case',
@@ -754,7 +754,7 @@ export const warProjects: ProjectDef[] = [
     layer: 'respond',
     work: 150,
     minAlert: 3,
-    desc: '즉시 발사 태세를 풀어 발사까지 시간을 둡니다. 핵 위협 단부터 확전이 느려지고, 쏘는 탄두도 줄어듭니다.',
+    desc: '즉시 발사 태세를 풀어 발사까지 시간을 둡니다. 핵 위협 단계부터 막대가 더 천천히 차고, 쏘는 탄두도 줄어듭니다.',
   },
   {
     id: 'w_treaty',
@@ -763,7 +763,7 @@ export const warProjects: ProjectDef[] = [
     work: 260,
     minAlert: 2,
     requires: ['w_hotline'],
-    desc: '만료된 핵 군비 통제 조약을 다시 맺고, 핵 지휘 체계에 AI를 어디까지 쓸지도 함께 정합니다. 긴장이 낮아지고 위기가 더 쉽게 내려오며, 군 AI 의존은 거의 늘지 않습니다.',
+    desc: '만료된 핵 군비 통제 조약을 다시 맺고, 핵 지휘 체계에 AI를 어디까지 쓸지도 함께 정합니다. 긴장이 낮아지고 위기가 더 쉽게 내려오며, 군 AI 의존도은 거의 늘지 않습니다.',
   },
   {
     id: 'w_grain',

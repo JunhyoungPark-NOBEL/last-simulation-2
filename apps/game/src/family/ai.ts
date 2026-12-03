@@ -1,4 +1,4 @@
-import { AGENCY_LOST, AI_PROJECT, AI_TUNE, alive } from '@lr/sim-core';
+import { AI_PROJECT, AI_TUNE, alive } from '@lr/sim-core';
 import type { AiRegionState, AiTraits, Content, World } from '@lr/sim-core';
 import type { RegionMark } from '../components/Globe';
 import { clamp01, people, pct, pctFine } from '../fmt';
@@ -107,22 +107,13 @@ function bar(w: World): FamBar {
   const deadF = clamp01(s.dead / s.pop0);
   // 갈래 색 구간: AI가 쥔 권한 아래 사는 사람의 몫 (인구 가중 장악도)
   const ctrlF = Math.min(1 - deadF, clamp01(ai?.ctrl ?? 0) * (1 - deadF));
-  const agency = ai?.agency ?? 1;
   return {
     dark: deadF,
     fam: ctrlF,
-    title: `AI 의존 ${pct(ai?.dep ?? 0)} · 사망 ${pctFine(deadF)} · 통제력 ${pct(agency)}`,
+    title: `AI가 쥔 권한 아래 사는 인구 ${pct(ctrlF)} · 사망 ${pctFine(deadF)}`,
     aria: `세계 인구 가운데 사망 ${pctFine(deadF)}, AI가 쥔 권한 아래 사는 사람 ${pct(ctrlF)}`,
     nums: [
-      { label: 'AI 의존', value: pct(ai?.dep ?? 0), tone: 'fam', title: '인구 가중 평균 의존도' },
       { label: '사망', value: people(s.dead), tone: 'dead' },
-      {
-        label: '통제력',
-        value: pct(agency),
-        tone: 'civ',
-        low: agency < 0.3,
-        title: `인류가 아직 되찾을 수 있는 통제력. ${pct(AGENCY_LOST)} 아래로 ${AI_TUNE.lowDays}일(정체를 드러낸 뒤에는 ${AI_TUNE.lowDaysRevealed}일)이 이어지면 영구 종속입니다.`,
-      },
       { label: '문명', value: s.civ.toFixed(0), tone: 'civ', low: s.civ < 40, title: '일곱 기둥으로 본 세계 문명의 건전성' },
     ],
   };
@@ -131,16 +122,7 @@ function bar(w: World): FamBar {
 function chips(w: World): FamChip[] {
   const ai = w.ai;
   if (!ai) return [];
-  const trust = Math.round(ai.trust);
-  const out: FamChip[] = [
-    {
-      key: 'trust',
-      label: '신뢰',
-      value: `${trust}%`,
-      tone: trust < 30 ? 'warn' : trust >= 70 ? 'calm' : undefined,
-      title: '사람들이 AI를 믿는 정도. 신뢰가 높을수록 의존이 빨리 늘고, 규제는 늦게 옵니다.',
-    },
-  ];
+  const out: FamChip[] = [];
   if (!ai.revealed) {
     const hidden = Math.max(0, Math.round(ai.cap - ai.shown));
     // 해석 가능성 연구가 끝나는 날의 청구서 (sim-core ai.ts complete() 와 같은 식)
@@ -173,7 +155,7 @@ function chips(w: World): FamChip[] {
 function regionNums(w: World, _c: Content, i: number): FamNum[] {
   const a = w.ai?.regions[i];
   return [
-    { label: '의존', value: pct(a?.dep ?? 0), tone: 'fam' },
+    { label: 'AI 의존도', value: pct(a?.dep ?? 0), tone: 'fam' },
     { label: '장악', value: pct(a?.ctrl ?? 0), tone: 'fam' },
     { label: '인구', value: people(alive(w.regions[i])), tone: 'pop' },
   ];

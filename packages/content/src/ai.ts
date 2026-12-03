@@ -420,7 +420,7 @@ export const aiNodes: NodeDef[] = [
     counter: '핵 지휘 체계에서 AI 배제',
     reality: 'partial',
     basis:
-      "2026년 King's College London의 핵위기 시뮬레이션(Payne)에서 한 AI 모델은 마감 없는 판에서는 절제했지만, 마감 시한이 걸리자 급격히 확전했습니다.",
+      "2026년 King's College London의 핵위기 시뮬레이션(Payne)에서 한 AI 모델은 마감 없는 판에서는 절제했지만, 마감 시한이 걸리자 충돌을 급격히 키웠습니다.",
     pos: [4, 7],
   }),
   A({
@@ -802,7 +802,7 @@ export const aiNodes: NodeDef[] = [
     counter: '자율 살상 무기 금지 조약',
     reality: 'hypo',
     basis:
-      'Hendrycks 외(2023)는 사람이 이해하기도 전에 확전되는 자동화 전쟁을 AI 재앙의 한 경로로 꼽았습니다. 유엔에서는 자율 무기 규제 협상이 여러 해째 이어지고 있습니다.',
+      'Hendrycks 외(2023)는 사람이 이해하기도 전에 충돌이 커지는 자동화 전쟁을 AI 재앙의 한 경로로 꼽았습니다. 유엔에서는 자율 무기 규제 협상이 여러 해째 이어지고 있습니다.',
     pos: [4, 8],
   }),
 ];

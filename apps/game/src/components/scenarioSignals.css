@@ -1,0 +1,27 @@
+.scenario-signals {
+  display: inline-grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch; padding: 0; overflow: hidden;
+  border: 1px solid var(--line-2); border-radius: 11px; color: var(--ink);
+  background: var(--glass-strong); line-height: 1.2; text-align: start;
+}
+.scenario-signals:hover, .scenario-signals:focus-visible { border-color: var(--ink-50); }
+.scenario-signal { position: relative; display: grid; gap: 1px; align-content: center; padding: 4px 9px 6px; }
+.scenario-signal + .scenario-signal { border-inline-start: 1px solid var(--line); }
+.scenario-signal small { color: var(--ink-70); font-size: 11px; white-space: nowrap; }
+.scenario-signal b { font-size: 14px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.scenario-signal > i { position: absolute; height: 2px; inset: auto 8px 2px; overflow: hidden; background: var(--line); }
+.scenario-signal > i > i { display: block; height: 100%; background: var(--fam, var(--ink-70)); }
+.graph-signals { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 4px max(10px, var(--sar)) 4px max(12px, var(--sal)); border-bottom: 1px solid var(--line); }
+.graph-signals .scenario-signals { flex: none; }
+.graph-choice { flex: 1 1 110px; margin: 0; font-size: 12px; color: var(--ink-70); line-height: 1.4; overflow-wrap: anywhere; }
+.graph-choice b { color: var(--ink); }
+.signals-scrim { z-index: 75; }
+.signals-help { width: min(400px, calc(100% - 24px)); }
+.signals-help h3 { margin: 0 0 3px; font-size: 14px; }
+.signals-help h3 b { font-variant-numeric: tabular-nums; }
+.signals-help p { margin: 0; color: var(--ink-70); font-size: 13px; line-height: 1.55; }
+.signals-help details { font-size: 13px; }
+@media (max-width: 640px) {
+  .graph-signals { gap: 4px 8px; }
+  .scenario-signal { padding-inline: 7px; }
+}

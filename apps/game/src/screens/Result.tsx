@@ -23,7 +23,7 @@ import {
   withJosa,
 } from '@lr/content';
 import { sfx } from '../audio';
-import { bandRank, familyStages, knowledge, prepUnlocked, retryInsight, stageRecord, stageUnlocked } from '../codex';
+import { bandRank, familyStages, knowledge, prepUnlocked, stageRecord, stageUnlocked } from '../codex';
 import { dateOf, people } from '../fmt';
 import { Icon } from '../components/Icons';
 import { RewardList } from '../components/RewardList';
@@ -169,7 +169,6 @@ export function Result() {
   const f = w.cfg.family;
   const stage = content.stages.find((s) => s.id === w.cfg.stage) ?? null;
   const prep = content.preps[w.cfg.prep];
-  const retryBonus = stage ? retryInsight(stage.id, w.cfg.prep) : 0;
   const nextSt = stage ? familyStages(stage.family).find((s) => s.order === stage.order + 1) : undefined;
   const canNext = !!nextSt && stageUnlocked(nextSt.id);
   const canAdvance = canNext || !!rr?.unlockedPrep;
@@ -252,7 +251,6 @@ export function Result() {
               <PackUnlockLine rewards={S.rewards} />
               {stage && isForfeit(v) && <p className="rwd-none">D등급에서 판정을 받으면 판 보상이 없습니다.</p>}
               <p className="r2-next">{nextLine(v)}</p>
-              {retryBonus > 0 && <p className="r2-unlock"><Icon name="replay" size={14} /> 이 난이도에서 다시 도전하면 시작 통찰을 {retryBonus}점 더 받습니다.</p>}
               <p className="r2-best">
                 {!rr || !rr.prev ? (
                   <>이 난이도의 첫 기록입니다.</>

@@ -555,7 +555,7 @@ function DefenseRun() {
               <button
                 key={b.kind}
                 role="menuitem"
-                className={`def-opt o${k}${b.ok ? '' : ' off'}${on ? ' armed' : ''}`}
+                className={`def-opt o${k}${b.ok ? '' : ' off'}${on ? ' armed' : ''}${step === 0 && b.kind === 'respond' ? ' coach-choice' : ''}`}
                 aria-disabled={!b.ok}
                 aria-label={`${b.name} (${b.role}) ${HUD_TEXT.budget} ${b.cost}${on ? `. ${AGAIN_TEXT.build}` : ''}`}
                 title={FACILITY_DESC[b.kind]}
@@ -579,7 +579,7 @@ function DefenseRun() {
                 <span className="def-opt-ic">
                   <Icon name={on ? 'check' : FAC_ICON[b.kind]} size={24} />
                 </span>
-                <span className="def-opt-name">{b.name}</span>
+                <span className="def-opt-name">{b.name}{step === 0 && b.kind === 'respond' && on ? ' · 다시 눌러 짓기' : ''}</span>
                 <span className="def-opt-cost">
                   {HUD_TEXT.budget} {b.cost}
                 </span>
@@ -1477,7 +1477,7 @@ function Coach({
   }, [step, at, W, H]);
   if (step === 0 && !anchors.length) return null;
   // 셋째 글: 수호자는 기술을 쓸 수 있을 때 둘레가 빛난다 (.def-guard.ready)
-  const text = step === 0 ? '빈 자리를 눌러 시설을 지으세요.' : step === 1 ? '준비되면 웨이브를 부르세요. 일찍 부를수록 예산을 더 받습니다.' : '수호자가 빛날 때 누르면 기술을 씁니다.';
+  const text = step === 0 ? '이 빈 자리를 누르고 ‘대응팀’을 골라요.' : step === 1 ? '오른쪽 아래 ▶를 누르면 적이 와요. 시설이 자동으로 막아요.' : '수호자의 버튼이 빛나요! 눌러서 기술을 써 보세요.';
   // 글에는 누를 것이 없다: 말풍선을 누르면 아래 지도에 닿는다 (닫기 단추만 받는다, defense.css)
   return (
     <div className={`def-coach c${step}`} ref={el} role="note">

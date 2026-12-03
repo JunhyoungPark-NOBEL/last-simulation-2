@@ -70,7 +70,7 @@ export interface WarRun {
   ms: number;
 }
 
-function act(w: World, c: Content, plan: string[]): void {
+export function warBotAct(w: World, c: Content, plan: string[]): void {
   for (let guard = 0; guard < 8; guard++) {
     let target: string | null = null;
     for (const id of plan) {
@@ -95,7 +95,7 @@ function tryChoose(w: World, c: Content, id: string): boolean {
  *  - 물러설 길: 강경안(◆2) → 협상 내용 흘리기(◆1) → 지켜보기 (idle 은 지켜보기)
  *  - 페트로프의 순간: 스테이지의 선택 → 살 수 있는 것 가운데 지휘부가 경보를 믿을 확률이 가장 높은 것 (idle 은 침묵)
  */
-function answer(w: World, c: Content, policy: WarPolicy, stage: string): void {
+export function answerWarEvent(w: World, c: Content, policy: WarPolicy, stage: string): void {
   const ev = w.event;
   if (!ev) return;
   if (ev.kind === 'offramp') {
@@ -129,9 +129,9 @@ export function runWar(c: Content, stage: string, prep: PrepId, seed: number, po
   const w = createWorld(c, { seed, prep, originId: st.origin, startRegion: st.region, family: 'war', stage });
   const plan = WAR_PLANS[stage] ?? WAR_PLANS['war-1'];
   while (!w.ended) {
-    if (w.event) answer(w, c, policy, stage);
+    if (w.event) answerWarEvent(w, c, policy, stage);
     if (w.event) break;
-    if (policy === 'play') act(w, c, plan);
+    if (policy === 'play') warBotAct(w, c, plan);
     step(w, c);
   }
   const verdict = judge(w, c);

@@ -22,37 +22,32 @@ function play(stage: string, prep: PrepId, discoveries: string[] = []) {
 }
 
 describe('멸망 설계 난이도와 방어 지식', () => {
-  it('같은 난이도 재도전에 통찰 1만 더하고 포기·다른 칸·첫 승리 후에는 주지 않는다', async () => {
-    const { recordRun, retryInsight } = await import('./codex');
-    const { S, again, requestVerdict, startRun } = await import('./session');
+  it('같은 스테이지와 준비도는 새 판과 재도전의 시작 자원이 같다', async () => {
+    const { recordRun } = await import('./codex');
+    const { S, again, startRun } = await import('./session');
     startRun();
     const normal = S.world!.insight;
-    requestVerdict();
-    expect(retryInsight('ai-1', 'complacent')).toBe(0);
     const { world, verdict } = play('ai-1', 'complacent');
     const failed = { ...verdict, tick: 200, reason: 'horizon' as const, cleared: false };
     recordRun(world, failed);
     recordRun(world, failed);
-    expect(retryInsight('ai-1', 'current')).toBe(0);
-    expect(retryInsight('ai-2', 'complacent')).toBe(0);
     again();
-    expect(S.world!.cfg.retryAssist).toBe(true);
-    expect(S.world!.insight).toBe(normal + 1);
-    expect(S.world!.insightEarned).toBe(normal + 1);
+    expect(S.world!.insight).toBe(normal);
+    expect(S.world!.insightEarned).toBe(normal);
     recordRun(world, { ...verdict, cleared: true });
     recordRun(world, failed);
     again();
     expect(S.world!.insight).toBe(normal);
   });
 
-  it('옛 미클리어 기록 중 포기와 구별되는 C등급 이상에 재도전 지원을 적용한다', async () => {
-    const rec = { score: 3200, band: 'C', outcome: 'contained', plays: 1, cleared: false, firstClear: '' };
+  it('예전 저장의 재도전 표시도 게임 조건을 바꾸지 않는다', async () => {
+    const rec = { score: 3200, band: 'C', outcome: 'contained', plays: 1, cleared: false, firstClear: '', retryEligible: true };
     storage.set('ls2.codex', JSON.stringify({ v: 2, found: {}, stages: {
-      'bio-1|complacent': rec, 'ai-1|complacent': { ...rec, score: 2100, band: 'D' },
+      'ai-1|complacent': rec,
     } }));
-    const { retryInsight } = await import('./codex');
-    expect(retryInsight('bio-1', 'complacent')).toBe(1);
-    expect(retryInsight('ai-1', 'complacent')).toBe(0);
+    const { S, startRun } = await import('./session');
+    startRun();
+    expect(S.world!.insight).toBe(play('ai-1', 'complacent').world.insight);
   });
 
   it('스테이지마다 방심에서 시작하고 목표를 달성해야 바로 다음 난이도가 열린다', async () => {

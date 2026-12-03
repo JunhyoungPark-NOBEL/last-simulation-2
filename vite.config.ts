@@ -52,5 +52,9 @@ export default defineConfig({
   resolve: { alias },
   server: { port: 5173, strictPort: true, host: '127.0.0.1' },
   preview: { port: 4173, strictPort: true },
-  build: { outDir: '../../dist', emptyOutDir: true },
+  build: {
+    outDir: '../../dist', emptyOutDir: true,
+    // 그림 도움말은 설치형·파일 하나짜리 판에서도 인터넷 없이 읽을 수 있어야 한다.
+    assetsInlineLimit: file => file.replaceAll('\\', '/').includes('/guide-pictures/') ? true : undefined,
+  },
 });

@@ -819,39 +819,6 @@ small {
   color: var(--sig);
 }
 
-/* 보기 전환 */
-.hud-views {
-  position: absolute;
-  right: calc(12px + var(--sar));
-  top: calc(var(--hud-top) + 10px);
-  z-index: 6;
-  display: flex;
-  padding: 3px;
-  border-radius: 18px;
-  background: var(--glass);
-  border: 1px solid var(--line);
-  backdrop-filter: blur(6px);
-}
-.hud-views button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 12px;
-  border-radius: 15px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--ink-70);
-}
-.hud-views button.on {
-  background: var(--ink-15);
-  color: var(--ink);
-}
-.hud-views .icon {
-  width: 16px;
-  height: 16px;
-}
-
 /* 하단 HUD */
 .hud-bottom {
   position: absolute;
@@ -1030,38 +997,6 @@ small {
 }
 .wn.civ.low b {
   color: var(--sig);
-}
-
-/* 길잡이 */
-.advisor {
-  position: absolute;
-  left: calc(12px + var(--sal));
-  bottom: calc(var(--hud-bottom) + 12px);
-  z-index: 6;
-  max-width: min(370px, calc(100% - 24px));
-  display: flex;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 10px 6px 10px 14px;
-  border-radius: 16px 16px 16px 4px;
-  background: var(--glass-strong);
-  border: 1px solid var(--line);
-  box-shadow: 0 8px 24px var(--shadow);
-  font-size: 13px;
-  line-height: 1.45;
-  animation: rise 0.25s ease;
-}
-.advisor b {
-  flex: none;
-  margin-top: 1px;
-  font-size: 12px;
-  color: var(--hum);
-}
-.advisor span {
-  flex: 1;
-}
-.advisor .icon-btn {
-  margin: -6px 0;
 }
 
 /* 자동 정지 알림. 칩이 두 줄이 되면 그 아래로 내려간다 (--status-bottom 은 Play 가 잰다).
@@ -2608,11 +2543,6 @@ small {
     height: 32px;
     padding: 0 10px;
   }
-  .hud-views {
-    left: calc(8px + var(--sal));
-    right: auto;
-    top: calc(var(--hud-top) + 48px);
-  }
   .stage.v-system {
     top: calc(var(--hud-top) + 92px);
   }
@@ -2658,10 +2588,6 @@ small {
   }
   .wn b {
     font-size: 16px;
-  }
-  .advisor {
-    left: calc(8px + var(--sal));
-    bottom: calc(var(--hud-bottom) + 8px);
   }
   .system {
     grid-template-columns: minmax(0, 1fr);
@@ -2839,14 +2765,6 @@ small {
     z-index: 8;
     transform: none;
     font-size: 12.5px;
-  }
-  .advisor {
-    max-width: 250px;
-    font-size: 12.5px;
-  }
-  /* 같은 아래 띠에 길잡이가 떠 있으면 알림은 그 오른쪽까지만 (길잡이 250 + 왼쪽 12 + 사이 12 + 오른쪽 12) */
-  .play:has(.advisor) .toast {
-    max-width: calc(100% - 286px - var(--sal) - var(--sar));
   }
   /* 권역 카드와 알림이 함께 뜨면 카드는 알림 위에서 끝난다 (둘 다 오른쪽에 붙는다). 아래 블록이 잰 알림 높이로 고친다 */
   .play.card-open.toast-open .region-card {

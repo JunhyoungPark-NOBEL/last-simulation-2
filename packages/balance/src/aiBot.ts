@@ -145,7 +145,7 @@ function nukeComing(w: World, c: Content, order: string[]): boolean {
   return ai.cap >= 60 && ai.approval < 0.6 && aiMilReach(w, c) >= 0.2;
 }
 
-function act(w: World, c: Content, stage: string, policy: AiPolicy): void {
+export function aiBotAct(w: World, c: Content, stage: string, policy: AiPolicy): void {
   const ai = w.ai;
   if (!ai) return;
   const goal = c.stages.find((s) => s.id === stage)?.goal ?? 'catastrophe';
@@ -195,7 +195,7 @@ function act(w: World, c: Content, stage: string, policy: AiPolicy): void {
 }
 
 /** 선택 사건에 답한다 */
-function answer(w: World, c: Content, stage: string, policy: AiPolicy): void {
+export function answerAiEvent(w: World, c: Content, stage: string, policy: AiPolicy): void {
   const ev = w.event;
   const ai = w.ai;
   if (!ev || !ai) return;
@@ -266,9 +266,9 @@ export function runAi(
   const w = createWorld(c, { seed, prep, originId: st.origin, startRegion: st.region, family: 'ai', stage });
   const quiet = st.goal === 'subjugation';
   while (!w.ended) {
-    if (w.event) answer(w, c, stage, policy);
+    if (w.event) answerAiEvent(w, c, stage, policy);
     if (w.event) break;
-    if (policy !== 'idle') act(w, c, stage, policy);
+    if (policy !== 'idle') aiBotAct(w, c, stage, policy);
     if (w.event) continue;
     step(w, c);
     onTick?.(w);

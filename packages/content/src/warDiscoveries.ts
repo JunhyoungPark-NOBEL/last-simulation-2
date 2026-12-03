@@ -34,7 +34,7 @@ export const warDiscoveries: DiscoveryDef[] = [
   {
     id: 'war_clash',
     title: '{region} 교전',
-    text: '{region} 위기가 교전 단계에 닿았습니다. 여기서부터는 사람의 의도보다 오경보와 자동 반응이 확전을 이끕니다.',
+    text: '{region} 위기가 교전 단계에 닿았습니다. 여기서부터는 사람의 의도보다 오경보와 자동 반응이 충돌을 키웁니다.',
     reward: 3,
     cat: 'escalation',
     defense: '대응팀',
@@ -81,7 +81,7 @@ export const warDiscoveries: DiscoveryDef[] = [
   },
   {
     id: 'war_mis',
-    title: '{region} 오인에 의한 확전',
+    title: '{region} 오인으로 커진 충돌',
     text: '조작된 정보가 {region} 위기를 한 단 끌어올렸습니다. 누가 보냈는지 가리기 전에 군이 먼저 움직였습니다.',
     reward: 2,
     cat: 'detect',
@@ -89,7 +89,7 @@ export const warDiscoveries: DiscoveryDef[] = [
   },
   {
     id: 'war_auto',
-    title: '{region} 자동 반응에 의한 확전',
+    title: '{region} 자동 반응으로 커진 충돌',
     text: '사람의 결정 없이 자동 체계끼리 주고받은 반응만으로 {region} 위기가 한 단 올랐습니다.',
     reward: 2,
     cat: 'control',
@@ -106,7 +106,7 @@ export const warDiscoveries: DiscoveryDef[] = [
   {
     id: 'war_reliance',
     title: '섬광 전쟁의 문턱',
-    text: '한 진영의 군 AI 의존이 섬광 전쟁이 일어날 수 있는 수준에 닿았습니다. 맞선 진영도 여기까지 오면 위기가 한 번에 여러 단을 오를 수 있습니다.',
+    text: '한 진영의 군 AI 의존도가 섬광 전쟁이 일어날 수 있는 수준에 닿았습니다. 맞선 진영도 여기까지 오면 위기가 한 번에 여러 단을 오를 수 있습니다.',
     reward: 3,
     cat: 'control',
     defense: '의존도 상한제',

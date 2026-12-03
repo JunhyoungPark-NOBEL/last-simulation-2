@@ -80,7 +80,7 @@ export const BRANCH_NAME: Record<Branch, string> = {
   auto: '자동화',
   fog: '오인',
   prov: '도발',
-  esc: '확전',
+  esc: '충돌 확대',
   after: '여파',
 };
 
@@ -247,7 +247,7 @@ export const CAT_NAME: Record<DiscoveryDef['cat'], string> = {
   toll: '피해 규모',
   oversight: '감독 실패',
   control: '통제 상실',
-  escalation: '확전',
+  escalation: '충돌 확대',
 };
 
 function regionName(c: Content, id: string): string {

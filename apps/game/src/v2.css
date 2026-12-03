@@ -173,7 +173,7 @@
   color: var(--ink);
 }
 
-/* 휴대폰: 상태 칩 · 보기 전환 · 알림을 한 기둥으로 쌓는다 (갈래 칩이 붙어 두 줄이 되어도 겹치지 않게) */
+/* 휴대폰: 상태 칩 아래에 알림을 쌓는다. */
 .hud-stack {
   display: contents;
 }
@@ -191,7 +191,6 @@
     pointer-events: none;
   }
   .hud-stack > .hud-status,
-  .hud-stack > .hud-views,
   .hud-stack > .toast {
     position: static;
     pointer-events: auto;
@@ -209,9 +208,8 @@
     position: relative;
     inset: auto;
   }
-  /* 기둥 보기는 보기 전환 바로 아래에서 시작한다 (칩 줄 수에 따라 Play 가 잰다) */
   .play .stage.v-system {
-    top: var(--stack-bottom, calc(var(--hud-top) + 92px));
+    top: var(--status-bottom, calc(var(--hud-top) + 54px));
   }
 }
 

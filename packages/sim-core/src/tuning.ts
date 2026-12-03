@@ -7,9 +7,7 @@ export const T = {
   horizon: 1825,
 
   insight: {
-    start: 6,
-    /** 같은 스테이지·준비도에서 첫 승리 전 재도전할 때 더 주는 시작 통찰 */
-    retryBonus: 1,
+    start: 11,
     /** 관측 누적: 이만큼의 날마다 통찰 +1 */
     trickleEvery: 75,
   },
