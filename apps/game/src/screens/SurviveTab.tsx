@@ -139,7 +139,7 @@ function LevelDock({ level, hard }: { level: LevelDef; hard: boolean }) {
         ? `최고 별 ${best}개 · 별 ${best + 1}개에 다시 도전해 보세요.`
         : tries > 0
           ? `아직 깨지 못했습니다 · ${tries}번 도전`
-          : '아직 기록이 없습니다.';
+          : null;
   // 누가 나가는가: 강화에서 고른 과학자 (없으면 장의 기본 수호자) · 지도자. 누르면 강화 탭으로
   // 좁으면 수호자 덩이와 지도자 덩이가 두 줄로 나뉜다 (잘라서 감추지 않는다). 지도자가 없으면 그 덩이는 두지 않는다
   const team = fieldTeam(level);
@@ -167,7 +167,10 @@ function LevelDock({ level, hard }: { level: LevelDef; hard: boolean }) {
             </span>
           )}
         </button>
-        <p className="dock-rec">{line}</p>
+        <p className="dock-rec">{line ?? <span className="dock-first">
+          <b><span>{level.chapter}-{String(level.index).padStart(2, '0')}</span> <span>{level.name}</span></b>
+          <small>{`웨이브 ${level.waves.length}개`}</small>
+        </span>}</p>
       </div>
       <button className="btn primary big start" onClick={() => startDefense(level.id, hard)} disabled={!open} data-sfx="confirm">
         {open ? (

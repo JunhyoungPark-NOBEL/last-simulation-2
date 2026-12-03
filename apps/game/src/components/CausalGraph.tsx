@@ -126,13 +126,31 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
   const [research, setResearch] = useState(sel?.branch === 'research');
   const visible = all.filter(n => (n.branch === 'research') === research);
   const nodes = research ? visible.map(n => ({ ...n, pos: [n.pos[0] - 1, n.pos[1] - 15] as [number, number] })) : visible;
+  const states = new Map(nodes.map(n => [n.id, nodeState(world, content, n)]));
+  const available = nodes.filter(n => states.get(n.id)?.state === 'open');
+  const canvasRef = useRef<HTMLDivElement>(null);
+  function previewAvailable(): void {
+    if (!available.length) return;
+    const index = available.findIndex(n => n.id === focus);
+    const next = available[(index + 1) % available.length];
+    onFocus(next.id);
+    requestAnimationFrame(() => {
+      const canvas = canvasRef.current;
+      const card = canvas?.querySelector(`[data-node="${CSS.escape(next.id)}"]`);
+      if (!canvas || !card) return;
+      const area = canvas.getBoundingClientRect();
+      const bounds = card.getBoundingClientRect();
+      canvas.scrollBy(bounds.left + bounds.width / 2 - area.left - area.width / 2,
+        bounds.top + bounds.height / 2 - area.top - area.height / 2);
+    });
+  }
   const [W, H] = size(nodes);
   function switchTree(next: boolean): void {
     if (research === next) return;
     setResearch(next);
     onFocus(null);
   }
-  const selState = sel ? nodeState(world, content, sel) : null;
+  const selState = sel ? states.get(sel.id) ?? nodeState(world, content, sel) : null;
   const need = sel ? [...(sel.requires ?? [])] : [];
   const needAny = sel ? [...(sel.requiresAny ?? [])] : [];
   const plaus = sel ? plausibilityCost(world, sel) : 0;
@@ -190,76 +208,84 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
         </p>}
       </div>
       <div className="graph-body">
-        <div className="graph-canvas" key={research ? 'research' : 'scenario'}>
-          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMin meet" style={{ minWidth: W * 0.72, minHeight: H * 0.72 }}>
-            {edgesOf(nodes).map((e) => {
-              const lit = world.owned.includes(e.from.id);
-              const hi = sel && (sel.id === e.from.id || sel.id === e.to.id);
-              return (
-                <path
-                  key={`${e.from.id}-${e.to.id}`}
-                  d={edgePath(e)}
-                  className={`g-edge${lit ? ' lit' : ''}${e.any ? ' any' : ''}${hi ? ' hi' : ''}`}
-                />
-              );
-            })}
-            {nodes.map((n) => {
-              const { state, cost } = nodeState(world, content, n);
-              const x = PADX + n.pos[0] * CW;
-              const y = PADY + n.pos[1] * CH;
-              const said =
-                state === 'owned' ? (isArmed(n) ? '준비됨' : '획득함') : n.isOrigin ? '다른 발원' : `${STATE_LABEL[state]} · 통찰 ${cost}`;
-              return (
-                <g
-                  key={n.id}
-                  data-node={n.id}
-                  className={`g-node b-${n.branch} s-${state}${sel && sel.id === n.id ? ' sel' : ''}`}
-                  transform={`translate(${x},${y})`}
-                  onClick={() => onFocus(n.id)}
-                  role="button"
-                  aria-label={`${n.name} — ${said}`}
-                >
-                  <rect width={NW} height={NH} rx={10} className="g-box" />
-                  <rect width={5} height={NH - 20} x={0} y={10} rx={2.5} className="g-stripe" />
-                  {locale === 'ko'
-                    ? <text x={16} y={27} className="g-name">{n.name}</text>
-                    : <foreignObject x={15} y={3} width={NW - 24} height={35} pointerEvents="none">
-                        <div className="g-local-name">{n.name}</div>
-                      </foreignObject>}
-                  <text x={16} y={49} className="g-cost">
-                    {state === 'owned' ? (isArmed(n) ? '준비됨' : '획득함') : n.isOrigin ? '다른 발원' : `◆ ${cost}`}
-                  </text>
-                  <text x={NW - 12} y={49} className="g-tier" textAnchor="end">
-                    {BRANCH_NAME[n.branch]}
-                    {n.reality === 'hypo' || n.tier === 4 ? ' · 가설' : ''}
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
+        <div className="graph-map">
+          <div className="graph-canvas" ref={canvasRef} key={research ? 'research' : 'scenario'}>
+            <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMin meet" style={{ minWidth: W * 0.72, minHeight: H * 0.72 }}>
+              {edgesOf(nodes).map((e) => {
+                const lit = world.owned.includes(e.from.id);
+                const hi = sel && (sel.id === e.from.id || sel.id === e.to.id);
+                return (
+                  <path
+                    key={`${e.from.id}-${e.to.id}`}
+                    d={edgePath(e)}
+                    className={`g-edge${lit ? ' lit' : ''}${e.any ? ' any' : ''}${hi ? ' hi' : ''}`}
+                  />
+                );
+              })}
+              {nodes.map((n) => {
+                const { state, cost } = states.get(n.id)!;
+                const x = PADX + n.pos[0] * CW;
+                const y = PADY + n.pos[1] * CH;
+                const said =
+                  state === 'owned' ? (isArmed(n) ? '준비됨' : '획득함') : n.isOrigin ? '다른 발원' : `${STATE_LABEL[state]} · 통찰 ${cost}`;
+                return (
+                  <g
+                    key={n.id}
+                    data-node={n.id}
+                    className={`g-node b-${n.branch} s-${state}${sel && sel.id === n.id ? ' sel' : ''}`}
+                    transform={`translate(${x},${y})`}
+                    onClick={() => onFocus(n.id)}
+                    role="button"
+                    aria-label={`${n.name} — ${said}`}
+                  >
+                    <rect width={NW} height={NH} rx={10} className="g-box" />
+                    <rect width={5} height={NH - 20} x={0} y={10} rx={2.5} className="g-stripe" />
+                    {locale === 'ko'
+                      ? <text x={16} y={27} className="g-name">{n.name}</text>
+                      : <foreignObject x={15} y={3} width={NW - 24} height={35} pointerEvents="none">
+                          <div className="g-local-name">{n.name}</div>
+                        </foreignObject>}
+                    <text x={16} y={49} className="g-cost">
+                      {state === 'owned' ? (isArmed(n) ? '준비됨' : '획득함') : n.isOrigin ? '다른 발원' : `◆ ${cost}`}
+                    </text>
+                    <text x={NW - 12} y={49} className="g-tier" textAnchor="end">
+                      {BRANCH_NAME[n.branch]}
+                      {n.reality === 'hypo' || n.tier === 4 ? ' · 가설' : ''}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+          <button type="button" className="graph-browse" disabled={!available.length} onClick={previewAvailable}>
+            <span>{available.length ? '살 수 있는 카드 찾기' : '이 트리에 살 수 있는 카드 없음'}</span>
+            {available.length > 0 && <><b>{available.length}</b><Icon name="chevron" size={14} /></>}
+          </button>
         </div>
 
         <aside ref={detailRef} className={`graph-detail${more ? ' more' : ''}`}>
           {!sel && (
             <div className="detail-empty">
-              <h3>{fam === 'bio' ? '특성을' : '노드를'} 눌러 보세요</h3>
-              <ul className="keys">
-                <li>
-                  <i className="key k-open" /> 지금 얻을 수 있음
-                </li>
-                <li>
-                  <i className="key k-owned" /> 획득함
-                </li>
-                <li>
-                  <i className="key k-short" /> 통찰이 모자람
-                </li>
-                <li>
-                  <i className="key k-locked" /> 먼저 필요한 {fam === 'bio' ? '특성' : '노드'} 있음
-                </li>
-              </ul>
-              <p className="dim">
-                통찰 <i className="gem" />은 새로운 현상을 관측할 때 쌓입니다. 「가설」 {fam === 'bio' ? '특성은' : '노드는'} 개연성을 깎습니다.
-              </p>
+              <p className="graph-pan-hint">트리를 상하좌우로 움직이고 카드를 눌러 보세요.</p>
+              <details className="graph-legend"><summary>카드 테두리 읽기</summary>
+                <ul className="keys">
+                  <li>
+                    <i className="key k-open" /> 지금 얻을 수 있음
+                  </li>
+                  <li>
+                    <i className="key k-owned" /> 획득함
+                  </li>
+                  <li>
+                    <i className="key k-short" /> 통찰이 모자람
+                  </li>
+                  <li>
+                    <i className="key k-locked" /> 먼저 필요한 {fam === 'bio' ? '특성' : '노드'} 있음
+                  </li>
+                </ul>
+                <p className="dim">
+                  통찰 <i className="gem" />은 새로운 현상을 관측할 때 쌓입니다. 「가설」 {fam === 'bio' ? '특성은' : '노드는'} 개연성을 깎습니다.
+                </p>
+              </details>
             </div>
           )}
           {sel && selState && (

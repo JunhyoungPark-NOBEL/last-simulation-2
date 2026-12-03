@@ -28,12 +28,15 @@
     radial-gradient(ellipse at 50% 38%, transparent 18%, rgba(2,5,12,.35) 75%);
 }
 .entry-screen .entry-settings { position: absolute; z-index: 2; top: max(14px,var(--sat)); right: max(14px,var(--sar)); color: #f3f5f4; background: #0c1823bd; }
-.entry-copy { align-self: end; margin-bottom: max(10svh,calc(24px + var(--sab))); padding: 0 16px; display: grid; justify-items: center; gap: 20px; }
+.entry-copy { align-self: end; margin-bottom: max(6svh,calc(18px + var(--sab))); padding: 0 18px; display: grid; justify-items: center; gap: clamp(12px,2.7svh,22px); }
 .entry-mark { display: block; width: clamp(78px,14.5svh,132px); height: auto; filter: drop-shadow(0 4px 18px #06070aca); }
-.entry-copy h1 { margin: 0; font-size: clamp(30px,5.2vw,78px); font-weight: 850; color: #fff5e7; text-align: center; letter-spacing: -.045em; text-shadow: 0 3px 20px #000b; }
-.entry-launch { min-height: 51px; display: inline-flex; align-items: center; justify-content: center; gap: 12px; border-radius: 100px; padding: 12px 32px;
-  background: #ffe3bc; color: #302014; font-size: 16px; font-weight: 800; border: 1px solid #fff5de; box-shadow: 0 8px 36px #61412788; }
-.entry-launch:hover { background: #fff2da; }
+.entry-copy h1 { margin: 0; font-size: clamp(29px,8.4vw,55px); font-weight: 850; color: #fff5e7; text-align: center; letter-spacing: -.045em; text-shadow: 0 3px 20px #000b; }
+.entry-launch { min-height: 56px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; padding: 8px 18px;
+  background: transparent; color: #ffe6c1; font-size: clamp(15px,4vw,18px); font-weight: 650; border: 0; box-shadow: none; text-shadow: 0 2px 9px #000; }
+.entry-launch::after { content: ""; position: absolute; inset: 0; }
+.entry-launch .icon { color: #ffbc69; }
+.entry-launch:hover, .entry-launch:focus-visible { color: #fff9ed; }
+.entry-launch:focus-visible { outline: 0; text-decoration: underline; text-underline-offset: 6px; }
 .entry-streaks { opacity: 0; z-index: 1; }
 .entry-streaks i {
   position: absolute; left: 50%; top: 44%; width: min(48vw,570px); height: 1px;
@@ -51,7 +54,7 @@
   .entry-window::after { background: linear-gradient(90deg,#080f19 0%,#0d1520 26%,#0d1520a8 41%,transparent 70%),linear-gradient(0deg,#070c17a8,transparent 38%); }
   .entry-earth { position: absolute; right: 0; width: 76%; object-position: center top; }
   .entry-copy { justify-self: start; align-self: center; justify-items: start; margin: 0 0 0 max(4vw,var(--sal)); }
-  .entry-copy h1 { text-align: left; }
+  .entry-copy h1 { font-size: clamp(30px,5.2vw,78px); text-align: left; }
   .entering .entry-window { transform-origin: 65% 40%; }
   .entry-streaks i { left: 65%; top: 40%; }
 }
@@ -107,9 +110,9 @@
 .stage-cover .scn-art { height:clamp(100px,40svh,420px); }
 .stage-cover h2 { margin:0; padding:8px 18px 3px; font-size:clamp(22px,2.7vw,40px); }
 .stage-cover p { margin:0; padding:0 18px 18px; font-size:13px; color:var(--ink-70); }
-@media(max-width:640px) and (min-height:521px) {
+@media(orientation:portrait) {
   .lobby-hub { grid-template-columns:1fr 1fr; grid-template-areas:"modes modes" "market armory"; grid-template-rows:auto auto; align-content:center; align-items:start; gap:13px; }
-  .mode-poster { height:clamp(218px,48svh,425px); }
+  .mode-poster { height:clamp(190px,43svh,470px); }
   .lobby-market-button { flex-direction:row; gap:6px; min-height:51px; justify-content:flex-start; padding:5px 8px; }
   .market-art { width:41px; height:34px; flex:none; }
   .lobby-armory { min-height:110px; align-self:start; padding:10px 6px; gap:5px; }
@@ -120,6 +123,8 @@
   .lobby-back span { display:none; }
   .category-grid,.survival .category-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .category-card .scn-art { height:clamp(103px,16svh,175px); }
+  .entry-copy h1:lang(ja) { font-size:clamp(23px,6.5vw,49px); }
+  .entry-copy h1:lang(zh) { letter-spacing:.01em; }
 }
 @media(max-width:899px) and (min-height:521px) {
   .stage-cover { min-height:90px; display:grid; grid-template-columns:88px 1fr; grid-template-rows:auto auto; align-items:end; flex:none; }

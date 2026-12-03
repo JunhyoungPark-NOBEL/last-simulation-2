@@ -564,7 +564,7 @@ function DefenseRun() {
                 role="menuitem"
                 className={`def-opt o${k}${b.ok ? '' : ' off'}${on ? ' armed' : ''}${step === 'build' && b.kind === lesson.facility ? ' coach-choice' : ''}`}
                 aria-disabled={!b.ok}
-                aria-label={`${b.name} (${b.role}) ${HUD_TEXT.budget} ${b.cost}${on ? `. ${AGAIN_TEXT.build}` : ''}`}
+                aria-label={`${b.name} (${b.role}) ${HUD_TEXT.budget} ${b.cost}${on && b.ok ? `. ${AGAIN_TEXT.build}` : ''}`}
                 title={FACILITY_DESC[b.kind]}
                 data-sfx="none"
                 onPointerEnter={(e) => e.pointerType === 'mouse' && setLook(b.kind)}
@@ -583,10 +583,10 @@ function DefenseRun() {
                   if (act(build(w, menu.ri, menu.si, b.kind))) closeMenus();
                 }}
               >
-                <span className="def-opt-ic">
-                  <Icon name={on ? 'check' : FAC_ICON[b.kind]} size={24} />
+                <span className={'def-opt-ic' + (on && b.ok ? ' confirm' : '')}>
+                  {on && b.ok ? <><Icon name="check" size={16} /><small>눌러 건설</small></> : <Icon name={FAC_ICON[b.kind]} size={24} />}
                 </span>
-                <span className="def-opt-name">{b.name}{step === 'build' && b.kind === lesson.facility && on ? ' · 다시 눌러 짓기' : ''}</span>
+                <span className="def-opt-name">{b.name}</span>
                 <span className="def-opt-cost">
                   {HUD_TEXT.budget} {b.cost}
                 </span>
@@ -1277,7 +1277,7 @@ function ResultPanel({ v, lost, rec, rewards }: { v: DefVerdict; lost: number | 
             <dd>{Math.round(v.trust)}</dd>
           </div>
           <div>
-            <dt>처치</dt>
+            <dt>막은 위협</dt>
             <dd>{v.kills}</dd>
           </div>
           <div>

@@ -251,6 +251,12 @@
   flex: none;
   min-width: 140px;
 }
+.dock-first { display: grid; gap: 1px; line-height: 1.2; overflow-wrap: anywhere; }
+.dock-first b { color: var(--ink); }
+.dock-first small { color: var(--ink-70); font-size: 12px; }
+@media (max-width: 400px) and (orientation: portrait) {
+  .dtab-dock .btn.start { min-width: 104px; }
+}
 .dtab-dock .error {
   font-size: 12px;
 }

@@ -10,6 +10,10 @@ describe('offline game languages', () => {
   it('uses the first supported device language, including regional variants', () => {
     expect(deviceLocale(['pt-BR', 'es-MX', 'en'])).toBe('es');
     expect(deviceLocale(['ko_KR'])).toBe('ko');
+    expect(deviceLocale(['fr-CA', 'ja-JP'])).toBe('ja');
+    for (const language of ['zh', 'zh-CN', 'zh-TW', 'zh-Hant-HK']) {
+      expect(deviceLocale([language])).toBe('zh-Hans');
+    }
     expect(deviceLocale(['de-DE'])).toBe('en');
   });
 
@@ -29,6 +33,14 @@ describe('offline game languages', () => {
     expect(t('미등록용어를', 'en')).toBe('미등록용어를');
   });
 
+  it('localizes purchases and region names in Chinese and Japanese observations', () => {
+    expect(t('기금이 200 모자랍니다.', 'zh-Hans')).toBe('还差 200 基金。');
+    expect(t('기금이 200 모자랍니다.', 'ja')).toBe('基金があと200足りません。');
+    expect(t('남아시아 오경보', 'zh-Hans')).toBe('南亚误报');
+    expect(t('남아시아 오경보', 'ja')).toBe('南アジアで誤警報');
+    expect(t('남아시아 오경보', 'en')).toBe('False alarm in South Asia');
+  });
+
   it('translates assembled text and accessibility labels while preserving element identity and game IDs', () => {
     const sibling = { type: 'button' };
     const props = { 'aria-label': '예산 10', 'data-id': '예산', children: ['예산 ', 10, sibling] };
@@ -42,11 +54,11 @@ describe('offline game languages', () => {
     expect(renderProps('option', { translate: 'no', children: '한국어' })).toEqual({ translate: 'no', children: '한국어' });
   });
 
-  it('ships both languages with every substitution present in each offline message', () => {
-    const slots = (s: string) => [...new Set(s.match(/\{\d+\}/g) ?? [])].sort();
+  it('ships all four translations with every substitution present in each offline message', () => {
+    const slots = (s: string) => [...new Set(s.match(/\{(?:\d+|region|pillar|from|to)\}/g) ?? [])].sort();
     const incomplete = Object.entries(messages).filter(([source, pair]) =>
-      pair.length !== 2 || pair.some(value =>
+      pair.length !== 4 || pair.some(value =>
         !value.trim() || /[가-힣]/.test(value) || slots(value).join() !== slots(source).join()));
-    expect(incomplete).toEqual([]);
+    expect(incomplete.map(([source]) => source).slice(0, 12), `${incomplete.length} incomplete messages`).toEqual([]);
   });
 });

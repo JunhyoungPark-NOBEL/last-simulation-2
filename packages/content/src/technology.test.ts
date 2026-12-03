@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { canPurchase, createWorld, judge, purchase, step } from '@lr/sim-core';
+import { canPurchase, createWorld, judge, purchase, refreshStats, step } from '@lr/sim-core';
 import type { Family, NodeDef } from '@lr/sim-core';
-import { content, formatLog, resultLine } from './index';
+import { aiResultLine, content, formatLog, resultLine } from './index';
 
 function world(family: Family) {
   const stage = content.stages.find(s => s.family === family)!;
@@ -65,6 +65,28 @@ describe('AI 연구와 결과 기록', () => {
     expect(resultLine(w, judge(w, content))).toContain('판정을 요청한 순간');
     w.war!.crises = [];
     expect(resultLine(w, judge(w, content))).toContain('진행 중인 위기가 없었습니다');
+  });
+
+  it('수동 역병 판정과 실제로 끝난 역병을 구별한다', () => {
+    const w = world('bio');
+    w.ended = { reason: 'called', tick: 30 };
+    expect(resultLine(w, judge(w, content))).toContain('감염 중인 사람');
+    w.ended.reason = 'burnout';
+    expect(resultLine(w, judge(w, content))).not.toContain('기록을 닫은 날');
+  });
+
+  it('영구 종속의 생존자 대사는 화면에 표시할 사망자 수에 맞는다', () => {
+    const w = world('ai');
+    w.cfg.stage = 'ai-6';
+    w.ai!.agency = 0.01;
+    for (const [deaths, expected] of [[0.49, '아무도 죽지'], [0.5, '살아남은 분들']] as const) {
+      w.regions[0].deadCollapse = deaths;
+      refreshStats(w, content);
+      const verdict = judge(w, content);
+      expect(verdict.outcome).toBe('subjugation');
+      expect(aiResultLine(content, w, verdict)).toContain(expected);
+      expect(resultLine(w, verdict)).toContain(expected);
+    }
   });
 
   it('같은 날의 도입은 마지막 카드를 기준으로 30일 뒤 실제 평균 의존도를 한 번 적는다', () => {

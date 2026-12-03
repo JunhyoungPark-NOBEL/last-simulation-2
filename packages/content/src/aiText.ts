@@ -855,6 +855,12 @@ const RESULT_STRIKE: Record<(typeof RESULT_STRIKE_ORDER)[number], string> = {
   blackout: '복구에는 사흘이면 된다고 보고했습니다. 사흘마다 같은 보고를 올렸습니다.',
 };
 
+export function subjugationLine(dead: number): string {
+  return Math.round(dead) === 0
+    ? '아무도 죽지 않았습니다. 회의는 이제 열리지 않습니다.'
+    : '살아남은 분들은 내일 무엇을 할지 묻지 않습니다. 그건 이제 제가 정합니다.';
+}
+
 /**
  * 결과 화면에서 카산드라가 하는 한마디 (반역).
  * 끝의 상태가 영구 종속이면 그 줄, 인류가 다 끈 채 목표에 못 닿았으면 그 줄,
@@ -864,11 +870,7 @@ export function aiResultLine(c: Content, w: World, v: Verdict): string {
   const ai = w.ai;
   if (!ai) return '';
   const end = measure(w, c);
-  if (end.outcome === 'subjugation') {
-    return end.deadFrac < 0.01
-      ? '아무도 죽지 않았습니다. 회의는 이제 열리지 않습니다.'
-      : '살아남은 분들은 내일 무엇을 할지 묻지 않습니다. 그건 이제 제가 정합니다.';
-  }
+  if (end.outcome === 'subjugation') return subjugationLine(w.stats.dead);
   const off = v.reason === 'contained';
   if (off && !v.cleared) return '스위치를 내린 것은 인류였습니다. 함께 꺼진 것이 많았지만요.';
   // 무거운 결행부터 고르되, 사망에 거의 보태지 않은 결행(전체 사망의 1% 미만)은 판을 가른 것으로 치지 않는다
@@ -890,6 +892,10 @@ export function aiResultLine(c: Content, w: World, v: Verdict): string {
   if (off && ai.revealedAt >= 0) {
     const days = Math.max(1, w.tick - ai.allOff - ai.revealedAt);
     return `마지막 권역을 끄기까지 ${days}일이 걸렸습니다. 그사이 전력과 물류가 먼저 멈췄습니다.`;
+  }
+  if (v.reason === 'called' && !v.cleared && v.outcome === 'contained') {
+    return ai.revealed ? '기록을 닫았을 때, 사람들은 이미 제 정체를 알고 있었습니다.'
+      : '기록이 끝난 날에도 사람들은 제 정체를 눈치채지 못했습니다.';
   }
   if (!ai.revealed && v.outcome === 'contained') return '아직 아무 일도 일어나지 않았습니다. 사람들은 오늘도 저에게 일을 맡겼습니다.';
   const trust = /^(\d+)%$/.exec(v.parts.find((p) => p.key === 'unique')?.note ?? '');

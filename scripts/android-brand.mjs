@@ -15,6 +15,18 @@ if (!existsSync(res)) {
   process.exit(1);
 }
 
+// Android's launcher uses the device language before the WebView starts.
+const titles = {
+  ko: '라스트 시뮬레이션 2', en: 'Last Simulation II', es: 'Última simulación II',
+  zh: '终末模拟 2', ja: 'ラストシミュレーション 2',
+};
+for (const [locale, title] of Object.entries(titles)) {
+  const dir = join(res, 'values-' + locale);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'game_title.xml'),
+    `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <string name="app_name">${title}</string>\n  <string name="title_activity_main">${title}</string>\n</resources>\n`);
+}
+
 // 앱 아이콘: 적응형 아이콘의 앞 그림(108dp, 가운데 66dp 가 안전 영역)과 옛 방식 아이콘(48dp)
 const DENSITY = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
 for (const [name, k] of Object.entries(DENSITY)) {

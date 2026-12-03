@@ -84,9 +84,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'diagKit',
     slot: 'detect',
-    name: '휴대용 진단기',
+    name: '휴대용 현장 센서',
     icon: 'scope',
-    blurb: '현장에서 바로 감염 여부를 확인합니다.',
+    blurb: '현장에 들고 나가면 감시소에서 놓친 이상 신호도 확인할 수 있습니다.',
     effects: [
       { unlock: 3, mod: { k: 'range', fam: 'detect', v: 0.08 } },
       { unlock: 4, mod: { k: 'vs', trait: 'camo', v: 0.12 } },
@@ -96,9 +96,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'sewageKit',
     slot: 'detect',
-    name: '하수 검사 키트',
+    name: '수질 검사 키트',
     icon: 'lab',
-    blurb: '하수에 남은 흔적으로 유행을 미리 알아챕니다.',
+    blurb: '대피소 식수를 점검해 겉으로 드러나지 않은 오염을 찾아냅니다.',
     effects: [
       { unlock: 3, mod: { k: 'vs', trait: 'camo', v: 0.1 } },
       { unlock: 4, mod: { k: 'leak', v: 0.04 } },
@@ -110,7 +110,7 @@ export const GEAR: GearDef[] = [
     slot: 'detect',
     name: '열화상 카메라',
     icon: 'sensor',
-    blurb: '많은 사람 가운데 열이 나는 사람을 골라냅니다.',
+    blurb: '연기나 어둠 속에서도 열을 감지해 구조가 필요한 곳을 찾습니다.',
     effects: [
       { unlock: 3, mod: { k: 'vs', trait: 'regen', v: 0.1 } },
       { unlock: 4, mod: { k: 'power', fam: 'respond', v: 0.05 } },
@@ -133,9 +133,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'suit',
     slot: 'block',
-    name: '방호복',
+    name: '구조대 보호복',
     icon: 'shield',
-    blurb: '검문 인력이 입는 보호 장비입니다. 장착하면 검문소가 위협을 더 오래 붙잡습니다.',
+    blurb: '날리는 먼지와 잔해로부터 대원을 보호해 검문소가 계속 운영되도록 합니다.',
     effects: [
       { unlock: 3, mod: { k: 'leak', v: 0.03 } },
       { unlock: 4, mod: { k: 'power', fam: 'recover', v: 0.05 } },
@@ -171,7 +171,7 @@ export const GEAR: GearDef[] = [
     slot: 'block',
     name: '공기 정화 필터',
     icon: 'filter',
-    blurb: '실내 공기를 걸러 감염 위험을 낮춥니다.',
+    blurb: '대피소로 들어오는 공기에서 먼지와 연기를 걸러냅니다.',
     effects: [
       { unlock: 3, mod: { k: 'vs', trait: 'split', v: 0.1 } },
       { unlock: 4, mod: { k: 'range', fam: 'block', v: 0.1 } },
@@ -194,9 +194,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'vaccine',
     slot: 'respond',
-    name: '백신 비축분',
+    name: '응급 의약품',
     icon: 'vial',
-    blurb: '급할 때 바로 꺼내 쓰도록 미리 쌓아 둔 백신입니다.',
+    blurb: '현장에 약품을 미리 배치해 대응팀이 부상자를 바로 돌볼 수 있습니다.',
     effects: [
       { unlock: 3, mod: { k: 'vs', trait: 'regen', v: 0.12 } },
       { unlock: 4, mod: { k: 'budget0', v: 25 } },
@@ -206,9 +206,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'sequencer',
     slot: 'respond',
-    name: '유전자 분석기',
-    icon: 'lab',
-    blurb: '새로 나타난 병원체의 정체를 빨리 밝혀냅니다.',
+    name: '신호 분석기',
+    icon: 'sensor',
+    blurb: '여러 감시소에서 온 신호를 나란히 띄워 어느 길에 도움이 필요한지 짚어 줍니다.',
     effects: [
       { unlock: 3, mod: { k: 'vs', trait: 'split', v: 0.12 } },
       { unlock: 4, mod: { k: 'power', fam: 'detect', v: 0.05 } },

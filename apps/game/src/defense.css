@@ -505,6 +505,8 @@
   white-space: nowrap;
   text-shadow: var(--halo);
 }
+.def-opt-ic.confirm { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; }
+.def-opt-ic.confirm small { max-width: 48px; font-size: 10px; font-weight: 800; line-height: 1.05; white-space: normal; }
 .def-opt-cost {
   font-size: 11.5px;
   font-weight: 800;

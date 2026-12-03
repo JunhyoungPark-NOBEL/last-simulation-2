@@ -122,7 +122,7 @@ const CH: ChapterSpec[] = [
     defaults: ['orbit', 'sys'],
     ramp: 0.3,
     levels: [
-      { name: '두 발원', hp: 4.48, line: '역병과 AI가 두 곳에서 동시에 번집니다. 어느 쪽도 비울 수 없습니다.', map: 'indian', routes: [0, 1, 2, 3, 4], roster: ['swarm', 'deepfake', 'variant', 'agent'], waves: 9, p0: 10 },
+      { name: '두 발원', hp: 4.48, line: '감염 신고가 먼저 옵니다. 두 번째 웨이브엔 가짜 안내도 퍼집니다.', map: 'indian', routes: [0, 1, 2, 3, 4], roster: ['swarm', 'deepfake', 'variant', 'agent'], waves: 9, p0: 10 },
       { name: '숨은 둘', hp: 2.71, line: '무증상 감염과 잠복 모델은 감시소 없이는 보이지 않습니다.', map: 'indian', routes: [0, 1, 2, 3, 4], roster: ['silent', 'sleeper', 'botnet'], waves: 9, p0: 10, mods: ['camo'] },
       { name: '큰 것들', hp: 3.46, line: '쉽게 쓰러지지 않는 위협뿐입니다. 화력을 한곳에 모으세요.', map: 'indian', routes: [0, 1, 3, 4], roster: ['variant', 'spreader', 'leech'], waves: 10, p0: 10, mods: ['tough'] },
       { name: '남하', hp: 4.06, line: '빠른 위협이 북쪽 두 곳에서 동시에 출발합니다.', map: 'americas', routes: [0, 1, 2, 3, 4, 5], roster: ['deepfake', 'missile', 'drones', 'agent'], waves: 10, p0: 11, mods: ['fast'] },

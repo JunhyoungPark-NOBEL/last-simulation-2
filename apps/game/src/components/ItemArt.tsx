@@ -63,20 +63,6 @@ const shadow = (rx = 18, cy = 57): ReactElement => <ellipse cx={32} cy={cy} rx={
 
 const pt = (a: number, r: number, cx = 32, cy = 31): [number, number] => [cx + r * Math.cos((a * Math.PI) / 180), cy + r * Math.sin((a * Math.PI) / 180)];
 
-/** 이중 나선 (유전자 분석기): 미리 계산한 두 줄과 가로대 */
-const HELIX = (() => {
-  const a: string[] = [];
-  const b: string[] = [];
-  const rungs: Array<[number, number, number]> = [];
-  for (let y = 4; y <= 33; y += 1) {
-    const s = Math.sin(((y - 4) / 29) * Math.PI * 3);
-    a.push(`${(32 + 9 * s).toFixed(1)},${y}`);
-    b.push(`${(32 - 9 * s).toFixed(1)},${y}`);
-    if ((y - 4) % 4 === 2) rungs.push([32 + 9 * s, 32 - 9 * s, y]);
-  }
-  return { a: a.join(' '), b: b.join(' '), rungs };
-})();
-
 // ───────── 장비 부품 ─────────
 
 function tube(x: number, top: number, liquidTop: number, liquid: string, cap: string): ReactElement {
@@ -244,9 +230,8 @@ const ART: Record<string, () => ReactElement> = {
   diagKit: () => (
     <>
       {shadow(14)}
-      <rect x={27} y={5} width={10} height={15} rx={2} fill={C.wht} />
-      <rect x={29} y={8.5} width={6} height={1.8} fill={C.redD} {...N} />
-      <rect x={29} y={12} width={6} height={1.8} fill={C.redD} opacity={0.5} {...N} />
+      <path d="M29 18 V5.5 Q32 1 35 5.5 V18 Z" fill={C.steelD} />
+      <path d="M30 8.5 H34 M30 12 H34" stroke={C.tealL} />
       <rect x={19} y={15} width={26} height={40} rx={7} fill={C.steel} />
       <rect x={22} y={19} width={3.6} height={32} rx={1.8} fill={C.steelL} {...N} />
       <rect x={40} y={20} width={2.6} height={30} rx={1.3} fill={C.steelD} {...N} />
@@ -317,6 +302,7 @@ const ART: Record<string, () => ReactElement> = {
       <path d="M8 58 C9 46 14 40 22 37 L42 37 C50 40 55 46 56 58 Z" fill={C.yel} />
       <path d="M45 39.5 C51.5 43.5 54.8 50 55.5 57.5 L46 57.5 Z" fill={C.yelD} opacity={0.45} {...N} />
       <path d="M32 39 V58" stroke={C.yelD} strokeWidth={1.6} />
+      <path d="M15 44 L29 48 M35 48 L49 44" stroke={C.wht} strokeWidth={3} fill="none" />
       <path d="M18 34 C17 18 23 8 32 8 C41 8 47 18 46 34 C42 38 22 38 18 34 Z" fill={C.yel} />
       <path d="M39 11 C44 15 46.5 22 45.8 31" stroke={C.yelD} strokeWidth={2.4} opacity={0.4} fill="none" />
       <rect x={21} y={15} width={22} height={14} rx={6.5} fill="#1B2733" />
@@ -421,12 +407,11 @@ const ART: Record<string, () => ReactElement> = {
   sequencer: () => (
     <>
       {shadow(23)}
-      <polyline points={HELIX.b} fill="none" stroke={C.vioD} strokeWidth={2.6} />
-      {HELIX.rungs.map(([x0, x1, y]) => (
-        <path key={y} d={`M${x0.toFixed(1)} ${y} H${x1.toFixed(1)}`} stroke={C.steelL} strokeWidth={1.3} opacity={0.75} />
-      ))}
-      <polyline points={HELIX.a} fill="none" stroke={OL} strokeWidth={4.2} />
-      <polyline points={HELIX.a} fill="none" stroke={C.teal} strokeWidth={2.4} />
+      <rect x="10" y="6" width="44" height="32" rx="4" fill={C.darkL} />
+      <rect x="13" y="9" width="38" height="24" rx="2" fill={C.scr} />
+      <path d="M16 16 H48 M16 24 H48 M24 11 V30 M32 11 V30 M40 11 V30" stroke={C.steel} opacity=".4" />
+      <path d="M16 18 H21 L24 13 L28 22 L31 16 H38 L42 12 L45 18 H48" fill="none" stroke={C.tealL} strokeWidth="2" />
+      <path d="M16 27 H26 L30 24 L34 29 L39 23 L43 26 H48" fill="none" stroke={C.org} strokeWidth="1.8" />
       <rect x={8} y={34} width={48} height={21} rx={4} fill={C.steelL} />
       <rect x={8} y={47} width={48} height={8} rx={4} fill={C.steel} {...N} />
       <ellipse cx={32} cy={35.2} rx={14} ry={2.6} fill={C.tealL} {...N} />

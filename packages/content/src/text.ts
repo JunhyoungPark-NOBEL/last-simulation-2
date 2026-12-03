@@ -20,7 +20,7 @@ import type {
   Tier,
   Verdict,
 } from '@lr/sim-core';
-import { aiEffectLines, aiEventText, aiHint, aiLockText, aiLog } from './aiText';
+import { aiEffectLines, aiEventText, aiHint, aiLockText, aiLog, subjugationLine } from './aiText';
 import { warEffectLines, warEventText, warHint, warLockText, warLog } from './warText';
 
 /** 화면에 나가는 문자열. 코어는 코드와 인자만 남기고, 문장은 여기서 만든다 (현지화 대비). */
@@ -167,7 +167,7 @@ export function resultLine(w: World, v: Verdict): string {
   const f = w.cfg.family;
   const uniq = v.parts.find((p) => p.key === 'unique')?.note ?? '';
   if (f === 'ai') {
-    if (v.outcome === 'subjugation') return '아무도 죽지 않았습니다. 다만 이제 아무도 결정하지 않습니다.';
+    if (v.outcome === 'subjugation') return subjugationLine(w.stats.dead);
     if (v.outcome === 'contained') return '스위치를 내린 것은 인류였습니다. 함께 꺼진 것이 많았지만요.';
     const trust = /^(\d+)%$/.exec(uniq);
     if (trust && Number(trust[1]) >= 50) return `마지막 순간에도 신뢰가 ${uniq}나 남아 있었습니다.`;
@@ -189,6 +189,9 @@ export function resultLine(w: World, v: Verdict): string {
   if (v.cleared && w.cfg.stage === 'bio-1') return '이 병원체는 누가 설계했을까요?';
   switch (v.outcome) {
     case 'contained':
+      if (v.reason === 'called') return w.stats.active >= 1
+        ? '기록을 닫은 날에도 감염 중인 사람이 있었습니다.'
+        : '이날까지 관측한 피해가 결과에 남았습니다.';
       return '어디서 막혔는지 적어 두세요. 다음 설계는 거기서 시작합니다.';
     case 'catastrophe':
       return '열 명 가운데 한 명. 숫자로 적으면 이렇게 짧습니다.';

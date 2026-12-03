@@ -38,9 +38,9 @@ function Stars({ n }: { n: number }) {
 }
 
 /** 이 준비도에서의 최고 기록과 다음 등급까지 */
-function recordLine(stage: string): string {
+function recordLine(stage: string): string | null {
   const rec = stageRecord(stage, S.cfg.prep);
-  if (!rec) return '아직 기록이 없습니다.';
+  if (!rec) return null;
   const i = bandRank(rec.band);
   const head = `최고 ${rec.score.toLocaleString('ko-KR')}점 · ${BAND_LABEL[rec.band]}등급`;
   if (i >= BANDS.length - 1) return `${head} · 가장 높은 등급`;
@@ -231,7 +231,10 @@ function StartDock({ stage }: { stage: StageDef }) {
   };
   return (
     <div className={`dtab-dock f-${stage.family}`}>
-      <p className="dock-rec">{open ? recordLine(stage.id) : '앞 스테이지를 깨면 열립니다.'}</p>
+      <p className="dock-rec">{open ? recordLine(stage.id) ?? <span className="dock-first">
+        <b><span>{stage.order}.</span> <span>{stage.title}</span></b>
+        <small><span>목표</span> · <span>{goalText(stage.goal)}</span></small>
+      </span> : '앞 스테이지를 깨면 열립니다.'}</p>
       {S.error && <span className="error">{S.error}</span>}
       <button className="btn primary big start" onClick={start} disabled={!open} data-sfx="confirm">
         {open ? (

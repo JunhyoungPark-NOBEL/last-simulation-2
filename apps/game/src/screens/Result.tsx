@@ -178,6 +178,7 @@ export function Result() {
   // 반역의 결행 스테이지를 싸우지 않고 넘겨받아 끝냈으면 제목은 끝의 상태(영구 종속), 판정 기준은 한 줄로 덧붙인다
   const note = f === 'ai' ? aiResultNote(content, w, v) : null;
   const head = note ? measure(w, content).outcome : v.outcome;
+  const stoppedEarly = v.reason === 'called' && !v.cleared && head === 'contained';
   const line = f === 'ai' ? aiResultLine(content, w, v) : resultLine(w, v);
   const causes = deathCauses(w);
   const skip = (): void => {
@@ -191,8 +192,8 @@ export function Result() {
           <span className="eyebrow">
             {stage ? `${FAMILY_NAME[stage.family]} ${stage.order} 「${stage.title}」` : FAMILY_NAME[f]} · {prep.name}
           </span>
-          <h1>{OUTCOME_NAME[head]}</h1>
-          <p className="r2-desc">{OUTCOME_DESC[head]}</p>
+          <h1>{stoppedEarly ? '관측 종료' : OUTCOME_NAME[head]}</h1>
+          <p className="r2-desc">{stoppedEarly ? '판정을 요청한 날까지 스테이지 목표에 닿지 못했어요.' : OUTCOME_DESC[head]}</p>
           {note && <p className="r2-desc">{note}</p>}
           <span className={`stamp${v.cleared ? ' ok' : ''}`}>
             {v.cleared && <Icon name="check" size={14} />}

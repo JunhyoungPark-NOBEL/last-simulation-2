@@ -1,13 +1,15 @@
 import { useSyncExternalStore } from 'react';
 import catalogue from './catalog.json';
 
-export type Locale = 'ko' | 'en' | 'es';
-export const languageNames: Record<Locale, string> = { ko: '한국어', en: 'English', es: 'Español' };
+export const languageNames = { ko: '한국어', en: 'English', es: 'Español', 'zh-Hans': '简体中文', ja: '日本語' } as const;
+export type Locale = keyof typeof languageNames;
+type TranslationLocale = Exclude<Locale, 'ko'>;
+const column = { en: 0, es: 1, 'zh-Hans': 2, ja: 3 } satisfies Record<TranslationLocale, number>;
 const key = 'ls2.locale';
 const messages: Record<string, readonly string[]> = catalogue;
 const listeners = new Set<() => void>();
 const korean = /[가-힣]/;
-const slot = /\{(\d+)\}/g;
+const slot = /\{(\d+|region|pillar|from|to)\}/g;
 const particles = new Set(['은', '는', '이', '가', '을', '를', '에', '의', '로', '으로', '에서', '와', '과', '이/가', '은/는', '을/를', '과/와', '으로/로']);
 const particleEnd = /^(?:으로|에서|은|는|이|가|을|를|에|의|로|와|과)(?![가-힣])/;
 const spanishIntegers = new Intl.NumberFormat('es', { useGrouping: true });
@@ -21,7 +23,8 @@ export function displayNumber(value: string, language: Locale = current): string
 export function deviceLocale(preferences: readonly string[]): Locale {
   for (const language of preferences) {
     const code = language.toLowerCase().split(/[-_]/)[0];
-    if (code === 'ko' || code === 'en' || code === 'es') return code;
+    if (code === 'zh') return 'zh-Hans';
+    if (code === 'ko' || code === 'en' || code === 'es' || code === 'ja') return code;
   }
   return 'en';
 }
@@ -30,7 +33,7 @@ function initialLocale(): Locale {
   if (typeof document === 'undefined') return 'ko';
   try {
     const saved = localStorage.getItem(key);
-    if (saved === 'ko' || saved === 'en' || saved === 'es') return saved;
+    if (saved && Object.prototype.hasOwnProperty.call(languageNames, saved)) return saved as Locale;
   } catch { /* Local preferences are optional in private browsing. */ }
   return typeof navigator === 'undefined' ? 'ko' : deviceLocale(navigator.languages?.length ? navigator.languages : [navigator.language]);
 }
@@ -57,9 +60,9 @@ export function setLocale(language: Locale): void {
 
 // Only presentation strings enter this lookup. Save keys, effects and content IDs stay language independent.
 const templates = Object.entries(messages).flatMap(([source, translations]) => {
-  const slots = Array.from(source.matchAll(slot), m => Number(m[1]));
+  const slots = Array.from(source.matchAll(slot), m => m[1]);
   if (!slots.length || /\}\{/.test(source)) return [];
-  const parts = source.split(/\{\d+\}/);
+  const parts = source.split(/\{(?:\d+|region|pillar|from|to)\}/);
   const anchor = parts.reduce((best, part) => part.trim().length > best.length ? part.trim() : best, '');
   if (!korean.test(anchor) || particles.has(anchor)) return [];
   const escape = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -71,7 +74,9 @@ const templates = Object.entries(messages).flatMap(([source, translations]) => {
   const matcher = new RegExp('^' + expression + '$');
   return [{ anchor, matcher, slots, translations, specificity: parts.join('').length }];
 }).sort((a, b) => b.specificity - a.specificity);
-const caches = { en: new Map<string, string>(), es: new Map<string, string>() };
+const caches: Record<TranslationLocale, Map<string, string>> = {
+  en: new Map(), es: new Map(), 'zh-Hans': new Map(), ja: new Map(),
+};
 const terms = new Map<string, string[]>();
 for (const word of Object.keys(messages)) {
   if (word.length > 64 || !korean.test(word) || word.includes('{') || particles.has(word)) continue;
@@ -82,7 +87,7 @@ for (const word of Object.keys(messages)) {
 }
 for (const list of terms.values()) list.sort((a,b) => b.length-a.length);
 
-function joinedLabels(source: string, language: 'en' | 'es'): string {
+function joinedLabels(source: string, language: TranslationLocale): string {
   let cursor = 0;
   let text = '';
   while (cursor < source.length) {
@@ -94,7 +99,7 @@ function joinedLabels(source: string, language: 'en' | 'es'): string {
       return !korean.test(candidate.at(-1)!) || !korean.test(rest[0] ?? '') || particleEnd.test(rest);
     });
     if (word) {
-      text += messages[word][language === 'en' ? 0 : 1];
+      text += messages[word][column[language]];
       cursor += word.length;
       cursor += particleEnd.exec(source.slice(cursor))?.[0].length ?? 0;
     } else text += source[cursor++];
@@ -102,10 +107,10 @@ function joinedLabels(source: string, language: 'en' | 'es'): string {
   return text;
 }
 
-function translate(source: string, language: 'en' | 'es', depth: number): string {
+function translate(source: string, language: TranslationLocale, depth: number): string {
   if (!korean.test(source)) return displayNumber(source, language);
   if (particles.has(source)) return '';
-  const index = language === 'en' ? 0 : 1;
+  const index = column[language];
   const known = messages[source];
   if (known) return known[index];
   // The game assembles Korean particles before handing a complete phrase to the UI.
@@ -125,10 +130,10 @@ function translate(source: string, language: 'en' | 'es', depth: number): string
     if (!source.includes(pattern.anchor)) continue;
     const result = pattern.matcher.exec(source);
     if (!result) continue;
-    const args: string[] = [];
+    const args: Record<string, string> = {};
     pattern.slots.forEach((n, i) => { args[n] = translate(result[i+1], language, depth+1); });
-    if (args.some(arg => korean.test(arg))) continue;
-    return pattern.translations[index].replace(slot, (_, n: string) => args[Number(n)] ?? '');
+    if (Object.values(args).some(arg => korean.test(arg))) continue;
+    return pattern.translations[index].replace(slot, (_, n: string) => args[n] ?? '');
   }
   // Rejoin independently assembled menu breadcrumbs, event titles and enumerations.
   const chunks = source.split(/(\s*[·→—|\n]\s*|\s+\/\s+|(?<=[.!?])\s+)/);
