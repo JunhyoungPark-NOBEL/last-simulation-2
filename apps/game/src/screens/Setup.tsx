@@ -121,7 +121,7 @@ export function Setup() {
               <p>먼저 인류를 멸망시키는 쪽을 맡습니다. 방어가 어디서 뚫리는지 알아야 나중에 지구를 지킬 수 있습니다.</p>
               <p className="dim">2분이면 첫 판의 조작을 익힐 수 있습니다.</p>
               <div className="welcome-actions">
-                <button className="btn" onClick={decline}>
+                <button className="btn" onClick={decline} data-back="close">
                   바로 시작
                 </button>
                 <button className="btn primary" onClick={startTutorial} autoFocus>

@@ -13,7 +13,7 @@ import './defense.css';
 initSettings();
 audio.installAudio();
 audio.wireClickSounds();
-// Android 앱: 기기의 뒤로 가기로 창을 닫고 한 단계씩 물러난다 (브라우저에서는 아무것도 걸지 않는다)
+// Android 앱과 홈 화면에 설치한 웹 앱: 뒤로 가기로 창을 닫고 한 단계씩 물러난다 (브라우저 탭에서는 아무것도 걸지 않는다)
 installBackButton();
 // 개발용 손잡이: 콘솔에서 소리를 시험한다
 if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__audio = audio;

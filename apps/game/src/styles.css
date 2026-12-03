@@ -1183,6 +1183,45 @@ small {
   font-size: 10.5px;
   color: var(--ink-50);
 }
+/* 터치 화면에서 누른 기둥의 수치 (마우스로는 title 로 읽는다): 이름 줄 자리에 겹쳐 적어 카드의 높이가 그대로다.
+   누르는 것은 아래 기둥이 받는다 (같은 기둥을 다시 누르면 닫힌다) */
+.rc-pillars {
+  position: relative;
+}
+.rc-pillars.reading .pl-name {
+  visibility: hidden;
+}
+.pl.on .pl-bar {
+  outline: 1.5px solid var(--ink-70);
+  outline-offset: 1px;
+}
+.rc-read {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--ink);
+  pointer-events: none;
+  animation: fade 0.15s ease;
+}
+/* '자세히' 줄의 풀이: 누른 줄 바로 아래, 두 칸을 다 쓴다. 풀이를 눌러도 닫힌다 */
+.rc-more dd.rc-tip {
+  grid-column: 1 / -1;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--panel-2);
+  font-size: 12px;
+  line-height: 1.45;
+  text-align: left;
+  color: var(--ink-70);
+  animation: fade 0.15s ease;
+}
 .rc-more {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -1315,6 +1354,18 @@ small {
   line-height: 1.45;
   color: var(--ink-70);
   animation: fade 0.15s ease;
+}
+/* 마우스로는 누를 것이 없다 (풀이는 title 로 읽는다): 강화 화면 보관함 칸(meta.css 의 .tile)에서 온 손가락 모양 · 눌림을 거둔다 */
+@media (hover: hover) {
+  .sheet .tiles .tile {
+    cursor: default;
+  }
+  .sheet .tiles .tile:hover {
+    border-color: var(--line);
+  }
+  .sheet .tiles .tile:active {
+    transform: none;
+  }
 }
 
 .projects {
@@ -2797,7 +2848,7 @@ small {
   .play:has(.advisor) .toast {
     max-width: calc(100% - 286px - var(--sal) - var(--sar));
   }
-  /* 권역 카드와 알림이 함께 뜨면 카드는 알림 위에서 끝난다 (둘 다 오른쪽에 붙는다) */
+  /* 권역 카드와 알림이 함께 뜨면 카드는 알림 위에서 끝난다 (둘 다 오른쪽에 붙는다). 아래 블록이 잰 알림 높이로 고친다 */
   .play.card-open.toast-open .region-card {
     max-height: calc(100% - var(--hud-top) - var(--hud-bottom) - 124px);
   }
@@ -2842,6 +2893,16 @@ small {
     height: 76px;
     border-radius: 20px;
     font-size: 44px;
+  }
+}
+
+/* 휴대폰 가로(알림이 오른쪽 아래에 붙는 폭): 알림의 높이는 글 길이와 위로 매단 작은 줄(.toast-sub)에 따라 달라진다.
+   Play 가 잰 알림의 위 끝(--toast-top)에서 8px 위에서 카드를 끝낸다 (재기 전에는 46px 한 줄 알림으로 본다).
+   틈을 좁게 둔다: 작은 줄이 붙어 카드가 잠깐 줄어든 동안 그 틈을 누르면 지도에 닿는다.
+   폭 640 이하의 가로 화면은 알림이 위쪽 기둥에 쌓이므로 위 블록의 값을 그대로 쓴다 */
+@media (max-height: 480px) and (min-width: 641px) {
+  .play.card-open.toast-open .region-card {
+    max-height: calc(var(--toast-top, calc(100% - var(--hud-bottom) - 56px)) - var(--hud-top) - 60px);
   }
 }
 

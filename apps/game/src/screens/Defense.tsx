@@ -531,7 +531,7 @@ function DefenseRun() {
         <div className="def-hint" ref={hintEl}>
           <Icon name="move" size={16} />
           <span>옮길 권역을 누르세요</span>
-          <button className="btn small" onClick={() => setMoving(null)}>
+          <button className="btn small" onClick={() => setMoving(null)} data-back="close">
             취소
           </button>
         </div>
@@ -553,6 +553,7 @@ function DefenseRun() {
       {menu && opt?.build && (
         <div
           className="def-ring"
+          data-back="ring"
           style={{ left: clamp(menu.x, 86, W - 86), top: clamp(menu.y, 132, H - 118) }}
           role="menu"
           aria-label={HUD_TEXT.build}
@@ -747,7 +748,7 @@ function DefenseRun() {
         <Coach
           key={step}
           step={step}
-          anchor={step === 0 ? coachSite(w.cfg.level, map.current) : null}
+          anchors={step === 0 ? coachSites(w.cfg.level, map.current) : []}
           box={root}
           map={map}
           W={W}
@@ -1058,7 +1059,7 @@ function FacilityCard(p: {
             {HUD_TEXT.level}
           </small>
         </span>
-        <button className="icon-btn small" onClick={p.onClose} aria-label="닫기">
+        <button className="icon-btn small" onClick={p.onClose} aria-label="닫기" data-back="close">
           <Icon name="close" size={16} />
         </button>
       </header>
@@ -1145,7 +1146,7 @@ function PauseSheet() {
       <section className="sheet sheet-center def-pausesheet" role="dialog" aria-label="일시 정지" onClick={(e) => e.stopPropagation()}>
         <header className="sheet-head">
           <h2>일시 정지</h2>
-          <button className="icon-btn" onClick={() => setPaused(false)} aria-label="닫기">
+          <button className="icon-btn" onClick={() => setPaused(false)} aria-label="닫기" data-back="close">
             <Icon name="close" />
           </button>
         </header>
@@ -1158,7 +1159,7 @@ function PauseSheet() {
             <div className="def-ask">
               <p>{ask === 'quit' ? '그만두면 이번 판은 기록되지 않습니다.' : '처음부터 다시 시작합니다.'}</p>
               <div className="def-ask-row">
-                <button className="btn" onClick={() => setAsk(null)}>
+                <button className="btn" onClick={() => setAsk(null)} data-back="step">
                   취소
                 </button>
                 <button className={`btn ${ask === 'quit' ? 'e-danger' : 'primary hum'}`} onClick={ask === 'quit' ? quitDefense : restartDefense}>
@@ -1296,7 +1297,7 @@ function ResultPanel({ v, lost, rec, rewards }: { v: DefVerdict; lost: number | 
           <button className={`btn${next ? '' : ' primary big'}`} onClick={restartDefense}>
             <Icon name="replay" /> 다시
           </button>
-          <button className="btn" onClick={quitDefense}>
+          <button className="btn" onClick={quitDefense} data-back="up">
             <Icon name="menu" /> 레벨 목록
           </button>
         </div>
@@ -1307,13 +1308,18 @@ function ResultPanel({ v, lost, rec, rewards }: { v: DefVerdict; lost: number | 
 
 // ───────── 길잡이 ─────────
 
-/** 첫 길잡이가 가리킬 자리: 위협이 처음 지나는 권역의 첫 자리 */
-function coachSite(levelId: string, m: DefenseMapHandle | null): { x: number; y: number } | null {
-  if (!m) return null;
+/** 첫 길잡이가 가리킬 자리 후보: 위협이 처음 지나는 권역의 자리들 (첫 자리부터) */
+function coachSites(levelId: string, m: DefenseMapHandle | null): { x: number; y: number }[] {
+  if (!m) return [];
   const mv = levelMapView(levelId);
   const first = mv.routes[0]?.nodes[1]?.id;
-  const ri = mv.regions.findIndex((r) => r.id === first);
-  return m.siteXY(ri < 0 ? 0 : ri, 0);
+  const ri = Math.max(0, mv.regions.findIndex((r) => r.id === first));
+  const out: { x: number; y: number }[] = [];
+  (mv.regions[ri]?.sites ?? []).forEach((_, si) => {
+    const p = m.siteXY(ri, si);
+    if (p) out.push(p);
+  });
+  return out;
 }
 
 type CoachSide = 'above' | 'below' | 'left' | 'right';
@@ -1325,7 +1331,9 @@ const COACH_GAP = 30;
 /** 화살표는 말풍선 끝(둥근 모서리)에서 이만큼 안쪽에 둔다 */
 const COACH_END = 22;
 /** 옆이 좁으면 이 폭까지 줄여 두 줄로 접는다 */
-const COACH_MIN_W = 180;
+const COACH_MIN_W = 160;
+/** 말풍선에서 누르기를 받는 곳은 닫기 단추뿐: 단추가 누르는 곳에 걸리면 말풍선 겹침(8) 위에 이만큼 더 센다 */
+const COACH_CLOSE_COST = 32;
 
 /**
  * 첫 길잡이(빈 자리를 누르라는 말)의 자리: 가리키는 자리의 위 · 아래 · 왼쪽 · 오른쪽 가운데 건설 자리 · 수호자
@@ -1333,8 +1341,11 @@ const COACH_MIN_W = 180;
  * 화살표는 늘 그 자리를 가리키고 말풍선은 화면 안에 든다. 옆자리가 좁으면 폭을 줄여 두 줄로 접는다.
  * 위아래 30px 로만 두었을 때 c1-01 의 가로 화면(812×375)에서는 수호자와 서아프리카 자리 둘을,
  * 세로 화면(375×812)에서는 북아프리카 자리 하나를 덮고 그 자리를 누른 것을 가져갔다.
+ * 후보 자리(anchors)는 앞에서부터 보아, 누르는 곳을 하나도 가리지 않고 둘 수 있는 첫 자리를 가리킨다.
+ * 360px 폭 세로 화면에서는 첫 자리 사방에 다른 자리 · 수호자가 붙어 있어 어디에 두어도 하나를 덮거나
+ * 닫기 단추가 옆 자리를 누른 것을 가져갔다. 어느 자리도 깨끗하지 않으면 점수가 가장 낮은 곳.
  */
-function placeCoach(el: HTMLElement, box: HTMLElement, m: DefenseMapHandle | null, a: { x: number; y: number }): void {
+function placeCoach(el: HTMLElement, box: HTMLElement, m: DefenseMapHandle | null, anchors: { x: number; y: number }[]): void {
   const W = box.clientWidth;
   const H = box.clientHeight;
   const br = box.getBoundingClientRect();
@@ -1356,35 +1367,49 @@ function placeCoach(el: HTMLElement, box: HTMLElement, m: DefenseMapHandle | nul
   const y0 = (top ? top.y + top.h : 0) + 6;
   const y1 = H - 8 - (parseFloat(cs.scrollMarginBottom) || 0);
   const full = Math.max(0, Math.min(260, x1 - x0));
-  let best: { side: CoachSide; x: number; y: number; w: number; h: number; s: number } | null = null;
+  const btn = el.querySelector<HTMLElement>('.icon-btn');
+  type Spot = { a: { x: number; y: number }; side: CoachSide; x: number; y: number; w: number; h: number; s: number; clean: boolean };
+  const found: (Spot | null)[] = anchors.map(() => null);
   for (let w = full; w >= Math.min(full, COACH_MIN_W); w -= 20) {
     el.style.width = `${w}px`;
     const h = el.offsetHeight;
-    for (const side of COACH_SIDES) {
-      const across = side === 'above' || side === 'below';
-      // 가리키는 쪽 가장자리는 자리에서 COACH_GAP 만큼 떨어진 곳에 고정, 다른 축으로는 화살표가 닿는 범위에서 밀어 본다
-      const at = side === 'above' ? a.y - COACH_GAP - h : side === 'below' ? a.y + COACH_GAP : side === 'left' ? a.x - COACH_GAP - w : a.x + COACH_GAP;
-      if (across ? at < y0 || at + h > y1 : at < x0 || at + w > x1) continue;
-      const len = across ? w : h;
-      const aim = across ? a.x : a.y;
-      const lo = Math.max(across ? x0 : y0, aim - len + COACH_END);
-      const hi = Math.min((across ? x1 : y1) - len, aim - COACH_END);
-      if (lo > hi) continue;
-      const slide = [clamp(aim - len / 2, lo, hi), hi];
-      for (let t = lo; t < hi; t += 4) slide.push(t);
-      for (const t of slide) {
-        const b = across ? { x: t, y: at, w, h } : { x: at, y: t, w, h };
-        let s = COACH_SIDE_COST[side] + (full - w) * 2 + Math.abs(t - (aim - len / 2)) * 0.25;
-        for (const o of hard) s += overlapArea(b, o) * 8;
-        for (const o of ob.soft) s += overlapArea(b, o);
-        if (!best || s < best.s) best = { side, x: b.x, y: b.y, w, h, s };
+    // 닫기 단추의 자리 (말풍선 안, 폭에 따라 줄 수가 바뀌면 같이 움직인다)
+    const cb = btn ? { x: btn.offsetLeft, y: btn.offsetTop, w: btn.offsetWidth, h: btn.offsetHeight } : null;
+    anchors.forEach((a, k) => {
+      for (const side of COACH_SIDES) {
+        const across = side === 'above' || side === 'below';
+        // 가리키는 쪽 가장자리는 자리에서 COACH_GAP 만큼 떨어진 곳에 고정, 다른 축으로는 화살표가 닿는 범위에서 밀어 본다
+        const at = side === 'above' ? a.y - COACH_GAP - h : side === 'below' ? a.y + COACH_GAP : side === 'left' ? a.x - COACH_GAP - w : a.x + COACH_GAP;
+        if (across ? at < y0 || at + h > y1 : at < x0 || at + w > x1) continue;
+        const len = across ? w : h;
+        const aim = across ? a.x : a.y;
+        const lo = Math.max(across ? x0 : y0, aim - len + COACH_END);
+        const hi = Math.min((across ? x1 : y1) - len, aim - COACH_END);
+        if (lo > hi) continue;
+        const slide = [clamp(aim - len / 2, lo, hi), hi];
+        for (let t = lo; t < hi; t += 4) slide.push(t);
+        for (const t of slide) {
+          const b = across ? { x: t, y: at, w, h } : { x: at, y: t, w, h };
+          let s = COACH_SIDE_COST[side] + (full - w) * 2 + Math.abs(t - (aim - len / 2)) * 0.25;
+          let covered = 0;
+          for (const o of hard) covered += overlapArea(b, o);
+          s += covered * 8;
+          if (cb) for (const o of hard) s += overlapArea({ x: b.x + cb.x, y: b.y + cb.y, w: cb.w, h: cb.h }, o) * COACH_CLOSE_COST;
+          for (const o of ob.soft) s += overlapArea(b, o);
+          const prev = found[k];
+          if (!prev || s < prev.s) found[k] = { a, side, x: b.x, y: b.y, w, h, s, clean: covered === 0 };
+        }
       }
-    }
+    });
   }
+  // 앞 자리부터 보아 누르는 곳을 하나도 가리지 않는 첫 자리, 그런 자리가 없으면 점수가 가장 낮은 자리
+  let best: Spot | null = found.find((f) => f?.clean) ?? null;
+  if (!best) for (const f of found) if (f && (!best || f.s < best.s)) best = f;
   el.style.visibility = '';
   if (!best) {
-    // 확대한 지도를 옮겨 그 자리가 화면 밖으로 나가면 가리킬 곳이 없다: 숨겼다가 지도가 돌아오면 다시 띄운다
-    if (a.x < x0 || a.x > x1 || a.y < y0 || a.y > y1) {
+    // 확대한 지도를 옮겨 자리가 모두 화면 밖으로 나가면 가리킬 곳이 없다: 숨겼다가 지도가 돌아오면 다시 띄운다
+    const a = anchors.find((p) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1);
+    if (!a) {
       el.style.visibility = 'hidden';
       return;
     }
@@ -1393,8 +1418,9 @@ function placeCoach(el: HTMLElement, box: HTMLElement, m: DefenseMapHandle | nul
     const h = el.offsetHeight;
     const up = a.y - COACH_GAP - h >= y0;
     const y = clamp(up ? a.y - COACH_GAP - h : a.y + COACH_GAP, y0, y1 - h);
-    best = { side: up ? 'above' : 'below', x: clamp(a.x - full / 2, x0, x1 - full), y, w: full, h, s: 0 };
+    best = { a, side: up ? 'above' : 'below', x: clamp(a.x - full / 2, x0, x1 - full), y, w: full, h, s: 0, clean: false };
   }
+  const { a } = best;
   const x = Math.round(best.x);
   const y = Math.round(best.y);
   el.style.width = `${best.w}px`;
@@ -1405,10 +1431,38 @@ function placeCoach(el: HTMLElement, box: HTMLElement, m: DefenseMapHandle | nul
   for (const k of COACH_SIDES) el.classList.toggle(k, k === best.side);
 }
 
-/** 길잡이 말풍선. 첫 단계는 placeCoach 가 자리를 잡고, 둘째 · 셋째는 CSS 자리 (다음 웨이브 단추 · 수호자 곁) */
+/**
+ * 둘째 · 셋째 길잡이는 CSS 가 자리를 잡는다 (다음 웨이브 단추 · 수호자 곁). 휴대폰 세로에서는 그 자리가 발원 · 이름표에 걸리기도 한다
+ * (360×640 의 c1-01: 셋째 말풍선이 남부 아프리카 발원과 이름을 반쯤 덮었다). 걸리면 폭을 20px 씩 줄여 가장 덜 덮는 폭을 쓴다.
+ * 말풍선은 화살표 쪽 모서리에 붙어 있어 폭을 줄여도 화살표는 제자리다
+ */
+function fitCoach(el: HTMLElement, m: DefenseMapHandle | null): void {
+  el.style.width = '';
+  const ob = m?.obstacles() ?? { hard: [], soft: [] };
+  const cost = (): number => {
+    const b = { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
+    let s = 0;
+    for (const o of ob.hard) s += overlapArea(b, o) * 8;
+    for (const o of ob.soft) s += overlapArea(b, o);
+    return s;
+  };
+  let best = cost();
+  let bestW = 0;
+  for (let w = el.offsetWidth - 20; best > 0 && w >= COACH_MIN_W; w -= 20) {
+    el.style.width = `${w}px`;
+    const s = cost();
+    if (s < best) {
+      best = s;
+      bestW = w;
+    }
+  }
+  el.style.width = bestW ? `${bestW}px` : '';
+}
+
+/** 길잡이 말풍선. 첫 단계는 placeCoach 가 자리를 잡고, 둘째 · 셋째는 CSS 자리 (다음 웨이브 단추 · 수호자 곁, 걸리면 fitCoach 가 폭을 줄인다) */
 function Coach({
   step,
-  anchor,
+  anchors,
   box,
   map,
   W,
@@ -1416,7 +1470,7 @@ function Coach({
   onClose,
 }: {
   step: number;
-  anchor: { x: number; y: number } | null;
+  anchors: { x: number; y: number }[];
   box: RefObject<HTMLElement>;
   map: RefObject<DefenseMapHandle>;
   W: number;
@@ -1424,10 +1478,13 @@ function Coach({
   onClose: () => void;
 }) {
   const el = useRef<HTMLDivElement>(null);
+  const at = anchors.map((p) => `${p.x},${p.y}`).join(' ');
   useLayoutEffect(() => {
-    if (step === 0 && anchor && el.current && box.current) placeCoach(el.current, box.current, map.current, anchor);
-  }, [step, anchor?.x, anchor?.y, W, H]);
-  if (step === 0 && !anchor) return null;
+    if (!el.current) return;
+    if (step !== 0) fitCoach(el.current, map.current);
+    else if (anchors.length && box.current) placeCoach(el.current, box.current, map.current, anchors);
+  }, [step, at, W, H]);
+  if (step === 0 && !anchors.length) return null;
   // 셋째 글: 수호자는 기술을 쓸 수 있을 때 둘레가 빛난다 (.def-guard.ready)
   const text = step === 0 ? '빈 자리를 눌러 시설을 지으세요.' : step === 1 ? '준비되면 웨이브를 부르세요. 일찍 부를수록 예산을 더 받습니다.' : '수호자가 빛날 때 누르면 기술을 씁니다.';
   // 글에는 누를 것이 없다: 말풍선을 누르면 아래 지도에 닿는다 (닫기 단추만 받는다, defense.css)

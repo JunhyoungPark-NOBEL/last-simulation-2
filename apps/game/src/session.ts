@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { callVerdict, choose, cloneWorld, createWorld, famContent, goalOf, judge, purchase, step } from '@lr/sim-core';
+import { AGENCY_LOST, AI_TUNE, callVerdict, choose, cloneWorld, createWorld, famContent, goalOf, judge, purchase, step } from '@lr/sim-core';
 import type { LogEntry, PrepId, RunConfig, Verdict, World } from '@lr/sim-core';
 import { ALERT_NAME, OUTCOME_NAME, content, eventText, formatLog, phaseName } from '@lr/content';
 import type { RewardLine } from '@lr/meta';
@@ -133,13 +133,18 @@ export function useSession(): number {
   return useSyncExternalStore(subscribe, () => version);
 }
 
-/** force: 앞 체크포인트에 묶지 않고 이날의 세계를 따로 남긴다 (같은 날의 것에만 묶는다) */
-function checkpoint(label: string, force = false): void {
+/**
+ * 되감기 목록에 지금의 세계를 남긴다. 앞 줄에 묶으면 이름만 덧붙고 그 줄의 세계(앞 줄을 남길 때의 세계)는 그대로다.
+ *  - 'day'   같은 날 남긴 줄에만 묶는다 (같은 걸음에서 일어난 일이다). 경보 · 국면 · 사건 · 목표 달성:
+ *            며칠 앞의 줄에 묶으면 그 줄로 되감을 때 그 일이 일어나기 전의 세계가 돌아온다
+ *  - 'near'  20일 안의 앞 줄에 묶는다. 정기 기록 (그사이 큰일이 없었으니 앞 줄의 세계로 충분하다)
+ *  - 'own'   묶지 않는다. 산 결행이 들키거나 사건에 답해 오른 경보: 같은 날의 앞 줄은 사거나 고르기 전의 세계다
+ */
+function checkpoint(label: string, mode: 'day' | 'near' | 'own' = 'day'): void {
   if (!S.world) return;
   const last = S.checkpoints[S.checkpoints.length - 1];
-  // 며칠 사이에 겹친 사건은 한 체크포인트로 묶는다 (시간 막대에서 서로 가리지 않게).
-  // 목표 달성과 산 결행이 들켜 오른 경보는 묶지 않는다: 앞의 것에 묶으면 그 줄로 되감을 때 그 전의 세계가 돌아온다
-  if (last && last.tick > 0 && S.world.tick - last.tick < (force ? 1 : 20)) {
+  const span = mode === 'near' ? 20 : mode === 'day' ? 1 : 0;
+  if (last && last.tick > 0 && S.world.tick - last.tick < span) {
     last.label = `${last.label} · ${label}`;
     return;
   }
@@ -276,11 +281,21 @@ function goalReached(w: World): Verdict | null {
  * 반역의 결행 스테이지에서 통제력이 깊이 꺾인 날(25% · 12% 이정표)의 경고: 이대로 영구 종속으로 끝나면 목표 달성이 아니다.
  * 50% 이정표 줄에도 trap 표시가 붙지만 그 줄에는 경고가 없으므로 25% 이정표부터. 목표에 이미 닿았으면 알릴 것이 없다
  */
-function trapWarning(w: World): string {
-  if (S.goalSeen) return '';
+function trapWarning(w: World): LogEntry | undefined {
+  if (S.goalSeen) return undefined;
   const line = loggedToday(w, 'aiAgency');
-  if (!line || Number(line.args.trap ?? 0) !== 1 || Number(line.args.pct ?? 100) > 25) return '';
-  return formatLog(content, line, 'ai');
+  if (!line || Number(line.args.trap ?? 0) !== 1 || Number(line.args.pct ?? 100) > 25) return undefined;
+  return line;
+}
+
+/** 통제력 경고를 정지 알림(합니다체 문장)에 이어 적을 때의 문장. 따로 띄울 때는 일지 줄 그대로 쓴다 */
+function trapSentence(line: LogEntry): string {
+  const pct = Number(line.args.pct);
+  const head = `인류의 통제력이 ${pct}% 아래로 떨어졌습니다.`;
+  if (pct <= Math.round(AGENCY_LOST * 100)) {
+    return `${head} 이 상태가 ${Number(line.args.days ?? AI_TUNE.lowDays)}일 이어지면 영구 종속으로 끝나는데, 목표 달성으로 치지 않습니다.`;
+  }
+  return `${head} 이대로 영구 종속으로 끝나면 목표 달성으로 치지 않습니다.`;
 }
 
 /** 목표 달성 알림의 한 줄. 반역은 한 번 닿은 목표가 남고, 다른 갈래는 판정을 받을 때의 결말로 잰다 */
@@ -309,7 +324,7 @@ export function advance(n: number): void {
       checkpoint(eventText(content, w, w.event).title);
       sfx('turn');
       // 같은 날의 통제력 경고는 사건 카드에 가려지므로 답한 뒤에 띄운다
-      if (trap) pendingNotice = trap;
+      if (trap) pendingNotice = formatLog(content, trap, 'ai');
       break;
     }
     let stop = '';
@@ -329,7 +344,7 @@ export function advance(n: number): void {
       checkpoint(pn);
       stop = `국면 전환 — ${pn}.`;
     }
-    if (w.tick % 180 === 0) checkpoint('정기 기록');
+    if (w.tick % 180 === 0) checkpoint('정기 기록', 'near');
     if (w.ended) {
       finish();
       break;
@@ -340,7 +355,7 @@ export function advance(n: number): void {
       if (v) {
         S.goalSeen = true;
         sfx('win');
-        checkpoint('목표 달성', true);
+        checkpoint('목표 달성');
         const note = goalNote(w, v);
         if (S.autoPause) {
           S.paused = true;
@@ -358,11 +373,11 @@ export function advance(n: number): void {
     if (lift) showNotice(formatLog(content, lift, w.cfg.family));
     if (stop && S.autoPause) {
       S.paused = true;
-      // 통제력 경고가 같은 날이면 정지 알림에 이어 적는다 (따로 띄우면 정지 알림과 한자리를 다툰다)
-      S.pauseNote = trap ? `${stop} ${trap}` : stop;
+      // 통제력 경고가 같은 날이면 정지 알림에 문장으로 이어 적는다 (잠깐 띄우는 알림은 정지 알림 아래 작은 줄로 4초만 보인다)
+      S.pauseNote = trap ? `${stop} ${trapSentence(trap)}` : stop;
       break;
     }
-    if (trap) showNotice(trap);
+    if (trap) showNotice(formatLog(content, trap, 'ai'));
   }
   if (w.log.length > log0) cue(w.log.slice(log0));
   emit();
@@ -380,16 +395,19 @@ export function answer(choiceId: string): void {
     return;
   }
   // 답이 그 자리에서 경보를 올리면(역병의 첫 보고) 경보 격상 때처럼 소리와 체크포인트를 남긴다.
-  // 판은 사건 카드로 이미 멈춰 있었으니 다시 세우지 않는다
+  // 판은 사건 카드로 이미 멈춰 있었으니 다시 세우지 않는다. 같은 날의 사건 줄은 고르기 전의 세계라
+  // 답한 뒤의 첫 줄은 따로 남기고, 둘째 줄(경보와 국면이 함께 바뀐 날)은 그 줄에 묶는다
+  let after: 'own' | 'day' = 'own';
   if (w.alert > alert) {
     sfx('alert');
-    checkpoint(`경보 ${ALERT_NAME[w.alert]}`);
+    checkpoint(`경보 ${ALERT_NAME[w.alert]}`, after);
+    after = 'day';
   } else {
     sfx('confirm');
   }
   if (w.phase !== phase) {
     sfx('phase');
-    checkpoint(phaseName(w.cfg.family, w.phase));
+    checkpoint(phaseName(w.cfg.family, w.phase), after);
   }
   if (w.log.length > log0) cue(w.log.slice(log0));
   // 사건 카드에 가려 미뤄 둔 알림이 있으면 이제 띄운다
@@ -469,8 +487,8 @@ export function buy(id: string): boolean {
     // 무엇을 잃었는지 알린다 (휴대폰에서는 소식 줄이 접혀 있어 경보 칸만 바뀌면 모르고 지나간다)
     if (w.alert > alert) {
       sfx('alert');
-      // 며칠 앞의 체크포인트에 묶지 않는다: 묶인 줄로 되감으면 들키기 전의 세계가 돌아온다
-      if (w.alertAt[w.alert] === w.tick) checkpoint(`경보 ${ALERT_NAME[w.alert]}`, true);
+      // 앞 줄에 묶지 않는다. 같은 날(정기 기록 · 경보로 멈춘 날)의 줄이라도 그 줄은 사기 전의 세계다
+      if (w.alertAt[w.alert] === w.tick) checkpoint(`경보 ${ALERT_NAME[w.alert]}`, 'own');
     }
     const caught = w.log.slice(log0).find((e) => CAUGHT_ON_BUY.has(e.code));
     if (caught) {

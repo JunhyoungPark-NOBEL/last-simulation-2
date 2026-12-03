@@ -544,7 +544,7 @@ function ItemSheet({ uid, onClose, onToast }: { uid: string; onClose: () => void
   const matText =
     mats.length === 2 && mats[0].name === mats[1].name ? `${mats[0].name} 2개` : mats.map((f) => f.name).join(' · ');
   const back = (
-    <button className="icon-btn" onClick={() => (say(''), setMode('info'))} aria-label="정보로 돌아가기" data-sfx="back">
+    <button className="icon-btn" onClick={() => (say(''), setMode('info'))} aria-label="정보로 돌아가기" data-sfx="back" data-back="step">
       <span className="flip-x">
         <Icon name="chevron" />
       </span>
@@ -557,7 +557,7 @@ function ItemSheet({ uid, onClose, onToast }: { uid: string; onClose: () => void
         <header className="sheet-head">
           {mode !== 'info' ? back : null}
           <h2>{title}</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="닫기" data-sfx="close">
+          <button className="icon-btn" onClick={onClose} aria-label="닫기" data-sfx="close" data-back="close">
             <Icon name="close" />
           </button>
         </header>
@@ -839,7 +839,7 @@ function MergeAllSheet({ onClose, onToast }: { onClose: () => void; onToast: (t:
       <section className="sheet sheet-center arm-sheet" role="dialog" aria-modal="true" aria-label="한 번에 합성" onClick={(e) => e.stopPropagation()}>
         <header className="sheet-head">
           <h2>한 번에 합성</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="닫기" data-sfx="close">
+          <button className="icon-btn" onClick={onClose} aria-label="닫기" data-sfx="close" data-back="close">
             <Icon name="close" />
           </button>
         </header>
@@ -885,7 +885,7 @@ function BonusSheet({ onClose }: { onClose: () => void }) {
       <section className="sheet sheet-center arm-sheet" role="dialog" aria-modal="true" aria-label="살아남기 효과" onClick={(e) => e.stopPropagation()}>
         <header className="sheet-head">
           <h2>살아남기 효과</h2>
-          <button className="icon-btn" onClick={onClose} aria-label="닫기" data-sfx="close">
+          <button className="icon-btn" onClick={onClose} aria-label="닫기" data-sfx="close" data-back="close">
             <Icon name="close" />
           </button>
         </header>
