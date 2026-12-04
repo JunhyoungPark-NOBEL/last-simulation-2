@@ -12,6 +12,12 @@ function uprightAngle(angle: number): number {
   return .84 * Math.sin(angle) + .46 * Math.cos(angle) >= 0 ? angle : angle + Math.PI;
 }
 
+const PIER_HEIGHT = 17;
+const LINTEL_HEIGHT = 4.2;
+// In road coordinates, mix screen-up with the oblique view of the gate face.
+const gateLiftX = (rotation: number): number => -.62 - .72 * Math.sin(rotation);
+const gateLiftY = (rotation: number): number => -.12 - .72 * Math.cos(rotation);
+
 /** Both jambs and the end of the raised boom are tappable. */
 export function checkpointHitDistance(dx: number, dy: number, angle: number, level: number,
   rank: number, model: string, closed: boolean): number {
@@ -20,7 +26,19 @@ export function checkpointHitDistance(dx: number, dy: number, angle: number, lev
   const across = dy * Math.cos(rotation) - dx * Math.sin(rotation);
   const span = checkpointShoulder(level, rank, model);
   const gate = Math.hypot(along, Math.max(0, Math.abs(across) - span));
-  if (closed || barrierTier(level, rank) > 0) return gate;
+  const tier = barrierTier(level, rank);
+  if (tier === 2) {
+    const roofX = gateLiftX(rotation) * (PIER_HEIGHT + LINTEL_HEIGHT);
+    const roofY = gateLiftY(rotation) * (PIER_HEIGHT + LINTEL_HEIGHT);
+    const lintel = Math.hypot(along - roofX, Math.max(0, Math.abs(across - roofY) - span));
+    let nearest = Math.min(gate, lintel);
+    for (const jamb of [-span, span]) {
+      const height = Math.max(0, Math.min(1, (along * roofX + (across - jamb) * roofY) / (roofX * roofX + roofY * roofY)));
+      nearest = Math.min(nearest, Math.hypot(along - height * roofX, across - jamb - height * roofY));
+    }
+    return nearest;
+  }
+  if (closed || tier === 1) return gate;
   const armX = Math.cos(.30), armY = Math.sin(.30);
   const onArm = Math.max(0, Math.min(2 * span - 1, along * armX + (across + span) * armY));
   return Math.min(gate, Math.hypot(along - onArm * armX, across + span - onArm * armY));
@@ -29,14 +47,15 @@ export function checkpointHitDistance(dx: number, dy: number, angle: number, lev
 // Cross-section of the concrete, drawn in road coordinates. The top and two
 // exposed faces keep their bevel even where the road runs straight up the screen.
 function slab(c: CanvasRenderingContext2D, x: number, y: number, width: number, span: number,
-  height: number, top: string, face: string, end: string): void {
-  const right = x + width, bottom = y + span, dx = -.84 * height, dy = -.46 * height;
+  height: number, top: string, face: string, end: string, liftX = -.84, liftY = -.46): void {
+  const right = x + width, dx = liftX * height, dy = liftY * height;
+  const bottom = y + span, endY = dy < 0 ? bottom : y;
   c.fillStyle = face;
   c.beginPath(); c.moveTo(right + dx, y + dy); c.lineTo(right, y);
   c.lineTo(right, bottom); c.lineTo(right + dx, bottom + dy); c.closePath(); c.fill();
   c.fillStyle = end;
-  c.beginPath(); c.moveTo(x + dx, bottom + dy); c.lineTo(right + dx, bottom + dy);
-  c.lineTo(right, bottom); c.lineTo(x, bottom); c.closePath(); c.fill();
+  c.beginPath(); c.moveTo(x + dx, endY + dy); c.lineTo(right + dx, endY + dy);
+  c.lineTo(right, endY); c.lineTo(x, endY); c.closePath(); c.fill();
   c.fillStyle = top; c.fillRect(x + dx, y + dy, width, span);
   c.strokeStyle = '#303d45'; c.lineWidth = .85;
   c.strokeRect(x + dx, y + dy, width, span);
@@ -60,46 +79,66 @@ function drawBoom(c: CanvasRenderingContext2D, span: number, closure: number, ac
 }
 
 function drawBarricade(c: CanvasRenderingContext2D, span: number, closure: number, active: boolean): void {
-  const length = span;
+  const enamel = active ? '#e8b556' : '#969b90';
+  const lip = active ? '#ffe1a0' : '#b8bdaf';
   for (const side of [-1, 1]) {
     c.save(); c.scale(1, side); c.translate(0, span);
+    slab(c, -3.8, -2.5, 9, 5, 2.4, '#a9aca0', '#606c6f', steel);
     c.rotate(1.16 * (1 - closure));
-    // Two feet and crossed steel struts remain visible through the open frame.
-    for (const y of [-length + 1, 0]) {
-      c.fillStyle = steel; c.fillRect(-5, y - 1.3, 11, 2.6);
-      c.fillStyle = '#aebbb7'; c.fillRect(-4, y - 1.3, 8, 1);
-    }
-    c.strokeStyle = '#98a8a7'; c.lineWidth = 1.6;
-    c.beginPath(); c.moveTo(-4, -length); c.lineTo(3, 0);
-    c.moveTo(3, -length); c.lineTo(-4, 0); c.stroke();
-    c.fillStyle = steel; c.fillRect(-5.5, -length, 5.1, length + .5);
-    c.fillStyle = active ? '#f3ba60' : '#829089'; c.fillRect(-4.9, -length, 3.8, length);
-    c.save(); c.beginPath(); c.rect(-4.9, -length, 3.8, length); c.clip();
-    c.lineWidth = 2.6; c.strokeStyle = steel; c.beginPath();
-    for (let y = -length - 3; y < 4; y += 6) { c.moveTo(-5.5, y); c.lineTo(-.3, y + 3.3); }
-    c.stroke(); c.restore(); c.restore();
+    // The steel apron, folded edge and skid are part of the same swinging leaf.
+    c.fillStyle = '#293943'; c.fillRect(-5.8, -span, 11.3, span + .8);
+    c.fillStyle = '#68797c'; c.fillRect(1.6, -span + .8, 2.7, span - 1);
+    c.fillStyle = '#9eaaa8'; c.fillRect(3.8, -span + 1.2, 1, span - 2);
+    c.fillStyle = enamel; c.fillRect(-5.3, -span + .6, 6.7, span - 1.1);
+    c.save(); c.beginPath(); c.rect(-5.3, -span + .6, 6.7, span - 1.1); c.clip();
+    c.lineWidth = 3.2; c.strokeStyle = '#384248'; c.beginPath();
+    for (let y = -span - 5; y < 2; y += 8) { c.moveTo(-6, y); c.lineTo(2, y + 4.7); }
+    c.stroke(); c.restore();
+    c.fillStyle = lip; c.fillRect(-5.5, -span + 1, 1.15, span - 2);
+    c.fillStyle = steel; c.fillRect(-6.3, -span + .2, 12.7, 2.15);
+    c.fillStyle = '#bac0b4'; c.fillRect(-5.6, -span + .35, 4.4, 1.05);
+    c.fillStyle = '#46565b'; c.fillRect(-6, -2, 11.8, 3.2);
+    c.fillStyle = '#c6cbc0'; c.fillRect(-3.8, -1.4, 2.2, 1.5);
+    c.restore();
   }
 }
 
-function drawConcreteGate(c: CanvasRenderingContext2D, span: number, closure: number, active: boolean): void {
-  const gap = (1 - closure) * (span - 7);
-  const face = active ? '#87938e' : '#74807f';
-  const cap = active ? '#d5d2bc' : '#a5aaa2';
-  // Sliding leaves meet at a steel seam; the overhead lintel bridges an empty road when open.
+function drawConcreteGate(c: CanvasRenderingContext2D, span: number, closure: number, active: boolean, rotation: number): void {
+  const liftX = gateLiftX(rotation), liftY = gateLiftY(rotation);
+  const face = active ? '#969d93' : '#748080', cap = active ? '#dcd9c5' : '#aaafa6';
+  const end = active ? '#677574' : '#5d696e';
+  const clear = (1 - closure) * (span - 5);
+  // Recess the sliding leaves between the two footings so the open lane reads through the arch.
   for (const side of [-1, 1]) {
-    const y = side < 0 ? -span + 2 : gap;
-    const length = span - 2 - gap;
-    slab(c, -1, y, 5, length, 4.2, '#a5aea7', '#697a79', steel);
-    if (length > 6) {
-      c.fillStyle = '#bec4b6'; c.fillRect(2.2, y + 2.4, 1.4, length - 4.8);
+    const y = side < 0 ? -span + 1.8 : clear;
+    const length = span - 1.8 - clear;
+    slab(c, -2.6, y, 5.2, length, 13.8, '#c0c4b7', active ? '#74837f' : '#626e70', steel, liftX, liftY);
+    if (length > 5) {
+      // A recessed course across each leaf describes the height of the wall as it closes.
+      const bandX = 2.6 + liftX * 7, bandY = y + liftY * 7;
+      c.fillStyle = '#536360'; c.fillRect(bandX, bandY + .6, 1.2, length - 1.2);
+      c.fillStyle = '#aab2a4'; c.fillRect(bandX + 1.05, bandY + .6, .85, length - 1.2);
     }
   }
-  slab(c, -3.6, -span - 3, 8.3, 5.4, 8.4, cap, face, '#536269');
-  slab(c, -3.6, span - 2.4, 8.3, 5.4, 8.4, cap, face, '#536269');
-  slab(c, -9.1, -span - 5.8, 5.4, 2 * span + 4.7, 2.4, cap, face, steel);
-  c.fillStyle = '#ebead4'; c.fillRect(-10.7, -span - 6.2, 1.05, span * 2 + 2.5);
+  for (const side of [-1, 1]) {
+    const y = side * span;
+    slab(c, -4.8, y - 4.2, 10.3, 8.4, 2.7, '#a4aaa1', end, steel, liftX, liftY);
+    slab(c, -3.8, y - 3.4, 8.2, 6.8, PIER_HEIGHT, cap, face, end, liftX, liftY);
+    // The outer arris catches the light all the way from plinth to lintel.
+    const edgeY = y + side * 2.4;
+    c.strokeStyle = active ? '#bec3b4' : '#909c97'; c.lineWidth = 1.05; c.beginPath();
+    c.moveTo(4.4 + liftX * 2.6, edgeY + liftY * 2.6);
+    c.lineTo(4.4 + liftX * 15.7, edgeY + liftY * 15.7); c.stroke();
+  }
+  const beamX = -4.8 + liftX * PIER_HEIGHT, beamY = -span - 4 + liftY * PIER_HEIGHT;
+  slab(c, beamX, beamY, 9.6, span * 2 + 8, LINTEL_HEIGHT, cap, '#89928a', '#45565b', liftX, liftY);
+  const topX = beamX + liftX * LINTEL_HEIGHT, topY = beamY + liftY * LINTEL_HEIGHT;
+  c.fillStyle = active ? '#f0e9cf' : '#c0c4b9'; c.fillRect(topX + .7, topY + .7, 1.1, span * 2 + 6.6);
+  c.fillStyle = '#949b90';
+  for (const y of [topY + 6.1, topY + 2 * span + 1.3]) c.fillRect(topX + 1.8, y, 6.9, 1);
   if (closure > .87) {
-    c.fillStyle = steel; c.fillRect(.3, -1.3, 3.5, 2.6);
+    const lockX = 2.6 + liftX * 4.1, lockY = liftY * 4.1;
+    c.fillStyle = steel; c.fillRect(lockX - 1, lockY - 2, 2.8, 4);
   }
 }
 
@@ -110,11 +149,12 @@ export function drawCheckpointLine(c: CanvasRenderingContext2D, x: number, y: nu
   const span = checkpointShoulder(level, rank, model);
   c.save(); c.translate(x, y);
   // Let the bevel of a freestanding gate face the top of the screen on either road direction.
-  c.rotate(uprightAngle(angle));
+  const rotation = uprightAngle(angle);
+  c.rotate(rotation);
   c.fillStyle = 'rgba(17,26,31,.35)'; c.fillRect(-2, -span - 1, tier === 2 ? 9 : 5, 2 * span + 2);
   if (tier === 0) drawBoom(c, span, closure, active);
   else if (tier === 1) drawBarricade(c, span, closure, active);
-  else drawConcreteGate(c, span, closure, active);
+  else drawConcreteGate(c, span, closure, active, rotation);
 
   // Identity and occupancy sit on the threshold itself, clear of the moving parts.
   if (model === 'gate' && capacity > 0) {

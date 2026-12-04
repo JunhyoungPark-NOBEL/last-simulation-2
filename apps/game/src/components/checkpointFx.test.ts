@@ -18,4 +18,12 @@ describe('touching the barrier on a road', () => {
       }
     }
   });
+
+  it('selects the raised lintel on a vertical road without giving the low barricade the same reach', () => {
+    const angle = Math.PI / 2;
+    for (const x of [-14, 2.5, 19]) {
+      expect(checkpointHitDistance(x, -28.4, angle, 1, 2, 'gate', false)).toBeLessThan(1);
+    }
+    expect(checkpointHitDistance(2.5, -28.4, angle, 1, 1, 'gate', false)).toBeGreaterThan(24);
+  });
 });
