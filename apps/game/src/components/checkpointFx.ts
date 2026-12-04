@@ -7,7 +7,7 @@ export function checkpointShoulder(rank: number, model: string): number {
 /** The cabin stays upright while its booms follow the local direction of the road. */
 export function drawCheckpointLine(c: CanvasRenderingContext2D, x: number, y: number, angle: number,
   rank: number, closure: number, held: number, model: string, fx: FxStyle, level: number, active: boolean,
-  cabinSide = Math.cos(angle) >= 0 ? -1 : 1) {
+  cabinSide = Math.cos(angle) >= 0 ? -1 : 1, capacity = 0) {
   const wide = model === 'gate';
   const tint = model === 'airFilter' ? 'purple' : model === 'netSwitch' ? 'teal' : 'amber';
   const accent = active ? fx.a(tint, 1) : '#868a89';
@@ -97,7 +97,7 @@ export function drawCheckpointLine(c: CanvasRenderingContext2D, x: number, y: nu
     c.fillStyle = steel; c.fillRect(-4, -16, 10, 3);
     c.fillStyle = active ? '#ffdf86' : '#8e989d'; c.fillRect(-3, -15.6, 3, 1.5); c.fillRect(2, -15.6, 3, 1.5);
   }
-  if (kit > 0) {
+  if (kit > 0 && model === 'suit') {
     // The roof grows from a single warning lamp into a two-aspect signals mast.
     c.fillStyle = steel;
     c.fillRect(-7, -17 - kit * 1.4, 3, kit * 1.4 + 3);
@@ -121,11 +121,31 @@ export function drawCheckpointLine(c: CanvasRenderingContext2D, x: number, y: nu
   c.fillStyle = steel; c.fillRect(-8, .3, 12.5, 2.1);
   c.fillStyle = light;
   for (let i = 0; i < level; i++) c.fillRect(-7 + i * 3.7, .6, 2.3, 1.25);
-  if (held > 1) {
-    const lamps = Math.min(held, 5), width = lamps * 3.9;
-    c.fillStyle = steel; c.fillRect(-width / 2 - 1, 4, width + 1, 4.5);
-    c.fillStyle = '#ffe49a';
-    for (let i = 0; i < lamps; i++) c.fillRect(-width / 2 + i * 3.9, 5, 2.5, 2.3);
+  if (wide && capacity > 0) {
+    // One parking bay for every real slot; arrivals illuminate bays even on a packed road.
+    const columns = Math.min(capacity, 6), rows = Math.ceil(capacity / columns);
+    const left = -columns * 3.9 / 2;
+    c.fillStyle = steel; c.fillRect(left - 1, 3.5, columns * 3.9 + 1.5, rows * 3.7 + 2);
+    for (let i = 0; i < capacity; i++) {
+      c.fillStyle = i < held ? '#ffca69' : '#88979c';
+      c.fillRect(left + (i % columns) * 3.9, 5 + Math.floor(i / columns) * 3.7, 2.8, 2.5);
+    }
+  } else if (kit > 0 && model === 'netSwitch') {
+    // The second reader looks down the chosen lane. Its extra bars are part of the upgraded antenna.
+    c.strokeStyle = steel; c.lineWidth = 2.6; c.beginPath();
+    c.moveTo(5, -15); c.lineTo(8, -21); c.lineTo(10, -21); c.stroke();
+    for (let i = 0; i < kit; i++) {
+      c.fillStyle = steel; c.fillRect(-6, -22 - i * 3, 6, 2.7);
+      c.fillStyle = accent; c.fillRect(-6, -22 - i * 3, 4.8, 1.4);
+    }
+  } else if (kit > 0 && model === 'airFilter') {
+    // Tall louvres on the actual field generator, visible even when no one is in range.
+    c.fillStyle = steel; c.fillRect(-5.8, -18 - kit * 2.2, 10, 5 + kit * 2.2);
+    c.strokeStyle = accent; c.lineWidth = 1.8; c.beginPath();
+    for (let i = 0; i < kit + 1; i++) {
+      c.moveTo(-4.7, -15 - i * 2.8); c.lineTo(3, -16.7 - i * 2.8);
+    }
+    c.stroke();
   }
   c.restore();
 }

@@ -26,6 +26,16 @@ function setup(rank: number, model = 'suit') {
 }
 
 describe('전진 검문선', () => {
+  it('차단 중 카드를 골라도 잡혀 있던 적은 원래 길목의 정원에 계속 잡힌다', () => {
+    const { w, line } = setup(0, 'gate');
+    const enemy = spawnEnemy(w, 'swarm', 0, { d: line - .01 });
+    defTick(w);
+    const road = enemyViews(w).find(e => e.uid === enemy.uid)!.gateLine;
+    expect(road).toBeGreaterThanOrEqual(0);
+    w.combat.picked.push('checkpoint');
+    expect(ctxOf(w).held.get(enemy.holdBy)).toBe(1);
+    expect(enemyViews(w).find(e => e.uid === enemy.uid)!.gateLine).toBe(road);
+  });
   it('카드를 고를수록 같은 길의 더 앞에서 멈추고, 풀려난 뒤 같은 검문을 또 받지 않는다', () => {
     const positions: number[] = [];
     for (const rank of [0, 1, 2]) {

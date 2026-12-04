@@ -37,6 +37,7 @@ const PATHS = {
   log: <path d="M5 6h14M5 11h14M5 16h9" />,
   flag: <path d="M6 21V4M6 5h11.500l-2.700 4 2.700 4H6" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  hammer: <><path d="m4 18.5 7.8-7.8 2.6 2.6-7.8 7.8z" fill="currentColor"/><path d="m10 6 3.2-3.2 5.4 1.3 2.6 4.1-3.3-1.1-3.4 4.2z" fill="currentColor"/></>,
   minus: <path d="M5 12h14" />,
   help: (
     <>

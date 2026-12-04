@@ -85,8 +85,68 @@ describe('장착한 시설과 전투 레벨 카드', () => {
     const wave = fire('ambulance');
     expect(wave.events).toHaveLength(1);
     expect(wave.events[0].splash).toBe(5);
+    expect(wave.events[0].splashContacts?.map(e => e.uid)).toEqual([wave.back.uid]);
     expect(wave.b).toBeGreaterThan(0);
     expect(fire('ambulance', true).events[0].splash).toBe(6.25);
+  });
+
+  it('파동은 숨어 있는 적에게도 피해를 주되 보이지 않는 위치를 적중 효과로 드러내지 않는다', () => {
+    const { w, edge } = field({ respond: 'ambulance' }, 'respond');
+    const primary = spawnEnemy(w, 'swarm', 0, { d: edge - 1, hp: 100 });
+    const secondary = spawnEnemy(w, 'swarm', 0, { d: edge - 2, hp: 100 });
+    const hidden = spawnEnemy(w, 'agent', 0, { d: edge - 2, camo: true, hp: 100 });
+    const distant = spawnEnemy(w, 'swarm', 0, { d: edge - 15, hp: 100 });
+    defTick(w);
+    expect(w.events.filter(e => e.type === 'fire')).toMatchObject([
+      { uid: primary.uid, splashContacts: [{ uid: secondary.uid }] },
+    ]);
+    expect(hidden.hp).toBeLessThan(hidden.maxHp);
+    expect(distant.hp).toBe(distant.maxHp);
+  });
+
+  it('추적 카드가 일반 적의 범위 밖 지원 피해 시간을 늘리고 추적이 끝나면 지원도 사라진다', () => {
+    const { w, edge, ri } = field({ detect: 'sewageKit' }, 'detect');
+    w.combat.picked = ['radar'];
+    const enemy = spawnEnemy(w, 'swarm', 0, { d: edge - 1, hp: 1000 });
+    enemy.spd = 0;
+    defTick(w);
+    expect(enemy.tracked).toBe(5);
+    w.regions[ri].sites[0]!.stun = 10;
+    const outside = ctxOf(w);
+    expect(enemyViews(w)[0]).toMatchObject({ tracked: true, detected: false, thermal: false, watchSource: -1 });
+    expect(outside.mark[0]).toBeCloseTo(.08);
+    w.budget = 500;
+    expect(build(w, ri, 1, 'respond').ok).toBe(true);
+    const shot = ctxOf(w).fac.find(r => r.f.kind === 'respond')!;
+    defTick(w);
+    expect(enemy.maxHp - enemy.hp).toBeCloseTo(shot.st.dmg! * shot.power * 1.08);
+    for (let i = 0; i < 50; i++) defTick(w);
+    expect(ctxOf(w).mark[0]).toBe(0);
+  });
+
+  it('4-07에 없는 우회·위장 특성 없이도 식별 차단과 열영상 지원 카드는 작동한다', () => {
+    function holdFactor(catchEvader: boolean, rank: number) {
+      const { w, edge } = field({ block: 'netSwitch' }, 'block');
+      w.combat.picked = Array(rank).fill('checkpoint');
+      const e = spawnEnemy(w, catchEvader ? 'agent' : 'swarm', 0, { d: checkpointDistance(edge, rank) - .01 });
+      defTick(w);
+      expect(e.hold).toBeGreaterThan(0);
+      expect(enemyViews(w).find(v => v.uid === e.uid)!.bypassCaught).toBe(catchEvader);
+      return e.hold;
+    }
+    for (const rank of [1, 2]) {
+      expect(holdFactor(false, rank) / holdFactor(false, 0)).toBeCloseTo(1.1 ** rank);
+      expect(holdFactor(true, rank) / holdFactor(true, 0)).toBeCloseTo(1.4 ** rank);
+    }
+    const { w, edge } = field({ detect: 'thermalCam' }, 'detect');
+    spawnEnemy(w, 'swarm', 0, { d: edge - 1 });
+    spawnEnemy(w, 'swarm', 0, { d: edge - 2, camo: true });
+    const before = ctxOf(w).mark;
+    w.combat.picked = ['radar'];
+    const after = ctxOf(w).mark;
+    expect(after[0] - before[0]).toBeCloseTo(.04);
+    expect(after[1] - before[1]).toBeCloseTo(.12);
+    expect(enemyViews(w).map(e => e.thermal)).toEqual([true, true]);
   });
 
   it('기동팀 카드는 실제 보이는 적에게 정해진 간격으로 한 번만 지원 사격한다', () => {

@@ -52,8 +52,6 @@ export function drawWatchSignal(c: CanvasRenderingContext2D, start: Point, x: nu
   c.lineTo(start.x + tip * ux, start.y + tip * uy); c.stroke();
   c.setLineDash([]);
   if (rank > 0 && distance >= 20) {
-    // A real acquisition sends a fan of wavefronts from the antenna. At rest the
-    // front stays beside the marked enemy so reducing motion preserves its meaning.
     c.save(); c.translate(start.x, start.y); c.rotate(Math.atan2(dy, dx));
     const kit = Math.min(rank, 3);
     const front = Math.min(tip, distance - 10);
@@ -62,8 +60,21 @@ export function drawWatchSignal(c: CanvasRenderingContext2D, start: Point, x: nu
       const offset = front - i * 5;
       if (offset < 3) break;
       const spread = Math.min(3 + .10 * offset, 6 + kit * .8);
-      c.beginPath(); c.moveTo(offset - 2.8, -spread);
-      c.quadraticCurveTo(offset + 3.5, 0, offset - 2.8, spread); c.stroke();
+      c.beginPath();
+      if (model === 'thermalCam') {
+        // Exposure bars converge along the camera's optical axis.
+        c.moveTo(offset - 3, -spread); c.lineTo(offset + 1, -2.6);
+        c.moveTo(offset - 3, spread); c.lineTo(offset + 1, 2.6);
+      } else if (model === 'sewageKit') {
+        c.moveTo(offset - 2.5, 0); c.lineTo(offset, -2.7); c.lineTo(offset + 2.5, 0);
+        c.lineTo(offset, 2.7); c.closePath();
+      } else if (model === 'drone') {
+        c.moveTo(offset - 2.8, -3); c.lineTo(offset, 0); c.lineTo(offset - 2.8, 3);
+      } else {
+        c.moveTo(offset - 2.8, -spread);
+        c.quadraticCurveTo(offset + 3.5, 0, offset - 2.8, spread);
+      }
+      c.stroke();
     }
     c.restore();
   }
@@ -81,11 +92,20 @@ export function drawWatchSignal(c: CanvasRenderingContext2D, start: Point, x: nu
         c.moveTo(edge - side * 3, y - 5); c.lineTo(edge, y - 5); c.lineTo(edge, y + 5); c.lineTo(edge - side * 3, y + 5);
         c.moveTo(edge, y); c.lineTo(edge + side * 2.5, y);
       }
+      for (let i = 0; i < Math.min(rank, 3); i++) {
+        const bar = x + (i - (Math.min(rank, 3) - 1) / 2) * 3.6;
+        c.moveTo(bar, y + radius - 1.5); c.lineTo(bar, y + radius + 1.5);
+      }
     } else if (assisted && model === 'drone') {
-      // The aerial tag points down towards the spotted enemy.
+      // The overhead designator pins a single real target, also in reduced motion.
       c.moveTo(x - 5, y - radius - 3); c.lineTo(x, y - radius + 1); c.lineTo(x + 5, y - radius - 3);
-      c.moveTo(x - 3.5, y - radius - 6); c.lineTo(x, y - radius - 3.5); c.lineTo(x + 3.5, y - radius - 6);
-    } else if (rank > 0 && (model === 'diagKit' || model === 'sewageKit')) {
+      c.moveTo(x - 4, y - radius - 7); c.lineTo(x + 4, y - radius - 7);
+      c.moveTo(x - 4.5, y + radius - 1); c.lineTo(x, y + radius + 1.5); c.lineTo(x + 4.5, y + radius - 1);
+    } else if (rank > 0 && model === 'sewageKit') {
+      c.moveTo(x - radius, y - 3.5); c.lineTo(x - radius + 6, y - 3.5); c.lineTo(x - radius + 6, y + 3.5);
+      c.lineTo(x - radius, y + 3.5); c.lineTo(x - radius - 3.5, y); c.closePath();
+      c.moveTo(x + radius - 2, y - 5); c.quadraticCurveTo(x + radius + 2, y, x + radius - 2, y + 5);
+    } else if (rank > 0 && model === 'diagKit') {
       const inner = radius - 3.5;
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
         c.moveTo(x + sx * inner, y + sy * radius);

@@ -15,7 +15,7 @@ import {
 import type { RegionRef } from './commands';
 import { CARDS, ENEMIES, FACILITIES, FACILITY_IDS, GUARDIAN_DEFS, GUARDIAN_FX, NORM_FX, TICK, TRAIT_BIT, TUNE, traitList } from './data';
 import { LEADER } from './leaders';
-import { availableCheckpoint, checkpointDistance, checkpointForSite, checkpointKey, checkpointSite, facilityKey, regionCheckpoints } from './checkpoint';
+import { availableCheckpoint, checkpointForSite, checkpointKey, checkpointSite, facilityKey, regionCheckpoints } from './checkpoint';
 import { FACILITY_MODELS, facilityModel, modelLevel } from './facilityModels';
 import { CHAPTERS, LEVEL } from './levels';
 import { MAP_REGIONS, cosDeg, dot, latLonOf, levelGeo, slerpInto } from './map';
@@ -493,6 +493,8 @@ export interface EnemyView {
   visible: boolean;
   sealed: boolean;
   held: boolean;
+  /** 실제로 길목에 붙잡힌 우회형 위협. */
+  bypassCaught: boolean;
   holdLeft: number;
   /** An upstream gate holding this visible enemy, or -1. */
   gateLine: number;
@@ -531,13 +533,8 @@ export function enemiesInView(ctx: ReturnType<typeof ctxOf>, alpha: number, all 
     const ll = latLonOf(enemyVec(w, e, p, ahead));
     const tr = traitsOf(e);
     const boss = !!ENEMIES[e.kind].boss;
-    let gateLine = -1;
-    if (e.hold > 0) {
-      const route = levelGeo(w.cfg.level).routes[e.route];
-      if (Math.abs(e.d - checkpointDistance(route.legs[e.leg].len, ctx.nm.modelRanks.block)) < .001) {
-        gateLine = checkpointKey(route.nodes[e.leg], route.nodes[e.leg + 1]);
-      }
-    }
+    const gateLine = e.hold > 0 ? ctx.byKey.get(e.holdBy)?.road ?? -1 : -1;
+    const watch = ctx.byKey.get(ctx.watchSource[i])?.st;
     out.push({
       uid: e.uid,
       kind: e.kind,
@@ -549,16 +546,17 @@ export function enemiesInView(ctx: ReturnType<typeof ctxOf>, alpha: number, all 
       revealed: vis && (tr & TRAIT_BIT.camo) !== 0,
       tracked: (e.tracked ?? 0) > 0,
       traceLeft: e.tracked ?? 0,
-      thermal: (tr & TRAIT_BIT.camo) !== 0 && ctx.mark[i] > 0 && facilityModel(w.cfg.bonus, 'detect') === 'thermalCam',
+      thermal: !!watch?.camoMark && (!!watch.extraMark || (tr & TRAIT_BIT.camo) !== 0),
       visible: vis,
       sealed: e.seal > 0,
       held: e.hold > 0,
+      bypassCaught: gateLine >= 0 && (tr & TRAIT_BIT.gate) !== 0,
       holdLeft: e.hold,
       gateLine,
       checkpointSlow: ctx.checkpointSlow[i],
       stunned: e.stun > 0,
       marked: e.markT > 0 || ctx.mark[i] > 0,
-      detected: ctx.mark[i] > 0,
+      detected: ctx.watchSource[i] >= 0,
       watchSource: ctx.watchSource[i],
       phase: boss ? e.phase : 0,
       phaseSealed: boss && e.phaseSealed,

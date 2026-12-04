@@ -8,7 +8,8 @@
 .def {
   --top-h: 72px;
   --free-t: calc(var(--top-h) + 8px);
-  --free-b: calc(112px + var(--sab));
+  --build-b: calc(125px + var(--sab));
+  --free-b: calc(var(--build-b) + 60px);
   --free-l: calc(10px + var(--sal));
   --free-r: calc(10px + var(--sar));
   --def-bad: #ff5a5a;
@@ -487,6 +488,16 @@
   animation-delay: 0.09s;
 }
 .def-ring.roadside .o0 { --dx:0px; --dy:-56px; }
+.def-ring.roadside .def-opt { isolation:isolate; }
+.def-ring.roadside .def-opt::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:56px -3px -3px;
+  border-radius:4px;
+  background:var(--panel);
+  pointer-events:none;
+}
 .def-ring.road .def-opt {
   --dx:0px; --dy:0px; left:-87px; top:20px; width:174px;
   display:grid; grid-template-columns:40px 1fr; gap:0 8px; align-items:center;
@@ -880,6 +891,34 @@ html:is(:lang(en), :lang(es)) .def-opt-name {
 .def-card[aria-disabled='true'] .def-card-ic > .icon {
   opacity: 0.4;
 }
+
+/* 건설 자리는 플레이어가 고르는 동안에만 지도에 나타난다. */
+.def-build-toggle {
+  position: absolute;
+  z-index: 7;
+  right: calc(12px + var(--sar));
+  bottom: var(--build-b);
+  min-width: 70px;
+  min-height: 46px;
+  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 11px;
+  box-shadow: inset 0 1px var(--ink-15), 0 2px 0 var(--bg);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+.def-build-toggle svg { color: var(--gold); }
+.def-build-toggle[aria-pressed='true'] { color: var(--on-hum); background: var(--hum); border-color: var(--hum); }
+.def-build-toggle[aria-pressed='true'] svg { color: inherit; }
+.def-build-toggle:focus-visible, .def-build-toggle.coach-action { outline: 2px solid var(--gold); outline-offset: 2px; }
 
 /* ───────── 다음 웨이브 ───────── */
 
@@ -1677,6 +1716,17 @@ html:is(:lang(en), :lang(es)) .def-opt-name {
 
 /* ───────── 움직임 줄이기 ───────── */
 
+/* 낮은 가로 전장에는 이미 수호자와 웨이브가 양옆에 있다. 짓기는 상단 조작 줄에 둔다. */
+@media (orientation: landscape) {
+  .def-top { padding-right: calc(112px + var(--sar)); }
+  .def-build-toggle {
+    z-index: 10;
+    top: calc((var(--top-h) - 16px - 46px) / 2);
+    right: calc(10px + var(--sar));
+    bottom: auto;
+    width: 92px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .def-wave-start,
   .def-toast,

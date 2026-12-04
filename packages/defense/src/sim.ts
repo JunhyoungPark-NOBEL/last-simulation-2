@@ -1,6 +1,6 @@
 import { nextFloat, seedState } from '@lr/sim-core';
 import { NO_BONUS } from './bonus';
-import { DEFAULT_FACILITY_MODELS, MOBILE_SUPPORT_SHARE, RADAR_RANGE_PER_CARD, facilityModel, modelLevel } from './facilityModels';
+import { DEFAULT_FACILITY_MODELS, MOBILE_SUPPORT_SHARE, RADAR_RANGE_PER_CARD, TRACKED_DAMAGE_BONUS, facilityModel, modelLevel } from './facilityModels';
 import type { ModelRole } from './facilityModels';
 import type { DefenseBonus } from './bonus';
 import { cardOffers, cardSlots, resolveLoadout } from './cards';
@@ -868,7 +868,7 @@ function prepare(w: DefWorld, geo: LevelGeo, pooled: boolean): Ctx {
           mark = strength;
           ctx.watchSource[i] = ref.ri * 4 + ref.si;
         }
-        if (pooled && ref.st.trace && (tr & TRAIT_BIT.camo)) e.tracked = Math.max(e.tracked ?? 0, ref.st.trace);
+        if (pooled && ref.st.trace) e.tracked = Math.max(e.tracked ?? 0, ref.st.trace);
       } else if (ref.road === road && ref.st.slow) {
         if (!(tr & TRAIT_BIT.gate) || ref.st.catchAll) {
           keep *= 1 - ref.st.slow;
@@ -892,7 +892,7 @@ function prepare(w: DefWorld, geo: LevelGeo, pooled: boolean): Ctx {
     if (slowAll) keep *= 1 - slowAll;
     if (nm.warSlow && fam === 'war') keep *= 1 - nm.warSlow;
     ctx.vis[i] = vis;
-    ctx.mark[i] = mark;
+    ctx.mark[i] = ctx.watchSource[i] < 0 && (e.tracked ?? 0) > 0 ? TRACKED_DAMAGE_BONUS : mark;
     ctx.slow[i] = clamp(1 - keep, 0, slowLimit);
   }
   return ctx;
@@ -1272,11 +1272,23 @@ function actFacilities(w: DefWorld, ctx: Ctx, dt: number): void {
     const at = ctx.pos[best];
     const dmg = (st.dmg ?? 0) * ref.power;
     const { lat, lon } = llOf(at);
-    const fireContact = (i: number) => ({
-      watchSource: ctx.watchSource[i],
-      thermalFocus: ctx.watchSource[i] >= 0 && !!ctx.byKey.get(ctx.watchSource[i])?.st.camoMark && !!(traitsOf(w.enemies[i]) & TRAIT_BIT.camo),
-    });
-    emit(w, { type: 'fire', region: w.regions[ref.ri].id, site: ref.si, uid: e.uid, lat, lon, splash: st.splash ?? 0, ...fireContact(best) });
+    const fireContact = (i: number) => {
+      const watch = ctx.byKey.get(ctx.watchSource[i])?.st;
+      return { watchSource: ctx.watchSource[i],
+        thermalFocus: !!watch?.camoMark && (!!watch.extraMark || !!(traitsOf(w.enemies[i]) & TRAIT_BIT.camo)) };
+    };
+    const burst = st.splash ? { targets: [] as number[], visible: [] as { uid: number; lat: number; lon: number }[] } : null;
+    if (burst && st.splash) {
+      const edge = cosDeg(st.splash);
+      for (let i = 0; i < ctx.n; i++) {
+        const other = w.enemies[i];
+        if (i === best || other.dead || dot(at, ctx.pos[i]) < edge) continue;
+        burst.targets.push(i);
+        if (ctx.vis[i]) burst.visible.push({ uid: other.uid, ...llOf(ctx.pos[i]) });
+      }
+    }
+    emit(w, { type: 'fire', region: w.regions[ref.ri].id, site: ref.si, uid: e.uid, lat, lon, splash: st.splash ?? 0,
+      ...(burst && { splashContacts: burst.visible }), ...fireContact(best) });
     const support = st.supportEvery && !f.supportIn ? supportTarget(w, ctx, ref, best) : -1;
     hurt(w, e, support >= 0 ? dmg * (1 - MOBILE_SUPPORT_SHARE) : dmg, ctx.bigK[best], ctx.mark[best], f, ctx.nm);
     if (st.supportEvery) {
@@ -1305,16 +1317,8 @@ function actFacilities(w: DefWorld, ctx: Ctx, dt: number): void {
         hurt(w, next, dmg * st.chain, ctx.bigK[secondary], ctx.mark[secondary], f, ctx.nm);
       }
     }
-    if (st.splash) {
-      const cosS = cosDeg(st.splash);
-      for (let i = 0; i < ctx.n; i++) {
-        if (i === best) continue;
-        const o = w.enemies[i];
-        if (o.dead || dot(at, ctx.pos[i]) < cosS) continue;
-        // 곁에 있으면 숨어 있어도 맞는다
-        hurt(w, o, dmg * 0.6, ctx.bigK[i], ctx.mark[i], f, ctx.nm);
-      }
-    }
+    // 범위 안의 위장 적도 피해를 받지만 감시로 드러난 적만 적중 표시를 남긴다.
+    if (burst) for (const i of burst.targets) hurt(w, w.enemies[i], dmg * 0.6, ctx.bigK[i], ctx.mark[i], f, ctx.nm);
   }
 }
 

@@ -582,7 +582,7 @@ export interface DefWorld {
 // ───────── 사건 (화면 효과·소리용) ─────────
 
 export type DefEventBody =
-  | { type: 'fire'; region: string; site: number; uid: number; lat: number; lon: number; splash: number; from?: { lat: number; lon: number }; watchSource?: number; thermalFocus?: boolean; support?: true }
+  | { type: 'fire'; region: string; site: number; uid: number; lat: number; lon: number; splash: number; splashContacts?: { uid: number; lat: number; lon: number }[]; from?: { lat: number; lon: number }; watchSource?: number; thermalFocus?: boolean; support?: true }
   | { type: 'held'; uid: number; region: string; site: number; forward?: boolean; line?: number }
   | { type: 'kill'; uid: number; enemy: EnemyId; lat: number; lon: number; bounty: number; xp: number; teamwork?: true }
   | { type: 'split'; uid: number; enemy: EnemyId; n: number }

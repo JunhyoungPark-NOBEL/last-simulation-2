@@ -36,7 +36,7 @@ export function defenseLesson(level: LevelDef) {
   else if (first === 'deepfake') firstDetail = '딥페이크는 빠르고 체력이 적어요. 들어오는 길에 대응팀을 두면 일찍 공격할 수 있어요.';
   return {
     firstName, facility, firstDetail, mix: threatsIn(level),
-    buildCue: `${josa(firstName, '이/가')} 먼저 와요. 빈자리를 눌러 ${josa(FACILITY_NAME[facility], '을/를')} 지어요.`,
+    buildCue: `${josa(firstName, '이/가')} 먼저 와요. 길가의 +를 눌러 ${josa(FACILITY_NAME[facility], '을/를')} 지어요.`,
     waveCue: facility === 'detect' ? '감시소 곁에 대응팀도 지어야 적을 공격할 수 있어요. 준비되면 ▶를 눌러요.'
       : traits.includes('split') ? '▶를 눌러 첫 무리를 불러요. 이 적은 쓰러지면 작은 적 둘로 나뉘어요.'
       : '▶를 누르면 첫 무리가 와요. 길 위 화살표로 어느 쪽에서 오는지 보세요.',
@@ -54,10 +54,10 @@ export function defenseGuidePages(level: LevelDef) {
     alt: `${caption}. 지도 위 신뢰 막대와 웨이브 횟수`,
     title, text: `적이 도시까지 오면 신뢰가 줄어요. ${level.waves.length}번째 웨이브가 끝날 때까지 신뢰가 남아 있으면 이겨요.`,
   }, {
-    label: '첫 시설', picture: figures + '-build', caption,
-    alt: `${caption}. 빈자리를 누르면 열리는 시설 선택 메뉴`,
+    label: '첫 시설', picture: figures + '-build', caption: '짓기 → 길가의 + → 시설 선택',
+    alt: `${caption}. 짓기를 누른 뒤 길가의 +에서 연 시설 메뉴`,
     title: `처음 오는 적 · ${lesson.firstName}`, text: lesson.firstDetail,
-    detail: { label: '시설은 어떻게 고르나요?', text: '길가에는 대응팀과 감시소를 지어요. 대응팀은 적을 공격하고 감시소는 숨은 적을 찾아요. 검문소는 길 위의 +를 누른 곳에만 생겨요. 적이 두 길로 오면 먼저 막을 쪽을 고르세요.' },
+    detail: { label: '시설은 어떻게 고르나요?', text: '길가에는 적을 공격하는 대응팀과 숨은 적을 찾는 감시소를 지어요. 길 위의 +를 누르면 그곳을 지나갈 적 수가 보여요. 검문소는 고른 길만 막아요.' },
   }];
   if (mixed) pages.push({
     label: '다음 무리', picture: 'survive-c4-forecast', caption: '예시 · 4-07 세 갈래의 세 번째 웨이브',
@@ -81,7 +81,7 @@ export function defenseGuidePages(level: LevelDef) {
     alt: `${caption}. 방어 지도 오른쪽 아래 시작 버튼`,
     title: '준비됐으면 오른쪽 아래 ▶를 눌러요',
     text: mixed ? '4장에서는 수호자를 두 명까지 데려갈 수 있어요. 수호자 아래 이동 버튼을 누르고 맡길 권역을 고르면, 둘이 서로 다른 길을 지킬 수 있어요.'
-      : '첫 무리가 출발해요. 싸우는 동안에도 빈자리에 시설을 더 지을 수 있어요.',
+      : '첫 무리가 출발해요. 전투 중에도 짓기를 누르면 시설을 더 지을 수 있어요.',
   });
   pages.push({
     label: '전투 레벨', picture: 'survive-field', caption: '1-01 플레이 예시',

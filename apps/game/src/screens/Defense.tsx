@@ -150,6 +150,8 @@ function DefenseRun() {
   const hintEl = useRef<HTMLDivElement>(null);
   const toastEl = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
+  const [construction, setConstruction] = useState(false);
+  const buildToggle = useRef<HTMLButtonElement>(null);
   /** 사거리를 미리 보는 선택지 (마우스를 올렸거나 초점이 있거나 터치로 한 번 누른 것) */
   const [look, setLook] = useState<Look | null>(null);
   /** 터치로 한 번 누른 선택지: 한 번 더 누르면 짓거나 올린다 */
@@ -228,6 +230,10 @@ function DefenseRun() {
       onDefEvent((e: DefEvent) => {
         switch (e.type) {
           case 'waveStart': {
+            if (e.wave === 1) {
+              setConstruction(false);
+              setMenu(null);
+            }
             let boss: string | null = null;
             if (e.boss) for (const [kind] of level.waves[e.wave - 1]?.g ?? []) if (ENEMIES[kind].boss) boss = ENEMY_NAME[kind];
             if (boss) toast(`${HUD_TEXT.boss} · ${boss}`, 'bad');
@@ -278,6 +284,7 @@ function DefenseRun() {
           case 'end':
             setMenu(null);
             setMoving(null);
+            setConstruction(false);
             return;
           default:
             break;
@@ -308,8 +315,8 @@ function DefenseRun() {
   }, []);
 
   // 글쇠: Space 멈춤 · 1/2/3 배속 · Esc 닫기
-  const ui = useRef({ menu, moving });
-  ui.current = { menu, moving };
+  const ui = useRef({ menu, moving, construction });
+  ui.current = { menu, moving, construction };
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const t = e.target as HTMLElement | null;
@@ -323,6 +330,7 @@ function DefenseRun() {
           setLook(null);
           setArmed(null);
         } else if (D.paused) setPaused(false);
+        else if (ui.current.construction) setConstruction(false);
         return;
       }
       if (ww.ended || combatPaused(ww)) return;
@@ -344,6 +352,7 @@ function DefenseRun() {
     setArmed(null);
   };
   const onSite = (ri: number, si: number, at: { x: number; y: number }): void => {
+    if (w.regions[ri].sites[si]) setConstruction(false);
     setLook(null);
     setArmed(null);
     if (menu && menu.road === undefined && menu.ri === ri && menu.si === si) {
@@ -358,6 +367,7 @@ function DefenseRun() {
     if (menu?.road === road) { closeMenus(); return; }
     const si = checkpointSite(w, ri, road);
     if (si < 0) return;
+    if (w.regions[ri].sites[si]) setConstruction(false);
     setMoving(null);
     setArmed(null);
     setLook(w.regions[ri].sites[si] ? null : 'block');
@@ -400,6 +410,7 @@ function DefenseRun() {
       return;
     }
     sfx('open', { gain: 0.6 });
+    setConstruction(false);
     setMenu(null);
     setLook(null);
     setArmed(null);
@@ -443,7 +454,7 @@ function DefenseRun() {
   // 다음 웨이브의 새 위협 (길잡이가 떠 있거나, 수호자를 옮기거나, 자리 메뉴가 열려 있으면 미룬다.
   // 메뉴를 닫으면 fresh 가 다시 잡혀 아래 useLayoutEffect 가 자리를 새로 찾는다)
   let fresh: EnemyId | null = null;
-  if (live && h.nextIn > 0 && v.fc && (step === 'done' || (step === 'actions' && !holdForPractice)) && moving === null && menu === null) {
+  if (live && !construction && h.nextIn > 0 && v.fc && (step === 'done' || (step === 'actions' && !holdForPractice)) && moving === null && menu === null) {
     const earlier = new Set<EnemyId>();
     for (let i = 0; i < h.wave; i++) for (const [kind] of level.waves[i].g) earlier.add(kind);
     fresh = v.fc.groups.map((g) => g.kind).find((k) => level.fresh.includes(k) && !earlier.has(k) && !freshOff.includes(k)) ?? null;
@@ -485,12 +496,18 @@ function DefenseRun() {
   const nextFrac = h.nextIn > 0 && h.countFrom > 0 ? Math.max(0, Math.min(1, h.nextIn / h.countFrom)) : 0;
   const ringC = 2 * Math.PI * 29;
   const confirmation = fieldGain && fieldEffect(w, fieldGain.id, fieldGain.index);
-  const tactic = fieldGain && fieldTactic(w, fieldGain.id, fieldGain.index);
+  const tactic = fieldGain && fieldGain.id !== 'checkpoint' && fieldTactic(w, fieldGain.id, fieldGain.index);
+  const buildCue = construction ? lesson.buildCue : '짓기를 눌러 설치할 자리를 확인해요.';
+  let buildAnchors: { x: number; y: number }[] = [];
+  if (step === 'build') {
+    buildAnchors = construction ? coachSites(w.cfg.level, map.current) : controlAnchor(buildToggle.current, root.current);
+  }
 
   return (
     <div className={`def f-${fam}${level.boss ? ' has-boss' : ''}`} data-field-gain={fieldGain?.id} ref={root}>
       <DefenseMap
         ref={map}
+        construction={construction && !pickOpen && !pauseOpen && !D.verdict}
         sel={sel}
         range={range}
         next={next}
@@ -499,7 +516,10 @@ function DefenseRun() {
         onRoad={onRoad}
         onGuardian={onGuardian}
         onRegion={onRegion}
-        onEmpty={closeMenus}
+        onEmpty={() => {
+          if (!menu) setConstruction(false);
+          closeMenus();
+        }}
         onCamera={() => {
           closeMenus();
           setCamTick((k) => k + 1);
@@ -610,7 +630,10 @@ function DefenseRun() {
                     fail(b.reason ?? 'budget');
                     return;
                   }
-                  if (act(build(w, menu.ri, menu.si, b.kind))) closeMenus();
+                  if (act(build(w, menu.ri, menu.si, b.kind))) {
+                    closeMenus();
+                    if (w.waves.started > 0 || isDefenseTutorial(w)) setConstruction(false);
+                  }
                 }}
               >
                 <span className={'def-opt-ic' + (on && b.ok ? ' confirm' : '')}>
@@ -746,6 +769,21 @@ function DefenseRun() {
         )}
       </div>
 
+      {live && !D.verdict && <button
+        ref={buildToggle}
+        type="button"
+        className={`def-build-toggle${step === 'build' && !construction ? ' coach-action' : ''}`}
+        aria-pressed={construction}
+        aria-label={construction ? `${t('짓기')} · ${t('취소')}` : t('짓기')}
+        data-back={construction && !menu ? 'close' : undefined}
+        onClick={() => {
+          closeMenus();
+          setConstruction(on => !on);
+        }}
+      >
+        <Icon name={construction ? 'close' : 'hammer'} size={19} />
+        <span>{construction ? '취소' : '짓기'}</span>
+      </button>}
       {/* 다음 웨이브 */}
       {live && h.canCall && !D.verdict && (
         <div className="def-next-wrap">
@@ -780,13 +818,13 @@ function DefenseRun() {
         <Coach
           key={step}
           step={step === 'build' ? 0 : step === 'wave' ? 1 : 2}
-          text={step === 'build' ? lesson.buildCue : step === 'wave' && level.family === 'mixed' && v.fc
+          text={step === 'build' ? buildCue : step === 'wave' && level.family === 'mixed' && v.fc
             ? forecastCue(v.fc) + (lesson.facility === 'detect' ? ' 대응팀도 지은 뒤 시작을 눌러요.' : ' 준비되면 시작을 눌러요.')
             : step === 'wave' ? lesson.waveCue
             : step === 'move' ? (level.family === 'mixed' ? `이번 판은 ${josa(lesson.mix, '이/가')} 겹쳐요. ` : '') + '수호자 밑의 화살표를 누르고, 적이 지나갈 권역을 찍으세요.'
             : practiceSkill ? t(`‘${practiceSkill.skill}’ 아이콘을 눌러 보세요.`) + ' ' + t(practiceSkill.skillDesc)
             : practiceCard ? t(`‘${practiceCard.name}’ 카드를 눌러 보세요.`) + ' ' + t(practiceCard.desc) : ''}
-          anchors={step === 'build' ? coachSites(w.cfg.level, map.current) : []}
+          anchors={buildAnchors}
           box={root}
           map={map}
           W={W}
@@ -864,7 +902,7 @@ function placeFresh(el: HTMLElement, box: HTMLElement, m: DefenseMapHandle | nul
   const ob = m?.obstacles() ?? { hard: [], soft: [] };
   const hard = ob.hard.slice();
   const soft = ob.soft.slice();
-  for (const q of ['.def-next-wrap', '.def-team', '.def-hand', '.def-boss', '.def-fit', '.def-hint']) {
+  for (const q of ['.def-next-wrap', '.def-build-toggle', '.def-team', '.def-hand', '.def-boss', '.def-fit', '.def-hint']) {
     const b = rectOf(q);
     if (b) hard.push({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 });
   }
@@ -932,7 +970,7 @@ function placeHint(el: HTMLElement, box: HTMLElement, m: DefenseMapHandle | null
   };
   const ob = m?.obstacles() ?? { hard: [], soft: [] };
   const hard = ob.hard.slice();
-  for (const q of ['.def-boss', '.def-next-wrap', '.def-team', '.def-hand', '.def-fit']) {
+  for (const q of ['.def-boss', '.def-next-wrap', '.def-build-toggle', '.def-team', '.def-hand', '.def-fit']) {
     const b = rectOf(box.querySelector(q));
     if (b) hard.push(b);
   }
@@ -981,7 +1019,7 @@ function placeToasts(el: HTMLElement, box: HTMLElement, m: DefenseMapHandle | nu
   };
   const ob = m?.obstacles() ?? { hard: [], soft: [] };
   const hard = ob.hard.slice();
-  for (const q of ['.def-boss', '.def-next-wrap', '.def-team', '.def-hand', '.def-fit', '.def-hint']) {
+  for (const q of ['.def-boss', '.def-next-wrap', '.def-build-toggle', '.def-team', '.def-hand', '.def-fit', '.def-hint']) {
     const b = rectOf(box.querySelector(q));
     if (b) hard.push(b);
   }
@@ -1390,6 +1428,13 @@ function ResultPanel({ v, lost, rec, rewards }: { v: DefVerdict; lost: number | 
 // ───────── 길잡이 ─────────
 
 /** 첫 길잡이가 가리킬 자리 후보: 위협이 처음 지나는 권역의 자리들 (첫 자리부터) */
+function controlAnchor(control: HTMLElement | null, root: HTMLElement | null): { x: number; y: number }[] {
+  if (!control || !root) return [];
+  const b = control.getBoundingClientRect();
+  const r = root.getBoundingClientRect();
+  return [{ x: b.left - r.left + b.width / 2, y: b.top - r.top + b.height / 2 }];
+}
+
 function coachSites(levelId: string, m: DefenseMapHandle | null): { x: number; y: number }[] {
   if (!m) return [];
   const mv = levelMapView(levelId);
@@ -1436,7 +1481,7 @@ function placeCoach(el: HTMLElement, box: HTMLElement, m: DefenseMapHandle | nul
   };
   const ob = m?.obstacles() ?? { hard: [], soft: [] };
   const hard = ob.hard.slice();
-  for (const q of ['.def-boss', '.def-next-wrap', '.def-team', '.def-hand', '.def-fit']) {
+  for (const q of ['.def-boss', '.def-next-wrap', '.def-build-toggle', '.def-team', '.def-hand', '.def-fit']) {
     const b = rectOf(q);
     if (b) hard.push(b);
   }

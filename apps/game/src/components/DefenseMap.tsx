@@ -323,6 +323,7 @@ const F_REVEAL = 16;
 const F_TRACK = 32;
 const F_THERMAL = 64;
 const F_DETECTED = 128;
+const F_BYPASS_CAUGHT = 256;
 
 interface Mob {
   uid: number;
@@ -387,6 +388,7 @@ interface Beam {
   /** 파동의 위도·경도와 실제 광역 판정 반지름(도) */
   col: FxColor;
   splash: number;
+  splashMarks: Pt[];
   lat: number;
   lon: number;
   link: boolean;
@@ -466,6 +468,7 @@ export interface DefenseMapHandle {
 }
 
 interface Props {
+  construction: boolean;
   /** 고른 자리 (사거리를 그린다) */
   sel: MapSel | null;
   /** 고른 자리에 그릴 사거리 (도, 0 이면 없음) */
@@ -593,7 +596,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     let minCost = Infinity;
 
     // 효과
-    const beams: Beam[] = Array.from({ length: BEAM_N }, () => ({ t0: -1e9, x0: 0, y0: 0, x1: 0, y1: 0, col: 'teal' as FxColor, splash: 0, lat: 0, lon: 0, link: false, support: false, power: 0, rank: 0, targetBonus: null }));
+    const beams: Beam[] = Array.from({ length: BEAM_N }, () => ({ t0: -1e9, x0: 0, y0: 0, x1: 0, y1: 0, col: 'teal' as FxColor, splash: 0, splashMarks: [], lat: 0, lon: 0, link: false, support: false, power: 0, rank: 0, targetBonus: null }));
     const rings: Ring[] = Array.from({ length: RING_N }, () => ({ t0: -1e9, life: 1, x: 0, y: 0, r0: 0, r1: 0, kind: 0 as const }));
     const floats: Floater[] = Array.from({ length: FLOAT_N }, () => ({ t0: -1e9, x: 0, y: 0, xp: 0 }));
     let bi = 0;
@@ -681,6 +684,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     const selectedCenter = (s: MapSel) => s.road !== undefined && world
       ? currentGateLines(world).find(line => line.key === s.road)?.at : geo?.regions[s.ri]?.sites[s.si];
     const gateCounts = new Map<number, number>();
+    const gateCapacity = new Map<number, number>();
     const gates = new Map<number, { change: number; was: number; to: number }>();
     const teamworkLabel = localize('협공');
     const teamwork = { time: -1e9, lat: 0, lon: 0 };
@@ -704,6 +708,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     /** Live spherical range, including temporary buffs. Offline sites are excluded. */
     const facRange = new Map<number, number>();
     const watchRanges = new Map<number, number>();
+    const airborne = new Map<number, Pt>();
     const mounts = new Map<number, { aim: number; fired: number; follow: number; followAt: number }>();
     let watchRevision = 0;
     const watchRoads = { revision: -1, cam: -1, rank: -1, lanes: new Path2D(), coverage: new Path2D(), former: [] as Path2D[] };
@@ -1298,9 +1303,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         if (v.holdLeft > m.holdLeft) m.holdMax = v.holdLeft;
         m.holdLeft = v.holdLeft;
         m.checkpointSlow = v.checkpointSlow;
-        if (v.gateLine >= 0) gateCounts.set(v.gateLine, (gateCounts.get(v.gateLine) ?? 0) + 1);
         m.flags = (v.held ? F_HELD : 0) | (v.stunned ? F_STUN : 0) | (v.sealed ? F_SEAL : 0) | (v.marked ? F_MARK : 0) | (v.revealed ? F_REVEAL : 0)
-          | (v.tracked ? F_TRACK : 0) | (v.thermal ? F_THERMAL : 0) | (v.detected ? F_DETECTED : 0);
+          | (v.tracked ? F_TRACK : 0) | (v.thermal ? F_THERMAL : 0) | (v.detected ? F_DETECTED : 0)
+          | (v.bypassCaught ? F_BYPASS_CAUGHT : 0);
         m.stamp = stamp;
         reprojectMob(m);
         if (acquired && !restoring && m.vis && m.x1 >= 0 && m.x1 <= W && m.y1 >= 0 && m.y1 <= H) {
@@ -1340,7 +1345,12 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       minCost = Infinity;
       for (const k of FACILITY_IDS) minCost = Math.min(minCost, stepCost(w, k, 1));
       facRange.clear();
+      gateCapacity.clear();
       for (const ref of context.fac) {
+        if (ref.road !== undefined && ref.f.kind === 'block') {
+          gateCapacity.set(ref.road, ref.st.cap ?? 0);
+          gateCounts.set(ref.road, context.held.get(facilityKey(ref.ri, ref.si)) ?? 0);
+        }
         if (!ref.ok || (ref.f.kind !== 'block' && ref.f.kind !== 'detect')) continue;
         const key = facilityKey(ref.ri, ref.si);
         facRange.set(key, ref.range);
@@ -1392,6 +1402,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       domeHitA = w.regions.map(() => -Math.PI / 2);
       domeUpT = w.regions.map(() => -1e9);
       watchRanges.clear();
+      airborne.clear();
       watchRevision++;
       signals.length = 0;
       mounts.clear();
@@ -1566,6 +1577,14 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           const impact = b.t0 + fly;
           parts.burst(impact, P_SPARK, b.col, P.x, P.y, (shot === 'heavy' ? 6 : 2) + tier, shot === 'heavy' ? 112 : 80, 260, 1.3, 0.5, a, 1.7, 5);
           if (tier >= 2) parts.spawn(impact, P_RING, b.col, P.x, P.y, 0, 0, 320, 3, 13);
+          b.splashMarks.length = 0;
+          for (const hit of e.splashContacts ?? []) {
+            const mob = byUid.get(hit.uid);
+            if (mob) mob.hitT = impact;
+            if (b.splashMarks.length >= 4 || !project(hit.lat, hit.lon)) continue;
+            if (b.splashMarks.some(p => Math.hypot(p.x - P.x, p.y - P.y) < 7)) continue;
+            b.splashMarks.push({ x: P.x, y: P.y });
+          }
           break;
         }
         case 'kill': {
@@ -1823,7 +1842,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     };
 
     /** 검문소에 붙잡힌 위협의 덧그림: 차단 칸 장비의 모양 (기본은 네모 틀) */
-    const drawHeld = (x: number, y: number, r: number, t: number, power: number): void => {
+    const drawHeld = (x: number, y: number, r: number, t: number, power: number, bypass: boolean): void => {
       const c = ctx;
       c.lineWidth = 1.45 + power * .42;
       c.strokeStyle = S.hum;
@@ -1854,6 +1873,14 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           return;
         }
         case 'netSwitch': {
+          if (bypass) {
+            // An evader that this scanner actually stopped gets a closed ID seal.
+            c.save(); c.translate(x, y);
+            c.strokeStyle = '#223640'; c.lineWidth = 4.4; c.lineJoin = 'round';
+            c.beginPath(); c.moveTo(-6, -r + 1); c.lineTo(-2.5, -r + 4); c.lineTo(4, -r - 3); c.stroke();
+            c.strokeStyle = FX.solid[colorIndex('teal')]; c.lineWidth = 2.4; c.stroke();
+            c.restore();
+          }
           c.strokeRect(x - r, y - r, r * 2, r * 2);
           c.fillStyle = FX.solid[colorIndex('teal')];
           const on = still ? 0 : Math.floor(t * 8) % 4;
@@ -2144,7 +2171,14 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
               const n = (skin.detect?.tier ?? 0) >= 1 ? 2 : 1;
               for (let q = 0; q < n; q++) {
                 const a = ph * 1.1 + q * Math.PI;
-                droneAt(tru.x + Math.cos(a) * ro, tru.y + Math.sin(a) * ro, ph * 9);
+                const x = tru.x + Math.cos(a) * ro, y = tru.y + Math.sin(a) * ro;
+                droneAt(x, y, ph * 9);
+                if (q === 0) {
+                  const key = k * 4 + j;
+                  const origin = airborne.get(key);
+                  if (origin) { origin.x = x; origin.y = y; }
+                  else airborne.set(key, { x, y });
+                }
               }
               break;
             }
@@ -2270,7 +2304,20 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             c.strokeStyle = FX.solid[ci]; c.lineWidth = 1.8 + b.power * .55; c.stroke();
           }
           c.globalAlpha = 1;
-          if (!b.support) drawShotContact(c, FX, shot, b.x1, b.y1, Math.atan2(b.y1 - b.y0, b.x1 - b.x0), b.power, still ? .3 : k);
+          if (b.splashMarks.length && k < .85) {
+            // One broken arc per distinct contact, inside the real geographic wave footprint.
+            c.globalAlpha = still ? .88 : Math.min(1, (.85 - k) * 2);
+            c.beginPath();
+            for (const mark of b.splashMarks) {
+              const rad = 5 + (still ? .7 : Math.min(1, k * 4)) * 2;
+              c.moveTo(mark.x + rad, mark.y); c.arc(mark.x, mark.y, rad, 0, 1.7);
+              c.moveTo(mark.x - rad, mark.y); c.arc(mark.x, mark.y, rad, Math.PI, Math.PI + 1.7);
+            }
+            c.strokeStyle = '#463653'; c.lineWidth = 3.3; c.stroke();
+            c.strokeStyle = FX.theme === 'dark' ? '#f3d7ff' : '#9e5ebc'; c.lineWidth = 1.65; c.stroke();
+            c.globalAlpha = 1;
+          }
+          if (!b.support) drawShotContact(c, FX, shot, b.x1, b.y1, Math.atan2(b.y1 - b.y0, b.x1 - b.x0), b.power, still ? .3 : k, b.rank);
           if (b.targetBonus) {
             c.globalAlpha = 1 - k;
             c.strokeStyle = fieldTint(b.targetBonus, FX);
@@ -2777,14 +2824,14 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         const elapsed = still ? 1 : Math.min(1, (now - swing.change) / (swing.to ? 105 : 165));
         const closure = swing.was + (swing.to - swing.was) * elapsed;
         if (swing.to !== to) { swing.was = closure; swing.to = to; swing.change = now; }
-        drawCheckpointLine(c, line.x, line.y, line.angle, blockRank, still ? to : closure, held, skin.block?.id ?? 'suit', FX, level, active, line.side);
+        drawCheckpointLine(c, line.x, line.y, line.angle, blockRank, still ? to : closure, held, skin.block?.id ?? 'suit', FX, level, active, line.side, gateCapacity.get(line.key));
       }
       for (const pad of visibleRoads) {
         if (sel?.road === pad.key) {
           c.beginPath(); c.arc(pad.x, pad.y, 21, 0, Math.PI * 2);
           c.lineWidth = 2; c.strokeStyle = S.gold; c.stroke();
         }
-        if (w.regions[pad.ri].sites[checkpointSite(w, pad.ri, pad.key)] || props.moving !== null) continue;
+        if (!props.construction || w.regions[pad.ri].sites[checkpointSite(w, pad.ri, pad.key)]) continue;
         // Keep the lane open. A raised arm and a build mark stand on its shoulder.
         c.save();
         c.translate(pad.x, pad.y);
@@ -2825,6 +2872,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           if (f?.kind === 'block') continue; // A legacy roadside slot may still own a gate.
           const isSel = !!sel && sel.road === undefined && sel.ri === k && sel.si === j;
           if (!f) {
+            if (!props.construction) continue;
             c.beginPath();
             c.arc(x, y, 11, 0, Math.PI * 2);
             c.fillStyle = S.base70;
@@ -2920,7 +2968,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         const r = enemyRadius(m, zoom) + 3.5;
         if (m.flags & F_HELD) {
           const strength = effectPower(skin.block, fieldUpgrades.get('checkpoint') ?? 0);
-          drawHeld(x, y, r, t, strength);
+          drawHeld(x, y, r, t, strength, !!(m.flags & F_BYPASS_CAUGHT));
           // The lit portion retreats as the actual hold expires. The enemy remains visible between the jaws.
           const remaining = m.holdMax ? Math.min(1, m.holdLeft / m.holdMax) : 0;
           c.fillStyle = S.base90;
@@ -2944,30 +2992,29 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           c.strokeStyle = S.base90; c.lineWidth = 1; c.stroke(); c.lineWidth = 1.4;
           continue;
         }
-        if (m.flags & F_MARK) {
+        if ((m.flags & F_MARK) && !(m.flags & F_TRACK)) {
           c.strokeStyle = S.gold60;
           c.beginPath(); c.arc(x, y, r, -.8, .8); c.stroke();
         }
-        if (m.flags & F_REVEAL) {
-          if (m.flags & F_TRACK) {
-            // Adjacent camouflaged contacts share screen space. Keep one detailed
-            // timer per cluster. Each neighbour keeps its own remaining-time bar.
-            let nearby = false;
-            for (let i = 0; i < traceCount; i++) {
-              const q = traceLabels[i];
-              if (Math.abs(x - q.x) < 2 * r && Math.abs(y - q.y) < 2 * r) { nearby = true; break; }
-            }
-            const tint = watchTint('sewageKit', FX);
-            if (nearby) {
-              c.fillStyle = S.base90; c.fillRect(x - 4, y - r, 8, 2.6);
-              c.fillStyle = tint; c.fillRect(x - 4, y - r, 8 * Math.min(1, m.traceLeft / Math.max(1, m.traceMax)), 1.6);
-            } else {
-              const label = traceLabels[traceCount] ??= { x, y };
-              label.x = x; label.y = y; traceCount++;
-              drawTraceClock(c, x, y, r + 3, m.traceLeft, m.traceMax, tint);
-            }
-            continue;
+        if (m.flags & F_TRACK) {
+          // One detailed remaining-time dial per cluster outside the watch field.
+          let nearby = false;
+          for (let i = 0; i < traceCount; i++) {
+            const q = traceLabels[i];
+            if (Math.abs(x - q.x) < 2 * r && Math.abs(y - q.y) < 2 * r) { nearby = true; break; }
           }
+          const tint = watchTint('sewageKit', FX);
+          if (nearby) {
+            c.fillStyle = S.base90; c.fillRect(x - 4, y - r, 8, 2.6);
+            c.fillStyle = tint; c.fillRect(x - 4, y - r, 8 * Math.min(1, m.traceLeft / Math.max(1, m.traceMax)), 1.6);
+          } else {
+            const label = traceLabels[traceCount] ??= { x, y };
+            label.x = x; label.y = y; traceCount++;
+            drawTraceClock(c, x, y, r + 3, m.traceLeft, m.traceMax, tint);
+          }
+          continue;
+        }
+        if (m.flags & F_REVEAL) {
           c.setLineDash([2, 2.5]);
           c.strokeStyle = S.ink70;
           c.beginPath();
@@ -3036,7 +3083,8 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           x = P.x; y = P.y;
         }
         const sensorRank = fieldUpgrades.get('radar') ?? 0;
-        drawWatchSignal(c, { x: from.x, y: from.y + stationSignalY(sensorRank) }, x, y, age, watchTint(skin.detect?.id, FX), still, pulse.assisted,
+        const emitter = (!still && airborne.get(pulse.key)) || { x: from.x, y: from.y + stationSignalY(sensorRank) };
+        drawWatchSignal(c, emitter, x, y, age, watchTint(skin.detect?.id, FX), still, pulse.assisted,
           skin.detect?.id, sensorRank);
       }
 
@@ -3223,7 +3271,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       const a = world ? alphaOf(world) : 0;
       let gBest = -1;
       let gd = HIT_GUARD;
-      guards.forEach((g, k) => {
+      if (!props.construction) guards.forEach((g, k) => {
         const d = Math.hypot(g.x0 + (g.x1 - g.x0) * a - x, g.y0 + (g.y1 - g.y0) * a - y);
         if (d < gd) {
           gd = d;
@@ -3235,7 +3283,8 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       let sd = HIT_SITE;
       for (let k = 0; k < siteXY.length; k++)
         for (let j = 0; j < siteXY[k].length; j++) {
-          if (world?.regions[k].sites[j]?.kind === 'block') continue;
+          const facility = world?.regions[k].sites[j];
+          if ((!props.construction && !facility) || facility?.kind === 'block') continue;
           const d = Math.hypot(siteXY[k][j].x - x, siteXY[k][j].y - y);
           if (d < sd) {
             sd = d;
@@ -3248,6 +3297,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       let roadDistance = 24;
       if (world) for (const pad of roadSites(world)) {
         const built = !!world.regions[pad.ri].sites[checkpointSite(world, pad.ri, pad.key)];
+        if (!props.construction && !built) continue;
         // The centre of the lane and the visible booth (or empty +) both respond.
         const lateral = pad.side * (built ? checkpointShoulder(lineRank, skin.block?.id ?? 'suit') + 2 : pad.markerOffset);
         const ahead = built ? 0 : -6;
@@ -3386,10 +3436,11 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         if (w === world && w.waves.started !== fcWave) refreshForecast(w);
         const sq = (p: Pt, r: number): MapBox => ({ x: p.x - r, y: p.y - r, w: r * 2, h: r * 2 });
         for (let ri = 0; ri < siteXY.length; ri++) siteXY[ri].forEach((s, si) => {
-          if (w.regions[ri].sites[si]?.kind !== 'block') hard.push(sq(s, HIT_SITE));
+          const facility = w.regions[ri].sites[si];
+          if ((pr.current.construction || facility) && facility?.kind !== 'block') hard.push(sq(s, HIT_SITE));
         });
         for (const pad of roadSites(w)) {
-          hard.push(sq(pad, 22));
+          if (pr.current.construction || w.regions[pad.ri].sites[checkpointSite(w, pad.ri, pad.key)]) hard.push(sq(pad, 22));
         }
         for (const r of regXY) hard.push(sq(r, HIT_GUARD));
         for (const s of srcXY) soft.push(sq(s, 27));

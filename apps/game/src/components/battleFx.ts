@@ -1288,7 +1288,23 @@ export function drawShotTrace(c: CanvasRenderingContext2D, fx: FxStyle, style: S
   c.lineTo(length, width * .55);
   c.quadraticCurveTo(length * .68, width, 0, 0);
   c.fill();
-  if (style === 'heavy' || power > 1.3) {
+  if (style === 'heavy' && rank > 0) {
+    // A single piston-shaped wake, with cartridge grooves on the line to its one target.
+    const tip = length - 3, back = Math.max(0, tip - (11 + Math.min(3, rank) * 4));
+    const half = 2.3 + Math.min(rank, 3) * .55;
+    c.globalAlpha = fade;
+    c.fillStyle = fx.theme === 'dark' ? '#ffc282' : '#974720';
+    c.strokeStyle = fx.theme === 'dark' ? '#482e27' : '#ffe2ab'; c.lineWidth = 1.25;
+    c.beginPath(); c.moveTo(tip, 0); c.lineTo(tip - 4, -half); c.lineTo(back, -half);
+    c.lineTo(back, half); c.lineTo(tip - 4, half); c.closePath(); c.fill(); c.stroke();
+    c.beginPath();
+    for (let i = 0; i < Math.min(3, rank); i++) {
+      const x = back + 2.5 + i * 3.2;
+      if (x >= tip - 4) break;
+      c.moveTo(x, -half); c.lineTo(x, half);
+    }
+    c.stroke();
+  } else if (style === 'heavy' || power > 1.3) {
     c.globalAlpha = fade * .8;
     c.strokeStyle = c.fillStyle;
     c.lineWidth = 1.25;
@@ -1299,7 +1315,7 @@ export function drawShotTrace(c: CanvasRenderingContext2D, fx: FxStyle, style: S
 
 /** Localized contact shapes. Their footprint is graphic feedback; only the wave ring shows a damage area. */
 export function drawShotContact(c: CanvasRenderingContext2D, fx: FxStyle, style: ShotStyle,
-  x: number, y: number, angle: number, power: number, phase: number) {
+  x: number, y: number, angle: number, power: number, phase: number, rank: number) {
   const fade = Math.max(0, 1 - phase), open = Math.min(1, phase * 5);
   const radius = (style === 'heavy' ? 9 : 6) + power * 2.4;
   const ink = fx.solid[colorIndex(shotColor(style))];
@@ -1318,9 +1334,22 @@ export function drawShotContact(c: CanvasRenderingContext2D, fx: FxStyle, style:
   } else if (style === 'relay') {
     const r = radius * (.6 + open * .35);
     c.strokeRect(-r * .68, -r * .68, r * 1.36, r * 1.36);
+  } else if (style === 'heavy') {
+    // A single blunt hit with two broad wedges thrown forwards. Keep the centre of the enemy clear.
+    const size = 6 + power * 1.45 + Math.min(3, rank) * 1.1;
+    const push = 2 + open * 5;
+    for (const side of [-1, 1]) {
+      c.beginPath(); c.moveTo(push + size, side * size * .82);
+      c.lineTo(push + size * .30, side * size * .31); c.lineTo(push + size * .11, side * 1.6);
+      c.lineTo(push + size * .52, side * size * .24); c.closePath(); c.fill();
+    }
+    if (rank > 0) {
+      c.lineWidth = 2.5;
+      c.beginPath(); c.moveTo(push + 1, -size * .57); c.lineTo(push + 4, -size * .30);
+      c.lineTo(push + 4, size * .30); c.lineTo(push + 1, size * .57); c.stroke();
+    }
   } else {
-    // Broken, directional impact fan. A heavy hit throws wider facets than the mobile team's single tracer.
-    const n = style === 'heavy' ? 5 : 3;
+    const n = 3;
     for (let i = 0; i < n; i++) {
       const a = (i / (n - 1) - .5) * 2.45;
       const dx = Math.cos(a), dy = Math.sin(a);
