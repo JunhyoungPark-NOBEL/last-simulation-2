@@ -21,6 +21,25 @@ const back = readFileSync(join(SRC, 'backButton.ts'), 'utf8');
 const ui = new Map(tsxFiles(SRC).map((f) => [f.slice(SRC.length).replace(/\\/g, '/'), readFileSync(f, 'utf8')]));
 const count = (file: string, text: string): number => (ui.get(file) ?? '').split(text).length - 1;
 
+it('보급에서 상점으로 갔다가 다시 민 뒤에는 뒤로 한 번에 홈으로 돌아온다', async () => {
+  const { S, enterLobby, openHub, backInLobby, openCategories, openStages, setTab } = await import('./session');
+  enterLobby();
+  openHub('supply');
+  openHub('shop');
+  expect(S.tab).toBe('shop');
+  openHub('supply');
+  expect(backInLobby()).toBe(true);
+  expect(S.lobbyPage).toBe('home');
+  expect(backInLobby()).toBe(false);
+
+  openCategories('survive');
+  openStages('survive');
+  setTab('shop');
+  expect(backInLobby()).toBe(true);
+  expect([S.lobbyPage, S.tab]).toEqual(['stages', 'survive']);
+  enterLobby();
+});
+
 describe('뒤로 가기 표시', () => {
   it('backButton.ts 가 찾는 data-back 표시가 화면 코드에 모두 있다', () => {
     const wanted = new Set([...back.matchAll(/\[data-back="([a-z]+)"\]/g)].map((m) => m[1]));

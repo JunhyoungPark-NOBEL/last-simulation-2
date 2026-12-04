@@ -26,12 +26,11 @@ export function ResearchDetails({ node, nodes, owned, select }: {
   node: NodeDef; nodes: NodeDef[]; owned: string[]; select: (id: string) => void;
 }) {
   if (node.researchStep !== 'piece') return null;
-  const variants = nodes.filter(n => n.researchStep === 'variant');
-  const complete = variants.some(n => owned.includes(n.id));
-  if (complete) return <p className="research-rule">이번 판의 변이를 이미 완성했어요.</p>;
+  const plans = nodes.filter(n => n.researchStep === 'variant');
+  if (plans.some(n => owned.includes(n.id))) return <p className="research-rule">이번 판의 연구 계획을 이미 정했어요.</p>;
   return <div className="research-options">
-    <strong>이번 판에 완성할 수 있는 변이는 하나예요.</strong>
-    {variants.filter(v => v.requires?.includes(node.id)).map(v => <button key={v.id} onClick={() => select(v.id)}>
+    <strong>이 자료로 선택할 수 있는 연구 계획</strong>
+    {plans.filter(v => v.requires?.includes(node.id)).map(v => <button key={v.id} onClick={() => select(v.id)}>
       <span><b>{v.name}</b><small>{v.requires?.map(id => t(nodes.find(n => n.id === id)?.name ?? id)).join(' + ')}</small></span>
       <span className="research-payoff">{v.effects.map(e => t(e.trait === 'costMult'
         ? `설계 ${percentage(e.value)}% 할인` : `${T.insight.trickleEvery}일마다 추가 통찰 +${e.value}`)).join(' · ')}</span>

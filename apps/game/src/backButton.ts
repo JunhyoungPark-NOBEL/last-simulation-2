@@ -157,7 +157,7 @@ function backInSetup(): BackResult {
   if (scrim) return closeScrim(scrim);
   // 보급: 상자를 여는 중이면 화면의 단추처럼 한 단계씩 넘긴다 (받은 것은 이미 보관함에 들어 있다).
   // 흔들리는 상자 → 바로 열기, 카드 → 「모두 열기」, 다 뒤집었으면 「확인」(상자 앞으로). 뚜껑이 열리는 짧은 사이는 기다린다
-  const sup = document.querySelector<HTMLElement>('[data-back="supply"]');
+  const sup = S.tab === 'supply' ? document.querySelector<HTMLElement>('[data-back="supply"]') : null;
   if (sup && sup.dataset.phase !== 'idle') return press(sup.querySelector('[data-back="next"]')) ? 'supply' : 'wait';
   return backInLobby() ? 'up' : 'exit';
 }

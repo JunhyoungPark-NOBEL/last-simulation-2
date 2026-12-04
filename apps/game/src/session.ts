@@ -15,8 +15,9 @@ import { grantDestroy, isForfeit, newRunId } from './metaStore';
 export type Screen = 'setup' | 'play' | 'result' | 'defense';
 /** 시작 화면에서 고르는 모드: 멸망 설계(리허설) · 살아남기(진짜 지구) */
 export type Mode = 'destroy' | 'survive';
-/** 시작 화면의 아래 탭: 두 모드와 보급 · 강화 */
-export type Tab = Mode | 'supply' | 'armory';
+/** 두 플레이 모드와 홈에서 열 수 있는 장착·보급·상점 화면. */
+export type Tab = Mode | 'supply' | 'armory' | 'shop';
+export type HubPage = 'home' | Exclude<Tab, Mode>;
 export type LobbyPage = 'entry' | 'home' | 'categories' | 'stages' | 'utility';
 type LobbyLocation = { page: LobbyPage; tab: Tab };
 
@@ -188,6 +189,14 @@ function visitLobby(page: LobbyPage, tab: Tab): void {
 export function enterLobby(): void {
   lobbyTrail.length = 0;
   showLobby('home', S.mode);
+}
+
+/** Primary pages are neighbours. Retracing a swipe unwinds the same back path. */
+export function openHub(page: HubPage): void {
+  if (page === 'home') { enterLobby(); return; }
+  const previous = lobbyTrail[lobbyTrail.length - 1];
+  if (previous?.page === 'utility' && previous.tab === page) { backInLobby(); return; }
+  visitLobby('utility', page);
 }
 
 export function openCategories(mode: Mode): void {

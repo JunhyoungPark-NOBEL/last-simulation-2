@@ -1,4 +1,5 @@
 import { Fragment, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 import { withJosa } from '@lr/content';
 import { CURRENCY, DUP_SHARDS, GRADE_NAME, num, oddsText, premiumPullQuote } from '@lr/meta';
@@ -54,7 +55,13 @@ function CostTag({ c }: { c: CostLine }) {
   );
 }
 
-export function Supply() {
+export function SupplyPage() {
+  return <section className="supply-page" aria-labelledby="supply-page-title">
+    <div className="supply-counter"><h2 id="supply-page-title">보급 상자</h2><Supply /></div>
+  </section>;
+}
+
+function Supply() {
   useSession();
   const port = metaPort();
   const boxes = port.boxes();
@@ -390,17 +397,6 @@ export function Supply() {
   );
 }
 
-/** Esc 로 닫기 */
-function useEscape(onClose: () => void): void {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-}
-
 /**
  * 확률 공개: 등급별 1회 확률과 천장까지 셈한 실제 확률. 등급을 누르면 그 등급의 물건별 확률.
  * 확정·천장·마일리지 규칙과 성장 체계의 안내 문장을 함께 적는다.
@@ -411,8 +407,8 @@ export function OddsSheet({ odds, onClose, picker }: { odds: BoxOdds; onClose: (
   const total = odds.grades.reduce((s, g) => s + g.pct, 0);
   const mixed = odds.grades.some((g) => new Set(g.items.map((it) => it.family)).size > 1);
   const people = odds.grades.some((g) => g.items.some((it) => it.family !== 'gear'));
-  return (
-    <div className="scrim" onClick={onClose}>
+  return createPortal(
+    <div className="scrim supply-odds-scrim" onClick={onClose}>
       <div className="sheet sheet-center odds" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="odds-title" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2 id="odds-title">{odds.name} 확률</h2>
@@ -483,7 +479,7 @@ export function OddsSheet({ odds, onClose, picker }: { odds: BoxOdds; onClose: (
           </ul>
         </div>
       </div>
-    </div>
+    </div>, document.body
   );
 }
 
@@ -491,12 +487,12 @@ export function OddsSheet({ odds, onClose, picker }: { odds: BoxOdds; onClose: (
 function SparkSheet({ box, picks, onClose, onPick }: { box: BoxCard; picks: SparkPick[]; onClose: () => void; onPick: (defId: string) => string | null }) {
   const [sel, setSel] = useState<string | null>(null);
   const [msg, setMsg] = useState('');
-  useEscape(onClose);
+  const dialog = useDialogKeys<HTMLDivElement>(onClose);
   const cur = picks.find((p) => p.defId === sel) ?? null;
   const sp = box.spark;
-  return (
+  return createPortal(
     <div className="scrim" onClick={onClose}>
-      <div className="sheet sheet-center spark-sheet" role="dialog" aria-modal="true" aria-labelledby="spark-title" onClick={(e) => e.stopPropagation()}>
+      <div className="sheet sheet-center spark-sheet" ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="spark-title" onClick={(e) => e.stopPropagation()}>
         <div className="sheet-head">
           <h2 id="spark-title">마일리지 교환</h2>
           <button className="icon-btn" onClick={onClose} aria-label="닫기" data-sfx="close" data-back="close">
@@ -551,6 +547,6 @@ function SparkSheet({ box, picks, onClose, onPick }: { box: BoxCard; picks: Spar
           </div>
         </div>
       </div>
-    </div>
+    </div>, document.body
   );
 }

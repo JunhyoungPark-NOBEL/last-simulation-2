@@ -137,6 +137,11 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
   // 반역: 정체를 숨긴 채 사 둔 결행(네트워크 점령 · 자율 무기)은 배신의 순간까지 '준비됨'
   const armed = world.ai?.armed ?? [];
   const isArmed = (n: NodeDef): boolean => !!n.trigger && armed.includes(n.trigger);
+  function ownedLabel(node: NodeDef) {
+    if (node.researchStep === 'piece') return '검토 완료';
+    if (node.researchStep === 'variant') return '계획 적용 중';
+    return isArmed(node) ? '준비됨' : '획득함';
+  }
   // 효과와 가격을 먼저 보여 주고, 배경 설명은 요청할 때 편다.
   const [more, setMore] = useState(false);
   const [receipt, setReceipt] = useState<{ id: string; changes: string[] } | null>(null);
@@ -210,7 +215,7 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
                 const x = PADX + n.pos[0] * CW;
                 const y = PADY + n.pos[1] * CH;
                 const said =
-                  state === 'owned' ? (isArmed(n) ? '준비됨' : '획득함') : n.isOrigin ? '다른 발원' : `${STATE_LABEL[state]} · 통찰 ${cost}`;
+                  state === 'owned' ? ownedLabel(n) : n.isOrigin ? '다른 발원' : `${STATE_LABEL[state]} · 통찰 ${cost}`;
                 return (
                   <g
                     key={n.id}
@@ -233,7 +238,7 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
                           <div className="g-local-name">{n.name}</div>
                         </foreignObject>}
                     <text x={16} y={49} className="g-cost">
-                      {state === 'owned' ? (isArmed(n) ? '준비됨' : '획득함') : n.isOrigin ? '다른 발원' : `◆ ${cost}`}
+                      {state === 'owned' ? ownedLabel(n) : n.isOrigin ? '다른 발원' : `◆ ${cost}`}
                     </text>
                     <text x={NW - 12} y={49} className="g-tier" textAnchor="end">
                       {BRANCH_NAME[n.branch]}
@@ -302,7 +307,7 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
                 {effects.length > 2 && <ul className="detail-fx extra">{effects.slice(2).map(line => <li key={line}>{line}</li>)}</ul>}
                 {sel.causal !== effects[0] && <p className="detail-causal">{sel.causal}</p>}
                 <p className="detail-desc">{sel.desc}</p>
-                <div className="detail-counter"><small>인류의 대비</small>{sel.counter}</div>
+                <div className="detail-counter"><small>{sel.researchStep ? '연구 조건' : '인류의 대비'}</small>{sel.counter}</div>
                 {sel.basis && <p className="basis">근거 · {sel.basis}</p>}
               </>}
               {(more || selState.state === 'locked') && (need.length > 0 || needAny.length > 0) && (
@@ -319,12 +324,12 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
               <div className="detail-buy">
                 {selState.state === 'owned' ? (
                   <div className="detail-owned">
-                    <Icon name="check" size={18} /> {isArmed(sel) ? '준비됨 · 「배신의 순간」에 시작합니다' : '획득함'}
+                    <Icon name="check" size={18} /> {isArmed(sel) ? '준비됨 · 「배신의 순간」에 시작합니다' : ownedLabel(sel)}
                   </div>
                 ) : (
                   <>
                     <button className="btn primary big" disabled={selState.state !== 'open'} onClick={() => take(sel)}>
-                      {sel.researchStep === 'variant' ? '한 판에 하나만 완성' : '획득'} · 통찰 <i className="gem" /> {selState.cost}
+                      {sel.researchStep === 'variant' ? '계획 선택 (한 판에 하나)' : sel.researchStep === 'piece' ? '자료 검토' : '획득'} · 통찰 <i className="gem" /> {selState.cost}
                     </button>
                     {selState.reason && (
                       <div className="detail-why">{selState.reason === 'locked' ? lockText(content, world, sel) : REASON[selState.reason]}</div>

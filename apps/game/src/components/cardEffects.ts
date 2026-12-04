@@ -7,13 +7,13 @@ const change = (before: number, after: number) => Math.round(100 * (after / befo
 /** 선택한 카드의 규칙만 읽는다. 시간이 흐른 뒤의 사건이나 승률은 예측하지 않는다. */
 export function cardEffects(world: World, content: Content, node: NodeDef): string[] {
   if (node.isOrigin) return ['판을 시작할 때 정해지는 카드예요. 통찰을 쓰지 않아요.', node.causal];
-  if (node.researchStep === 'piece') return ['다른 무늬 조각 하나와 짝을 맞추면 변이 카드를 열 수 있어요.'];
+  if (node.researchStep === 'piece') return ['자료 두 가지를 검토하면 연구 계획이 열려요.'];
   const isResearchBonus = node.effects.length > 0 && node.effects.every(e => e.trait === 'costMult' || e.trait === 'studyBonus');
   if (isResearchBonus) {
     const bonuses = node.effects.map(e => e.trait === 'studyBonus'
       ? `${T.insight.trickleEvery}일마다 통찰을 ${e.value}점 더 받아요.`
       : `이후 카드에 드는 통찰이 ${Math.round((1 - e.value) * 100)}% 줄어요.`);
-    if (node.researchStep === 'source') bonuses.unshift('빛·박자·고리 조각이 열려요.');
+    if (node.researchStep === 'source') bonuses.unshift('연구 자료 3종이 열려요.');
     return bonuses;
   }
 

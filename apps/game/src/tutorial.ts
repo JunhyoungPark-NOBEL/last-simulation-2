@@ -68,10 +68,10 @@ function walkthrough(w: World): TutStep[] {
       skip: s => !s.graphOpen || (s.world?.owned.length ?? 0) <= initialCards },
     ...(family === 'bio' ? [
       { id: 'pattern-preview', screen: 'play' as const, target: '[data-node="bio-tech-pattern-0"]', scroll: true,
-        title: '무늬 조각도 살펴볼까요?', body: '설계도 안에 있는 조각을 눌러 보세요. 아직 잠겨 있어도 조합과 보너스는 미리 볼 수 있어요.',
+        title: '관측 기록을 눌러 보세요', body: '이 자료로 어떤 계획을 세울지 미리 볼 수 있어요. 지금은 통찰을 쓰지 않아도 돼요.',
         optional: '지금은 넘어가기', done: (s: Session) => !s.graphOpen || s.focusNode === 'bio-tech-pattern-0' },
       { id: 'pattern-effect', screen: 'play' as const, target: '.research-options', scroll: true,
-        title: '이 두 조각을 모으면 뭘 얻을까요?', body: cardLesson.bio, skip: (s: Session) => !s.graphOpen || s.focusNode !== 'bio-tech-pattern-0' },
+        title: '통찰을 꾸준히 더 받으려면?', body: cardLesson.bio, skip: (s: Session) => !s.graphOpen || s.focusNode !== 'bio-tech-pattern-0' },
     ] : []),
     { id: 'close', screen: 'play', target: '.graph-head .icon-btn', title: '×를 눌러 지도로 돌아가세요',
       body: '지도에서도 같은 숫자를 볼 수 있어요.', done: s => !s.graphOpen },

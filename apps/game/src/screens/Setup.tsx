@@ -1,5 +1,4 @@
-import { useContext, useEffect, useRef, useState } from 'react';
-import type { TouchEvent } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { PREP_RESEARCH, premiumOf, num } from '@lr/meta';
 import { OpenShop } from '../shopNavigation';
 import { getMeta } from '../metaStore';
@@ -12,6 +11,7 @@ import { content, FAMILY_BLURB, FAMILY_NAME, goalText, PREP_ORDER, regionNameOf 
 import { bandRank, familyStages, frontierStage, prepUnlocked, stageCleared, stageRecord, stageUnlocked } from '../codex';
 import { LobbyCategories, LobbyHome } from '../components/Lobby';
 import { Entry } from '../components/Entry';
+import { HubPager } from '../components/HubPager';
 import { handleBack } from '../backButton';
 import { SettingsSheet } from '../components/Hud';
 import { Icon } from '../components/Icons';
@@ -22,10 +22,12 @@ import { ScenarioArt } from '../components/ScenarioArt';
 import { StageChain } from '../components/StageChain';
 import type { ChainNode } from '../components/StageChain';
 import { metaPort } from '../metaView';
-import { S, enterLobby, selectStage, setConfig, setTab, startRun } from '../session';
+import { S, openHub, selectStage, setConfig, startRun } from '../session';
+import type { LobbyPage, Tab } from '../session';
 
 import { Armory } from './Armory';
 import { Market } from './Shop';
+import { SupplyPage } from './Supply';
 import { SurviveTab } from './SurviveTab';
 
 /** 별 다섯 칸: 같은 준비도에서의 상대 난이도 */
@@ -52,116 +54,61 @@ function recordLine(stage: string): string | null {
   return `${head} · ${BAND_LABEL[next]}등급까지 ${Math.max(0, BAND_FLOOR[next] - rec.score).toLocaleString('ko-KR')}점`;
 }
 
-export function Setup() {
-  const [settings, setSettings] = useState(false);
-  const [showCollection, setShowCollection] = useState(false);
-  const swipe = useRef<{ x: number; y: number; id: number } | null>(null);
-  const main = useRef<HTMLElement>(null);
-  const tab = S.tab;
-  const meta = metaPort();
-  const page = S.lobbyPage;
+function LobbyHeader({ page, tab, settings }: { page: LobbyPage; tab: Tab; settings: () => void }) {
   const openShop = useContext(OpenShop);
   const balance = premiumOf(getMeta());
+  return <header className="home-top">
+    {page === 'home' ? <div className="lobby-brand"><Icon name="globe" size={19}/><b>라스트 시뮬레이션</b></div> :
+      <button className="lobby-back" onClick={handleBack} aria-label="뒤로 가기" data-sfx="back"><Icon name="chevron" size={18}/><span>뒤로</span></button>}
+    {page !== 'home' && <div className="home-purses">{metaPort().purses(tab).map(p =>
+      <Purse key={p.id} id={p.id} glyph={p.icon} name={p.name} amount={p.amount} hint={p.desc} />)}</div>}
+    {page !== 'home' && shopEnabled && <button className={`purse premium-chip${balance.test ? ' test' : ''}`} aria-label="상점 열기" onClick={() => openShop()}>
+      <Glyph name="token" size={17}/><b>{num(balance.total)}</b><small>기금</small><strong aria-hidden="true">+</strong>
+      {getMeta().shop.fresh.length > 0 && <i aria-label="새 패키지"/>}
+    </button>}
+    {page === 'stages' && tab === 'destroy' && <ModeGuideButton mode="destroy" family={S.cfg.family ?? 'bio'}/>}
+    {page === 'stages' && tab === 'survive' && <ModeGuideButton mode="survive"/>}
+    <button className="icon-btn" onClick={settings} aria-label="설정" title="설정" data-sfx="open"><Icon name="settings"/></button>
+  </header>;
+}
+
+export function Setup() {
+  const [settings, setSettings] = useState(false);
+  const [equipment, setEquipment] = useState({ key: 0, collection: false });
+  const { lobbyPage: page, tab } = S;
   const hub = page === 'home' || page === 'utility';
-  const section = page === 'home' ? 'home' : tab;
-  const destinations = [
-    { id: 'armory', name: '장착', icon: 'upgrade' },
-    { id: 'home', name: '홈', icon: 'home' },
-    { id: 'supply', name: '보급·상점', icon: 'crate' },
-  ] as const;
-  function switchHub(dest: 'home' | 'supply' | 'armory', collection = false) {
-    if (dest === section || document.querySelector('[role="dialog"], .scrim, .sup:not([data-phase="idle"])')) return;
-    setShowCollection(collection);
-    // Switching between primary destinations always leaves one back step to home.
-    enterLobby();
-    if (dest !== 'home') setTab(dest);
-  }
-  function beginSwipe(e: TouchEvent) {
-    swipe.current = null;
-    if (!hub || e.touches.length !== 1 || !(e.target instanceof Element) ||
-      e.target.closest('input, select, textarea, [role="dialog"], .scrim, .hub-nav, [role="tablist"]')) return;
-    const t = e.touches[0];
-    swipe.current = { x: t.clientX, y: t.clientY, id: t.identifier };
-  }
-  function endSwipe(e: TouchEvent) {
-    const start = swipe.current;
-    swipe.current = null;
-    const t = e.changedTouches[0];
-    if (!start || !t || t.identifier !== start.id || e.touches.length) return;
-    const dx = t.clientX - start.x;
-    if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(t.clientY - start.y) * 1.65) return;
-    const dest = destinations[destinations.findIndex(d => d.id === section) + (dx < 0 ? 1 : -1)];
-    if (dest) {
-      // Cancel only the synthesized click from this swipe. The next tap belongs to the new page.
-      if (e.cancelable) e.preventDefault();
-      switchHub(dest.id);
-    }
-  }
-  useEffect(() => {
-    const pane = main.current;
-    if (!hub || !pane) return;
-    // Claim horizontal motion before Chrome starts scrolling. Vertical gestures stay native.
-    const move = (e: globalThis.TouchEvent) => {
-      const t = e.touches[0], start = swipe.current;
-      if (!start || !t || t.identifier !== start.id || e.touches.length !== 1) return;
-      const x = Math.abs(t.clientX - start.x), y = Math.abs(t.clientY - start.y);
-      if (y > 10 && y > x) { swipe.current = null; return; }
-      if (x > 10 && x > y * 1.65 && e.cancelable) e.preventDefault();
-    };
-    pane.addEventListener('touchmove', move, { passive: false });
-    return () => pane.removeEventListener('touchmove', move);
-  }, [hub, page, tab]);
+  const active = tab === 'armory' || tab === 'supply' || tab === 'shop' ? tab : 'home';
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[role="dialog"], .scrim')) return;
-      if (S.lobbyPage !== 'home' && S.lobbyPage !== 'entry') {
-        event.preventDefault();
-        handleBack();
-      }
+      if (S.lobbyPage !== 'home' && S.lobbyPage !== 'entry') { event.preventDefault(); handleBack(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  if (page === 'entry') return <>
-    <Entry settings={() => setSettings(true)} />
-    {settings && <SettingsSheet onClose={() => setSettings(false)} />}
-  </>;
-
-  return (
-    <div className={`home lobby-shell tab-${tab} page-${page}${hub ? ' with-hub-nav' : ''}`}
-      onTouchStart={beginSwipe} onTouchEnd={endSwipe} onTouchCancel={() => { swipe.current = null; }}>
-      <header className="home-top">
-        {page === 'home' ? <div className="lobby-brand"><Icon name="globe" size={19} /><b>라스트 시뮬레이션</b></div> :
-          <button className="lobby-back" onClick={handleBack} aria-label="뒤로 가기" data-sfx="back"><Icon name="chevron" size={18} /><span>뒤로</span></button>}
-        {page !== 'home' && <div className="home-purses">
-          {meta.purses(tab).map((p) => (
-            <Purse key={p.id} id={p.id} glyph={p.icon} name={p.name} amount={p.amount} hint={p.desc} />
-          ))}
-        </div>}
-        {page !== 'home' && shopEnabled && <button className={`purse premium-chip${balance.test ? ' test' : ''}`} aria-label="상점 열기" onClick={() => openShop()}>
-          <Glyph name="token" size={17} /><b>{num(balance.total)}</b><small>기금</small><strong aria-hidden="true">+</strong>
-          {getMeta().shop.fresh.length > 0 && <i aria-label="새 패키지" />}
-        </button>}
-        {page === 'stages' && tab === 'destroy' && <ModeGuideButton mode="destroy" family={S.cfg.family ?? 'bio'} />}
-        {page === 'stages' && tab === 'survive' && <ModeGuideButton mode="survive" />}
-        <button className="icon-btn" onClick={() => setSettings(true)} aria-label="설정" title="설정" data-sfx="open">
-          <Icon name="settings" />
-        </button>
-      </header>
-
-      <main className="home-main" key={page + '-' + tab} ref={main}>
-        {page === 'home' ? <LobbyHome equipment={c => switchHub('armory', c)} /> : page === 'categories' ? <LobbyCategories /> :
-          tab === 'destroy' ? <DestroyTab /> : tab === 'survive' ? <SurviveTab /> : tab === 'supply' ? <Market /> : <Armory showCollection={showCollection} />}
+  const showSettings = () => setSettings(true);
+  const sheet = settings && <SettingsSheet onClose={() => setSettings(false)}/>;
+  if (page === 'entry') return <><Entry settings={showSettings}/>{sheet}</>;
+  function openEquipment(collection: boolean) {
+    setEquipment(prev => ({ key: prev.key + 1, collection }));
+    openHub('armory');
+  }
+  return <div className={'home lobby-shell' + (hub ? ' with-hub-nav' : ' tab-' + tab + ' page-' + page)}>
+    {hub ? <HubPager active={active} navigate={openHub}>{place => <>
+      <LobbyHeader page={place === 'home' ? 'home' : 'utility'} tab={place === 'home' ? S.mode : place} settings={showSettings}/>
+      <main className="home-main">
+        {place === 'home' ? <LobbyHome equipment={openEquipment}/> : place === 'armory' ? <Armory key={equipment.key} showCollection={equipment.collection}/> :
+          place === 'supply' ? <SupplyPage/> : <Market/>}
       </main>
-      {hub && <nav className="hub-nav" aria-label="홈 메뉴">{destinations.map(dest => <button key={dest.id}
-        aria-current={dest.id === section ? 'page' : undefined} onClick={() => switchHub(dest.id)}>
-        <Icon name={dest.icon} size={23} /><strong>{dest.name}</strong>
-      </button>)}</nav>}
-      {settings && <SettingsSheet onClose={() => setSettings(false)} />}
-
-    </div>
-  );
+    </>}</HubPager> : <>
+      <LobbyHeader page={page} tab={tab} settings={showSettings}/>
+      <main className="home-main" key={page + '-' + tab}>
+        {page === 'categories' ? <LobbyCategories/> : tab === 'destroy' ? <DestroyTab/> : <SurviveTab/>}
+      </main>
+    </>}
+    {sheet}
+  </div>;
 }
 
 /* ───────── 멸망 설계: 고른 시나리오의 스테이지 ───────── */

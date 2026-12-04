@@ -288,7 +288,7 @@ export function Result() {
         <section className="result-main">
           <Timeline w={w} />
           {w.researchInsight && <table className="r2-research">
-            <caption>무늬 설계로 얻은 통찰</caption>
+            <caption>변이 패턴 분석으로 얻은 통찰</caption>
             <thead><tr><td /><th scope="col">이번 판</th><th scope="col">지난 역병 판</th></tr></thead>
             <tbody>
               <tr><th scope="row">구매 때 아낀 통찰</th><td>{w.researchInsight.saved}</td><td>{rr?.previousBioResearch?.saved ?? '—'}</td></tr>

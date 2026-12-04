@@ -272,6 +272,7 @@ const PURSES: Record<Tab, CurrencyId[]> = {
   destroy: ['notes', 'ticket', 'special'],
   survive: ['medals', 'funds', 'plans'],
   supply: ['ticket', 'medals', 'special'],
+  shop: ['ticket', 'special'],
   armory: ['funds', 'plans', 'notes'],
 };
 

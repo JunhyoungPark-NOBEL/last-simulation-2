@@ -3,7 +3,10 @@
  * 그림: 어두운 바탕 위의 지구, 그리고 한 점의 발원지.
  * make-icons.mjs(웹 아이콘)와 android-brand.mjs(Android 앱 아이콘)가 함께 쓴다.
  */
+import { readFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
+import { geoOrthographic, geoPath } from 'd3-geo';
+import { feature } from 'topojson-client';
 
 // ── PNG 쓰기 ──
 const CRC = new Uint32Array(256).map((_, n) => {
@@ -71,24 +74,59 @@ const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const clamp = (v) => Math.max(0, Math.min(1, v));
 const over = (dst, src, alpha) => mix(dst, src, clamp(alpha));
 
-const BG_IN = hex('#12263f');
-const BG_OUT = hex('#060d18');
-const SEA_LIT = hex('#2f6aa3');
-const SEA_DARK = hex('#0a1829');
-const LAND = hex('#4d8aa8');
-const RIM = hex('#9cc8f0');
-const EMBER = hex('#ff6b35');
-const EMBER_HOT = hex('#ffd2b8');
+const BG_IN = hex('#182b3a');
+const BG_OUT = hex('#07111f');
+const SEA_LIT = hex('#2a5270');
+const RIM = hex('#a6cacc');
+const EMBER = hex('#ff9860');
+const EMBER_HOT = hex('#ffde9a');
+const ramp = (a, b) => Array.from({ length: 256 }, (_, i) => mix(a, b, i / 255));
+const ocean = ramp(hex('#0b2237'), SEA_LIT);
+const continents = ramp(hex('#365967'), hex('#a5c3bd'));
 
-const LANDS = [
-  [0.4, 0.42, 0.105, 0.14],
-  [0.33, 0.62, 0.06, 0.075],
-  [0.62, 0.6, 0.1, 0.07],
-  [0.56, 0.3, 0.07, 0.045],
-];
+// 무대의 지구본에 쓰는 1:110m 해안선을 같은 정사영으로 투영한다.
+// 가장 큰 아이콘의 3배 초표본까지 덮는 마스크를 한 번만 만들어 모든 해상도가 공유한다.
+const maskSize = 1280;
+const projection = geoOrthographic().rotate([-40, -26]).translate([maskSize / 2, maskSize / 2])
+  .scale(maskSize / 2).precision(.65);
+
+function landMask() {
+  const atlasFile = new URL(import.meta.resolve('world-atlas/land-110m.json'));
+  const atlas = JSON.parse(readFileSync(atlasFile, 'utf8'));
+  const rows = Array.from({ length: maskSize }, () => []);
+  let firstX, firstY, lastX, lastY;
+  function edge(x, y) {
+    const start = Math.max(0, Math.ceil(Math.min(lastY, y) - .5));
+    const end = Math.min(maskSize, Math.ceil(Math.max(lastY, y) - .5));
+    for (let row = start; row < end; row++) {
+      const fraction = (row + .5 - lastY) / (y - lastY);
+      rows[row].push(lastX + (x - lastX) * fraction);
+    }
+    lastX = x;
+    lastY = y;
+  }
+  // Polygon rings only. Each pair of crossings bounds one land span, including islands and holes.
+  geoPath(projection, {
+    moveTo(x, y) { firstX = lastX = x; firstY = lastY = y; },
+    lineTo: edge,
+    closePath() { edge(firstX, firstY); },
+  })(feature(atlas, atlas.objects.land));
+  const mask = new Uint8Array(maskSize * maskSize);
+  for (let row = 0; row < maskSize; row++) {
+    const xs = rows[row].sort((a, b) => a - b);
+    for (let i = 0; i + 1 < xs.length; i += 2) {
+      const start = Math.max(0, Math.ceil(xs[i] - .5));
+      const end = Math.min(maskSize, Math.ceil(xs[i + 1] - .5));
+      mask.fill(1, row * maskSize + start, row * maskSize + end);
+    }
+  }
+  return mask;
+}
+const land = landMask();
+const [markerX, markerY] = projection([67, 29]).map(v => 2 * v / maskSize - 1);
 
 export function draw({ bleed, radius }) {
-  const R = radius ?? (bleed ? 0.29 : 0.34);
+  const R = radius ?? (bleed ? 0.325 : 0.4);
   const corner = 0.225;
   return (u, v) => {
     // 바탕: 둥근 사각형 (maskable 은 가득 채운다)
@@ -100,29 +138,21 @@ export function draw({ bleed, radius }) {
     }
     let c = mix(BG_IN, BG_OUT, clamp(Math.hypot(u - 0.5, v - 0.34) / 0.75));
 
-    const d = Math.hypot(u - 0.5, v - 0.5);
-    // 대기
-    if (d > R) c = over(c, SEA_LIT, 0.42 * clamp(1 - (d - R) / 0.1) ** 2);
-    // 지구
-    if (d <= R) {
-      const shade = clamp(Math.hypot(u - 0.4, v - 0.37) / (R * 1.75));
-      let g = mix(SEA_LIT, SEA_DARK, shade ** 0.9);
-      const k = R / 0.34;
-      for (const [lx, ly, rx, ry] of LANDS) {
-        const ex = (u - (0.5 + (lx - 0.5) * k)) / (rx * k);
-        const ey = (v - (0.5 + (ly - 0.5) * k)) / (ry * k);
-        if (ex * ex + ey * ey <= 1) g = mix(g, mix(LAND, SEA_DARK, shade * 0.75), 0.6);
-      }
-      c = g;
-      // 테두리 빛
-      c = over(c, RIM, 0.55 * clamp(1 - (R - d) / 0.016));
+    const x = (u - .5) / R, y = (v - .5) / R;
+    const d = Math.hypot(x, y);
+    if (d > 1) {
+      if (d < 1.12) c = over(c, SEA_LIT, .42 * (1 - (d - 1) / .12) ** 2);
+    } else {
+      const z = Math.sqrt(Math.max(0, 1 - d * d));
+      const light = Math.round(255 * clamp(.29 - .42 * x - .55 * y + .52 * z));
+      const mx = Math.min(maskSize - 1, Math.floor((x + 1) * maskSize / 2));
+      const my = Math.min(maskSize - 1, Math.floor((y + 1) * maskSize / 2));
+      c = (land[my * maskSize + mx] ? continents : ocean)[light];
+      if (d > .984) c = over(c, RIM, .5 * (d - .984) / .016);
+      const beacon = Math.hypot(x - markerX, y - markerY);
+      if (beacon < .071) c = mix(EMBER_HOT, EMBER, beacon / .071);
+      else if (beacon < .13) c = over(c, EMBER, .76 * clamp(1 - Math.abs(beacon - .112) / .018));
     }
-    // 발원지
-    const k = R / 0.34;
-    const ed = Math.hypot(u - (0.5 + 0.105 * k), v - (0.5 - 0.085 * k)) / k;
-    c = over(c, EMBER, 0.6 * clamp(1 - ed / 0.17) ** 2);
-    c = over(c, EMBER, 0.75 * clamp(1 - Math.abs(ed - 0.092) / 0.009));
-    if (ed < 0.05) c = mix(EMBER_HOT, EMBER, clamp(ed / 0.05) ** 1.5);
     return [c[0], c[1], c[2], alpha];
   };
 }

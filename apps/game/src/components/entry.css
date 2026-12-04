@@ -1,61 +1,48 @@
 .simulation-entry {
-  --planet-width: min(96vw, 54svh, 595px);
-  --planet-y: 38%;
-  --planet-x: 50%;
-  isolation: isolate; position: fixed; inset: 0; display: grid; place-items: center; overflow: hidden;
-  background: #070e17; color: #faf0db;
+  position:fixed; inset:0; overflow:hidden; display:grid; align-content:center; justify-items:center;
+  padding: max(14px,var(--sat)) max(16px,var(--sar)) max(22px,var(--sab)) max(16px,var(--sal));
+  color:var(--ink); background:radial-gradient(ellipse at 50% 42%, var(--bg-glow-2), transparent 67%), var(--bg);
 }
 .simulation-entry .entry-window {
-  position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(ellipse at var(--planet-x) var(--planet-y),#29434a -4%,#152a36 28%,#0b1825 55%,#060d16 84%);
+  width:min(100%,59svh,620px); aspect-ratio:1; pointer-events:none;
 }
-.simulation-entry .entry-window::after { content: none; }
-.observatory-sky { position: absolute; inset: 0; width: 100%; height: 100%; mask-image: linear-gradient(#000 75%,transparent); }
-.observatory-globe {
-  width: var(--planet-width); aspect-ratio: 1; position: absolute; top: var(--planet-y); left: var(--planet-x);
-  transform: translate(-50%,-50%); filter: drop-shadow(0 20px 25px #02071077);
+.observatory-globe { position:relative; height:100%; width:100%; }
+.observatory-globe .scn-art { position:absolute; inset:0; }
+.observatory-globe canvas { display:block; }
+/* The projection is centered at (50%, 52%) with a radius of 43% of the square. */
+.entry-scan { position:absolute; inset:9% 7% 5%; border-radius:50%; overflow:hidden; }
+.entry-scan i { display:none; }
+.simulation-entry.entering .entry-scan i {
+  display:block; position:absolute; inset:0; transform:translateY(-100%);
+  background:linear-gradient(to bottom, transparent 89%, #92e1dc22 97%, #b8eeea65 99.5%, #c4fffa92);
+  animation:entry-scan var(--scan-time) ease-in-out both;
 }
-.observatory-globe .scn-art,.observatory-rim { position: absolute; inset: 0; width: 100%; height: 100%; }
-.observatory-globe .scn-art canvas { display: block; }
-.simulation-entry .entry-settings { z-index: 2; position: absolute; top: max(14px,var(--sat)); right: max(14px,var(--sar)); color: #c1ccca; background: transparent; }
-.simulation-entry .entry-copy {
-  box-sizing: border-box; align-self: center; justify-self: center; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: clamp(7px,1.25svh,13px); margin: 0; padding: 0 max(14px,var(--sal)) max(12px,var(--sab));
-  position: absolute; inset: calc(var(--planet-y) + var(--planet-width) / 2) 0 3%;
+.simulation-entry .entry-settings { position:absolute; z-index:2; top:max(12px,var(--sat)); right:max(12px,var(--sar)); color:var(--ink-70); }
+.simulation-entry .entry-copy { display:grid; justify-items:center; text-align:center; gap:clamp(13px,3svh,30px); margin-top:clamp(10px,2svh,25px); }
+.simulation-entry h1 {
+  font:750 clamp(28px,8.3vw,52px)/1.18 var(--ui); letter-spacing:-.035em; color:var(--ink); margin:0;
+  overflow-wrap:break-word; text-wrap:balance;
 }
-.simulation-entry .entry-mark { width: auto; height: clamp(41px,7.9svh,82px); filter: drop-shadow(0 3px 8px #0009); }
-.simulation-entry .entry-copy h1 {
-  font-family: Georgia,"Noto Serif KR","Noto Serif CJK KR","Batang",serif;
-  font-weight: 800; font-size: clamp(27px,8vw,48px); letter-spacing: -.065em; line-height: 1.2;
-  margin: 0; text-align: center; color: #f4e9d5; text-shadow: 0 2px 16px #05080c;
-}
-.simulation-entry .entry-copy h1:lang(ja) { font-size: clamp(23px,6.6vw,44px); letter-spacing: -.06em; }
+.simulation-entry h1:lang(ja) { font-size:clamp(23px,7vw,45px); }
+.simulation-entry h1:lang(zh) { letter-spacing:.015em; }
 .simulation-entry .entry-launch {
-  min-height: 48px; margin-top: clamp(3px,1.6svh,18px); background: transparent; border: 0; box-shadow: none;
-  color: #e1cda7; padding: 8px 16px; font-size: clamp(14px,3.6vw,17px); display: inline-flex; align-items: center; gap: 8px;
+  display:inline-flex; align-items:center; justify-content:center; gap:9px; min-height:48px; padding:6px 18px;
+  background:transparent; color:var(--ink-70); font:650 clamp(14px,3.7vw,18px)/1.3 var(--ui); border:0; box-shadow:none;
 }
-.simulation-entry .entry-launch::after { content: ""; position: fixed; inset: 0; }
-.simulation-entry:not(.entering) .entry-launch .icon { color: #edbd76; }
-.simulation-entry .entry-launch:focus-visible { outline: 0; text-decoration: underline; text-underline-offset: 6px; }
-.simulation-entry .entry-streaks { position: absolute; inset: 0; pointer-events: none; opacity: 0; }
-.simulation-entry .entry-streaks i {
-  position: absolute; left: var(--planet-x); top: var(--planet-y); width: min(65vw,650px); height: 1px;
-  transform-origin: 0; transform: rotate(calc(var(--ray)*19deg)) translateX(12vw);
-  background: linear-gradient(90deg,transparent 0%,#eddfb67a 68%,transparent);
+.entry-launch .icon { color:var(--hum); }
+.entry-launch:focus-visible { outline-offset:2px; }
+.entry-launch:active { color:var(--ink); }
+.simulation-entry.entering .entry-window,.simulation-entry.entering .entry-copy { animation:entry-transfer var(--scan-time) linear both; }
+@keyframes entry-scan { 0% { transform:translateY(-99%); } 82%,100% { transform:translateY(3%); opacity:0; } 68% { opacity:1; } }
+@keyframes entry-transfer { 0%,78% { opacity:1; } 100% { opacity:.2; } }
+@media(min-aspect-ratio:5/4) {
+  .simulation-entry { grid-template-columns:auto auto; justify-content:center; align-items:center; gap:clamp(16px,4vw,76px); }
+  .simulation-entry .entry-window { grid-column:2; grid-row:1; width:min(47vw,85svh,720px); }
+  .simulation-entry .entry-copy { grid-column:1; grid-row:1; margin:0; }
+  .simulation-entry h1 { font-size:clamp(24px,4.4vw,60px); }
+  .simulation-entry h1:lang(ja) { font-size:clamp(22px,3.5vw,48px); }
 }
-.simulation-entry.entering .entry-window {
-  transform-origin: var(--planet-x) var(--planet-y); animation: observatory-dive .84s cubic-bezier(.57,.05,.85,.51) both;
-}
-.simulation-entry.entering .entry-streaks { animation: observatory-rays .84s ease both; }
-.simulation-entry.entering .entry-copy { animation: observatory-fade .84s ease both; }
-@keyframes observatory-dive { 0% { transform: scale(1); } 66% { opacity: 1; } 100% { transform: scale(3.35); opacity: .03; } }
-@keyframes observatory-rays { 18% { opacity: 0; } 65% { opacity: .86; } 100% { opacity: 0; } }
-@keyframes observatory-fade { 0%,15% { opacity: 1; } 80%,100% { opacity: 0; transform: translateY(6px); } }
-@media (prefers-reduced-motion: reduce) {
-  .simulation-entry.entering .entry-window,.simulation-entry.entering .entry-copy,.simulation-entry.entering .entry-streaks { animation: none; }
-}
-@media (min-aspect-ratio: 5/4) {
-  .simulation-entry { --planet-width: min(56vw, 89svh, 860px); --planet-y: 48%; --planet-x: 70%; }
-  .simulation-entry .entry-copy { inset: 0 52% 0 3%; padding-bottom: 0; }
-  .simulation-entry .entry-copy h1 { font-size: clamp(26px,3.85vw,62px); text-align: center; }
+@media(prefers-reduced-motion:reduce) {
+  .simulation-entry.entering .entry-window,.simulation-entry.entering .entry-copy { animation:none; }
+  .simulation-entry.entering .entry-scan i { display:none; }
 }

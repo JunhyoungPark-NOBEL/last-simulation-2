@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { geoOrthographic, geoPath } from 'd3-geo';
 import { CHAPTERS } from '@lr/defense';
 import { FAMILY_NAME } from '@lr/content';
 import { num, playerProgress } from '@lr/meta';
@@ -10,25 +11,37 @@ import { metaPort } from '../metaView';
 import { S, openCategories, openStages, selectStage } from '../session';
 import { vulnerabilityCollection } from '../vulnerabilityCollection';
 import { Icon } from './Icons';
-import { ModeIllustration } from './ModeIllustration';
+import { atlasLand } from './atlasLand';
 import { ScenarioArt } from './ScenarioArt';
 import './lobby.css';
 
 const families: Family[] = ['bio', 'ai', 'war'];
+const rankLand = geoPath(geoOrthographic().rotate([-60, -25]).translate([20, 20]).scale(12))(atlasLand) ?? '';
+
+function RankInsignia({ level, max }: { level: number; max: number }) {
+  return <svg className="rank-insignia" viewBox="0 0 40 40" aria-hidden="true">
+    <circle className="rank-dial" cx="20" cy="20" r="17.5" />
+    <circle className="rank-arc" cx="20" cy="20" r="17.5" pathLength={max}
+      strokeDasharray={`${level} ${max - level}`} transform="rotate(-90 20 20)" />
+    <circle className="rank-ocean" cx="20" cy="20" r="12" />
+    <path className="rank-continents" d={rankLand} />
+  </svg>;
+}
 
 export function LobbyHome({ equipment }: { equipment: (collection: boolean) => void }) {
   const rank = playerProgress(getMeta());
   const collection = vulnerabilityCollection();
   const stages = families.flatMap(familyStages);
   const stars = CHAPTERS.map(ch => chapterStars(ch.n));
+  const survivalFamily = CHAPTERS.find(ch => ch.n === selectedLevel().chapter)?.family ?? 'bio';
   const modes = [
-    { mode: 'destroy', title: '멸망 시뮬레이션', progress: '클리어', got: stages.filter(s => stageCleared(s.id)).length, max: stages.length },
-    { mode: 'survive', title: '살아남기', progress: '획득한 별', got: stars.reduce((n,s) => n + s.got, 0), max: stars.reduce((n,s) => n + s.max, 0) },
+    { mode: 'destroy', family: S.cfg.family ?? 'bio', title: '멸망 시뮬레이션', progress: '클리어', got: stages.filter(s => stageCleared(s.id)).length, max: stages.length },
+    { mode: 'survive', family: survivalFamily, title: '살아남기', progress: '획득한 별', got: stars.reduce((n,s) => n + s.got, 0), max: stars.reduce((n,s) => n + s.max, 0) },
   ] as const;
   return <div className="lobby-hub">
     <section className="player-record" aria-label="플레이어 기록">
       <div className="rank-record">
-        <span className="rank-insignia" aria-hidden="true"><Icon name="star" size={21} /></span>
+        <RankInsignia level={rank.level} max={rank.maxLevel} />
         <div className="rank-lines"><div className="rank-numbers"><b>Lv. {rank.level}</b>
           <small>{rank.level === rank.maxLevel ? 'MAX' : <>{num(rank.xp)} / {num(rank.needed)} XP</>}</small></div>
           <progress aria-label="플레이어 경험치" max={rank.needed || 1} value={rank.needed ? rank.xp : 1} /></div>
@@ -38,7 +51,7 @@ export function LobbyHome({ equipment }: { equipment: (collection: boolean) => v
     </section>
     <div className="lobby-modes" aria-label="모드 선택">
       {modes.map(m => <button key={m.mode} className={'mode-poster ' + m.mode} onClick={() => openCategories(m.mode)}>
-        <ModeIllustration mode={m.mode} />
+        <ScenarioArt family={m.family} guard={m.mode === 'survive'} />
         <span className="poster-copy"><b>{m.title}</b><span>{m.progress} <strong>{m.got} / {m.max}</strong></span></span>
         <span className="poster-go" aria-hidden="true"><Icon name="chevron" size={22} /></span>
       </button>)}

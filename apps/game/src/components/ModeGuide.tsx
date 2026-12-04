@@ -58,7 +58,7 @@ function designPages(guide: Family, goal: Outcome): Page[] {
       title: '이번 판의 목표는 ‘' + OUTCOME_NAME[goal] + '’', text: (guide === 'ai' ? '이 판에서는 AI로 플레이해요. ' : '') + guideGoal(goal) },
     ...signals,
     { label: '카드 효과', picture: guide + '-effect', alt: '설계 화면에서 고른 카드의 이름과 효과',
-      title: guide === 'bio' ? '이 두 조각을 모으면 뭘 얻을까요?' : '이 카드를 사면 뭐가 달라질까요?', text: cardLesson[guide] },
+      title: guide === 'bio' ? '통찰을 꾸준히 더 받으려면?' : '이 카드를 사면 뭐가 달라질까요?', text: cardLesson[guide] },
     { label: '판정', picture: autoEnd ? 'result' : 'finish', alt: autoEnd ? '목표 달성이 찍힌 실제 결과 화면 예시' : '목표를 이루었을 때 나오는 판정 받기와 계속 버튼',
       title: goal === 'subjugation' ? '언제 ‘영구 종속’으로 이길까요?' : autoEnd ? '목표에 닿으면 판이 끝나요' : '목표 달성이 뜨면 ‘판정 받기’를 눌러요',
       text: guide !== 'ai' ? guideGoal(goal) + ' ' + finishText : finishText },

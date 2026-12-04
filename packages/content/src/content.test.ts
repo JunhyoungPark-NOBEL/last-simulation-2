@@ -18,7 +18,7 @@ describe('콘텐츠 스키마', () => {
     expect(validateContent(content)).toEqual([]);
   });
 
-  it('권역 24, 피난처 12, 역병 트리 33장 중 무늬 셋과 조합 셋', () => {
+  it('권역 24, 피난처 12, 역병 트리 33장 중 연구 자료 셋과 연구 계획 셋', () => {
     expect(content.regions.length).toBe(24);
     expect(content.refuges.length).toBe(12);
     expect(content.bio.nodes).toHaveLength(33);

@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 import { Icon } from './Icons';
 
@@ -41,7 +42,7 @@ export function useDialogKeys<T extends HTMLElement>(onClose: () => void) {
 
 export function ShopDialog({ title, onClose, wide, children }: { title: string; onClose: () => void; wide?: boolean; children: ReactNode }) {
   const dialog = useDialogKeys<HTMLElement>(onClose);
-  return <div className="scrim shop-scrim" onClick={onClose} data-shop-layer="">
+  return createPortal(<div className="scrim shop-scrim" onClick={onClose} data-shop-layer="">
     <section className={`sheet sheet-center ${wide ? 'shop-main' : 'shop-dialog'}`} ref={dialog} tabIndex={-1}
       role="dialog" aria-modal="true" aria-label={title} onClick={event => event.stopPropagation()}>
       <header className="sheet-head">
@@ -50,5 +51,5 @@ export function ShopDialog({ title, onClose, wide, children }: { title: string; 
       </header>
       {children}
     </section>
-  </div>;
+  </div>, document.body);
 }

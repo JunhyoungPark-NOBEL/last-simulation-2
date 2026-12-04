@@ -10,8 +10,8 @@ function world(family: Family) {
   return w;
 }
 
-describe('역병의 무늬와 결과 기록', () => {
-  it('역병의 기존 X3에서만 무늬가 갈라지고 어느 출발점에서도 들어갈 수 있다', () => {
+describe('역병의 변이 패턴 분석과 결과 기록', () => {
+  it('역병의 기존 X3에서만 연구 자료가 열리고 어느 출발점에서도 들어갈 수 있다', () => {
     for (const fc of [content.ai!, content.war!]) expect(fc.nodes.every(n => !n.researchStep)).toBe(true);
     for (const fc of [content.bio, content.ai!, content.war!]) {
       expect(fc.nodes.some(n => /-tech-(benchmark|physical|general)$/.test(n.id))).toBe(false);
@@ -27,7 +27,7 @@ describe('역병의 무늬와 결과 기록', () => {
     }
   });
 
-  it('두 조각이 갖춰지면 한 변이를 합성하고 그 판의 통찰 보너스를 받는다', () => {
+  it('자료 두 가지를 검토하면 연구 계획을 하나 선택해 그 판의 추가 통찰을 받는다', () => {
     const w = world('bio');
     expect(purchase(w, content, 'X3')).toBe(true);
     expect(purchase(w, content, 'bio-tech-pattern-0')).toBe(true);

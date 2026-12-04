@@ -116,14 +116,14 @@ const MIXED_VIEW = { lon0: 40, lat0: 26 };
 let GUARD_SPOTS: LonLat[] | null = null;
 const guardSpots = (): LonLat[] => (GUARD_SPOTS ??= [...content.regions].sort((a, b) => b.hub - a.hub).slice(0, 9).map((r) => [r.lon, r.lat] as LonLat));
 
-export function ScenarioArt({ family, still = false, guard = false, observatory = false }: {
+export function ScenarioArt({ family, still = false, guard = false }: {
   family: ArtKind;
   still?: boolean;
   guard?: boolean;
-  observatory?: boolean;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
+  const theme = Settings.theme;
 
   useEffect(() => {
     const el = wrap.current;
@@ -146,7 +146,6 @@ export function ScenarioArt({ family, still = false, guard = false, observatory 
     const draw = (now: number): void => {
       if (w < 10 || h < 10) return;
       const t = still || motion.matches ? 4 : now / 1000;
-      const theme = observatory ? 'dark' : Settings.theme;
       const T = THEME[theme];
       const A0 = ACCENT[family][theme];
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -154,26 +153,26 @@ export function ScenarioArt({ family, still = false, guard = false, observatory 
       ctx.clearRect(0, 0, w, h);
       const R = Math.min(w * 0.43, h * 0.46) * (guard ? 0.92 : 1);
       const cx = w / 2;
-      const cy = h * (observatory ? 0.5 : 0.52);
-      const lon = observatory ? 64 + t * 3.5 : view.lon0 + t * 5;
-      const proj = geoOrthographic().scale(R).translate([cx, cy]).rotate([-lon, -view.lat0, observatory ? -12 : 0]).clipAngle(90).precision(0.6);
+      const cy = h * 0.52;
+      const lon = view.lon0 + t * 5;
+      const proj = geoOrthographic().scale(R).translate([cx, cy]).rotate([-lon, -view.lat0, 0]).clipAngle(90).precision(0.6);
       const path = geoPath(proj, ctx);
       const center: LonLat = [lon, view.lat0];
       const front = (p: LonLat, m = 0.02): boolean => geoDistance(p, center) < Math.PI / 2 - m;
 
       // 갈래 색의 옅은 대기
-      const haloEdge = observatory ? Math.min(cx, cy, w - cx, h - cy) : R * 1.32;
+      const haloEdge = Math.min(R * 1.32, cx, cy, w - cx, h - cy);
       const halo = ctx.createRadialGradient(cx, cy, R * 0.92, cx, cy, haloEdge);
-      halo.addColorStop(0, observatory ? 'rgba(124,193,199,.3)' : `rgba(${A0},${theme === 'dark' ? 0.26 : 0.18})`);
+      halo.addColorStop(0, `rgba(${A0},${theme === 'dark' ? 0.26 : 0.18})`);
       halo.addColorStop(1, `rgba(${A0},0)`);
       ctx.fillStyle = halo;
       ctx.fillRect(0, 0, w, h);
 
       // 바다
       const sea = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.4, R * 0.1, cx, cy, R);
-      sea.addColorStop(0, observatory ? '#365f69' : T.sea[0]);
-      sea.addColorStop(0.6, observatory ? '#183b47' : T.sea[1]);
-      sea.addColorStop(1, observatory ? '#091d2b' : T.sea[2]);
+      sea.addColorStop(0, T.sea[0]);
+      sea.addColorStop(0.6, T.sea[1]);
+      sea.addColorStop(1, T.sea[2]);
       ctx.beginPath();
       path({ type: 'Sphere' } as any);
       ctx.fillStyle = sea;
@@ -189,39 +188,11 @@ export function ScenarioArt({ family, still = false, guard = false, observatory 
       // 땅
       ctx.beginPath();
       path(atlasLand);
-      if (observatory) {
-        const terrain = ctx.createLinearGradient(cx - R * .8, cy - R, cx + R * .83, cy + R * .83);
-        terrain.addColorStop(0, '#dfd2a4');
-        terrain.addColorStop(.37, '#aaa781');
-        terrain.addColorStop(.65, '#657c6a');
-        terrain.addColorStop(1, '#253e42');
-        ctx.fillStyle = terrain;
-      } else {
-        ctx.fillStyle = T.land;
-      }
+      ctx.fillStyle = T.land;
       ctx.fill();
-      ctx.strokeStyle = observatory ? '#ede0b699' : T.coast;
+      ctx.strokeStyle = T.coast;
       ctx.lineWidth = 0.6;
       ctx.stroke();
-      if (observatory) {
-        ctx.save();
-        ctx.clip();
-        // Parallel cuts and the second shadow hatch give the coast an engraved edge.
-        const spacing = Math.max(3, R / 52);
-        ctx.beginPath();
-        for (let x = cx - R * 3; x < cx + R; x += spacing) {
-          ctx.moveTo(x, cy + R);
-          ctx.lineTo(x + R * 2, cy - R);
-        }
-        ctx.strokeStyle = 'rgba(16,40,42,.26)';
-        ctx.lineWidth = .65;
-        ctx.stroke();
-        ctx.beginPath();
-        path(GRID);
-        ctx.strokeStyle = 'rgba(36,60,62,.32)';
-        ctx.stroke();
-        ctx.restore();
-      }
 
       ctx.save();
       ctx.beginPath();
@@ -291,17 +262,6 @@ export function ScenarioArt({ family, still = false, guard = false, observatory 
       }
       ctx.restore();
 
-      if (observatory) {
-        const dusk = ctx.createRadialGradient(cx - R * .38, cy - R * .46, R * .2, cx - R * .32, cy - R * .4, R * 1.65);
-        dusk.addColorStop(0, 'rgba(255,227,161,.06)');
-        dusk.addColorStop(.48, 'rgba(5,17,30,.02)');
-        dusk.addColorStop(.77, 'rgba(4,13,24,.56)');
-        dusk.addColorStop(1, 'rgba(1,6,15,.78)');
-        ctx.beginPath();
-        ctx.arc(cx, cy, R, 0, Math.PI * 2);
-        ctx.fillStyle = dusk;
-        ctx.fill();
-      }
 
       if (layers.includes('war')) {
         // 탄도 궤적: 지표에서 떠올랐다 내려앉는 호 + 앞머리 + 착탄 고리
@@ -361,7 +321,7 @@ export function ScenarioArt({ family, still = false, guard = false, observatory 
       // 둥근 빛 테두리
       ctx.beginPath();
       path({ type: 'Sphere' } as any);
-      ctx.strokeStyle = observatory ? '#c9dfcc9c' : `rgba(${A0},${theme === 'dark' ? 0.45 : 0.35})`;
+      ctx.strokeStyle = `rgba(${A0},${theme === 'dark' ? 0.45 : 0.35})`;
       ctx.lineWidth = 1;
       ctx.stroke();
 
@@ -445,7 +405,7 @@ export function ScenarioArt({ family, still = false, guard = false, observatory 
       document.removeEventListener('visibilitychange', updateMotion);
       motion.removeEventListener('change', updateMotion);
     };
-  }, [family, still, guard, observatory]);
+  }, [family, still, guard, theme]);
 
   return (
     <div ref={wrap} className="scn-art" aria-hidden="true">
