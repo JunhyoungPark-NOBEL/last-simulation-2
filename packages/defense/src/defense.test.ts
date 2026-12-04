@@ -37,6 +37,7 @@ import {
   cardForDiscovery,
   cardOffers,
   cardViews,
+  checkpointDistance,
   chooseNorm,
   chooseCombatUpgrade,
   createDefense,
@@ -749,7 +750,7 @@ describe('리뷰에서 고친 것', () => {
     const route = levelGeo('c2-03').routes[0];
     const k = route.nodes.length - 1;
     expect(build(w, route.wr[k], 0, 'block').ok).toBe(true);
-    const parent = spawnEnemy(w, 'botnet', 0, { leg: k - 1, d: route.legs[k - 1].len - 0.3, hp: 1 });
+    const parent = spawnEnemy(w, 'botnet', 0, { leg: k - 1, d: checkpointDistance(route.legs[k - 1].len, 0) - 0.3, hp: 1 });
     for (let i = 0; i < 50 && parent.hold <= 0; i++) defTick(w);
     expect(parent.hold).toBeGreaterThan(0);
     // 목표 권역의 검문소에 붙잡힌 채 쓰러진다: 조각이 다음 틱에 바로 새어 나가면 안 된다

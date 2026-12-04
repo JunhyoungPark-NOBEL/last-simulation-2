@@ -15,7 +15,7 @@ import {
 import type { RegionRef } from './commands';
 import { CARDS, ENEMIES, FACILITIES, FACILITY_IDS, GUARDIAN_DEFS, GUARDIAN_FX, NORM_FX, TICK, TRAIT_BIT, TUNE, traitList } from './data';
 import { LEADER } from './leaders';
-import { checkpointDistance, checkpointKey } from './checkpoint';
+import { checkpointDistance, checkpointKey, footprintDot, regionCheckpoints } from './checkpoint';
 import { FACILITY_MODELS, facilityModel, modelLevel } from './facilityModels';
 import { CHAPTERS, LEVEL } from './levels';
 import { MAP_REGIONS, cosDeg, dot, latLonOf, levelGeo, slerpInto } from './map';
@@ -362,13 +362,15 @@ export interface SiteView {
 function rangeAt(w: DefWorld, ri: number, si: number, kind: FacilityId, level: 1 | 2 | 3, nm: NormMods): number {
   const st = modelLevel(w.cfg.bonus, kind, level, kind === 'recover' ? 0 : nm.modelRanks[kind]);
   if (!(st.range > 0)) return 0;
-  const at = levelGeo(w.cfg.level).sites[ri]?.[si]?.v;
+  const geo = levelGeo(w.cfg.level);
+  const at = geo.sites[ri]?.[si]?.v;
+  const gates = kind === 'block' ? regionCheckpoints(geo, nm.modelRanks.block, ri) : undefined;
   let rangeK = 1;
   if (at) {
     const cosAura = cosDeg(TUNE.aura);
     const p: Vec = [0, 0, 0];
     for (const g of w.guardians) {
-      if (g.id !== 'earth' || g.away > 0 || dot(guardianVec(w, g, p), at) < cosAura) continue;
+      if (g.id !== 'earth' || g.away > 0 || footprintDot(guardianVec(w, g, p), at, gates) < cosAura) continue;
       const k = gBonus(w, g.id).power * (w.fx.aura.t > 0 ? 1 + w.fx.aura.k : 1);
       rangeK *= 1 + GUARDIAN_FX.earthRange * k;
     }
@@ -524,7 +526,7 @@ export function enemiesInView(ctx: ReturnType<typeof ctxOf>, alpha: number, all 
     const tr = traitsOf(e);
     const boss = !!ENEMIES[e.kind].boss;
     let gateLine = -1;
-    if (e.hold > 0 && ctx.nm.modelRanks.block > 0) {
+    if (e.hold > 0) {
       const route = levelGeo(w.cfg.level).routes[e.route];
       if (Math.abs(e.d - checkpointDistance(route.legs[e.leg].len, ctx.nm.modelRanks.block)) < .001) {
         gateLine = checkpointKey(route.nodes[e.leg], route.nodes[e.leg + 1]);

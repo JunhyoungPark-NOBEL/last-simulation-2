@@ -1,62 +1,90 @@
 import type { FxStyle } from './battleFx';
 
-/** View from above. The two striped booms swing across the road only when
- * this exact line has a visible detainee. The center stays clear for enemies. */
+export function checkpointShoulder(rank: number, model: string): number {
+  return (model === 'gate' ? 21 : 17) + Math.min(rank, 3);
+}
+
+/** The cabin stays upright while its booms follow the local direction of the road. */
 export function drawCheckpointLine(c: CanvasRenderingContext2D, x: number, y: number, angle: number,
-  rank: number, closure: number, held: number, model: string, fx: FxStyle) {
+  rank: number, closure: number, held: number, model: string, fx: FxStyle, level: number, active: boolean) {
+  const wide = model === 'gate';
   const tint = model === 'airFilter' ? 'purple' : model === 'netSwitch' ? 'teal' : 'amber';
-  const shoulder = 16 + Math.min(rank, 3);
-  const ink = fx.theme === 'dark' ? '#251e21' : '#f4ecde';
-  const edge = fx.a(tint, .98);
+  const accent = active ? fx.a(tint, 1) : '#868a89';
+  const steel = '#273643', light = '#e4e5d9';
+  const shoulder = checkpointShoulder(rank, model);
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  // Keep the cabin on the upper shoulder so its roof never covers the center of the gate.
+  const cabinSide = dx >= 0 ? -1 : 1;
+  const cabinX = x - dy * cabinSide * (shoulder + 2);
+  const cabinY = y + dx * cabinSide * (shoulder + 2);
+
   c.save();
-  c.translate(x, y);
-  c.rotate(angle);
-  c.lineJoin = 'round';
-  c.lineCap = 'round';
-  const length = shoulder - 2;
-  // A clear passage when idle, paired stop arms when occupied.
-  const a = .17 + 1.27 * closure;
-  const dx = Math.cos(a) * length, dy = Math.sin(a) * length;
+  c.translate(x, y); c.rotate(angle);
+  c.fillStyle = 'rgba(15,23,28,.48)';
+  c.fillRect(-7, -shoulder - 2, 13, 2 * shoulder + 4);
+  c.fillStyle = active ? '#d9d5b2' : '#86898b';
+  c.fillRect(-7, -shoulder + 3, 1.5, 2 * shoulder - 6);
+  if (wide) c.fillRect(-4, -1, 10, 2);
+
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  const a = .16 + 1.31 * closure;
   for (const side of [-1, 1]) {
-    const py = side * shoulder;
-    c.fillStyle = ink;
-    c.strokeStyle = edge;
-    c.lineWidth = 1.1;
-    c.fillRect(-4.2, py - 3, 8.4, 6);
-    c.strokeRect(-4.2, py - 3, 8.4, 6);
-    // The bars face out from the road, so a packed group cannot cover both stop lamps.
-    if (held) {
-      c.fillStyle = fx.theme === 'dark' ? '#fff6c9' : '#502413';
-      c.fillRect(-2.8, py + side * 1.2 - 1, 5.6, 2);
-    }
-    c.beginPath();
-    c.moveTo(0, py);
-    c.lineTo(dx, py - side * dy);
-    c.strokeStyle = ink; c.lineWidth = 4.3; c.stroke();
-    c.strokeStyle = edge; c.lineWidth = 2.5; c.stroke();
-    // More slats show how far the line has advanced at a glance.
-    c.strokeStyle = ink; c.lineWidth = 1.7;
-    c.beginPath();
-    const slats = Math.min(3, rank);
-    for (let i = 1; i <= slats; i++) {
-      const t = i / (slats + 1);
-      c.moveTo(dx * t, py - side * dy * t);
-      c.lineTo(dx * (t + .065), py - side * dy * (t + .065));
-    }
-    c.stroke();
+    const py = side * shoulder, length = shoulder - 1;
+    const tipX = Math.cos(a) * length, tipY = py - side * Math.sin(a) * length;
+    c.fillStyle = steel;
+    c.fillRect(-5, py - 3.5, 10, 7);
+    c.fillStyle = active ? light : '#999e9d';
+    c.fillRect(-4, py - 3.5, 8, 2);
+    c.beginPath(); c.moveTo(0, py); c.lineTo(tipX, tipY);
+    c.strokeStyle = steel; c.lineWidth = 5.6; c.stroke();
+    c.strokeStyle = light; c.lineWidth = 3.5; c.stroke();
+    c.strokeStyle = active ? '#b94731' : '#758189'; c.setLineDash([3.8, 3.3]); c.stroke();
+    c.setLineDash([]);
+    c.fillStyle = !active ? '#606c72' : held ? '#ffe49a' : '#8fcdad';
+    c.fillRect(-3, py + side * 2 - .9, 6, 1.8);
   }
   c.restore();
-  // Captives share a route coordinate. A short row of lamps makes a queue
-  // legible even when all of its enemy silhouettes are on top of one another.
-  if (held > 1) {
-    const lamps = Math.min(held, 5);
-    c.save();
-    const ox = x + Math.sin(angle) * (shoulder + 6), oy = y - Math.cos(angle) * (shoulder + 6);
-    c.fillStyle = ink; c.fillRect(ox - lamps * 2 - 1, oy - 2.5, lamps * 4 + 1, 5);
-    c.fillStyle = edge;
-    for (let i = 0; i < lamps; i++) c.fillRect(ox - lamps * 2 + i * 4, oy - 1.4, 2.5, 2.8);
-    c.restore();
+
+  c.save();
+  c.translate(cabinX, cabinY);
+  c.lineJoin = 'round';
+  // Cast shadow, an angled roof, a recessed window and a concrete plinth read as a building at phone size.
+  c.fillStyle = 'rgba(10,19,27,.48)'; c.beginPath();
+  c.ellipse(2, 3, 12, 5, -.12, 0, Math.PI * 2); c.fill();
+  c.lineWidth = 1.2; c.strokeStyle = steel;
+  c.beginPath(); c.moveTo(-9, -12); c.lineTo(7, -14); c.lineTo(10, -11); c.lineTo(10, 1);
+  c.lineTo(6, 4); c.lineTo(-9, 2); c.closePath(); c.fillStyle = '#c4c4b3'; c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(6, -9); c.lineTo(10, -11); c.lineTo(10, 1);
+  c.lineTo(6, 4); c.closePath(); c.fillStyle = '#607079'; c.fill();
+  c.fillStyle = steel; c.fillRect(-7.5, -7.5, 11, 5.5);
+  c.fillStyle = active ? '#a8d2d5' : '#77858c'; c.fillRect(-6.4, -6.8, 3, 2.7); c.fillRect(-2.2, -6.8, 4.5, 2.7);
+  c.beginPath(); c.moveTo(-11, -11); c.lineTo(-6, -16); c.lineTo(7, -17); c.lineTo(11, -13);
+  c.lineTo(6, -9); c.closePath(); c.fillStyle = accent; c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(-9, -11); c.lineTo(6, -10); c.lineTo(10, -13);
+  c.strokeStyle = light; c.lineWidth = 1; c.stroke();
+  if (model === 'netSwitch') {
+    c.strokeStyle = steel; c.lineWidth = 2; c.beginPath();
+    c.moveTo(-4, -14); c.lineTo(-4, -23); c.lineTo(1, -24); c.stroke();
+    c.fillStyle = active ? '#a7ffea' : '#79898f'; c.fillRect(-1, -25, 5, 3);
+  } else if (model === 'airFilter') {
+    c.fillStyle = steel; c.fillRect(-3, -15, 8, 4);
+    c.strokeStyle = light; c.lineWidth = 1; c.beginPath();
+    for (let i = 0; i < 3; i++) { c.moveTo(-2 + i * 2.3, -12); c.lineTo(-1 + i * 2.3, -15); }
+    c.stroke();
+  } else if (wide) {
+    c.fillStyle = steel; c.fillRect(-4, -16, 10, 3);
+    c.fillStyle = active ? '#ffdf86' : '#8e989d'; c.fillRect(-3, -15.6, 3, 1.5); c.fillRect(2, -15.6, 3, 1.5);
   }
+  c.fillStyle = steel; c.fillRect(-8, .3, 12.5, 2.1);
+  c.fillStyle = light;
+  for (let i = 0; i < level; i++) c.fillRect(-7 + i * 3.7, .6, 2.3, 1.25);
+  if (held > 1) {
+    const lamps = Math.min(held, 5), width = lamps * 3.9;
+    c.fillStyle = steel; c.fillRect(-width / 2 - 1, 4, width + 1, 4.5);
+    c.fillStyle = '#ffe49a';
+    for (let i = 0; i < lamps; i++) c.fillRect(-width / 2 + i * 3.9, 5, 2.5, 2.3);
+  }
+  c.restore();
 }
 
 /** Rear-facing drag marks appear only on enemies inside a working slow field. */

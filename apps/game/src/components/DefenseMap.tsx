@@ -3,7 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { geoCircle, geoGraticule10, geoOrthographic, geoPath } from 'd3-geo';
 import { feature } from 'topojson-client';
 import landTopo from 'world-atlas/land-110m.json';
-import { COMBAT_UPGRADES, ENEMIES, FACILITY_IDS, FACILITY_MODELS, HUD_TEXT, LEVEL, RADAR_RANGE_PER_CARD, TUNE, alphaOf, ctxOf, domeMaxOf, enemiesInView, forecast, guardianViews, levelMapView, stepCost } from '@lr/defense';
+import { COMBAT_UPGRADES, ENEMIES, FACILITY_IDS, HUD_TEXT, LEVEL, RADAR_RANGE_PER_CARD, TUNE, alphaOf, ctxOf, domeMaxOf, enemiesInView, forecast, guardianViews, levelMapView, stepCost } from '@lr/defense';
 import type { CombatUpgradeId, DefEvent, DefWorld, EnemyId, FacilityId, GuardianId, LeaderEffectId, ThreatFamily } from '@lr/defense';
 import { D, onDefEvent, setDefDraw } from '../defenseRun';
 import { Settings } from '../settings';
@@ -40,10 +40,11 @@ import {
 import type { DomeStyle, FxColor, FxStyle, ShotStyle, Skin } from './battleFx';
 import { FACILITY_UPGRADE, FIELD_INSTALL_MS, drawFieldInstall, drawFieldRank, fieldTint } from './fieldUpgradeFx';
 import { Icon } from './Icons';
-import { ItemArt } from './ItemArt';
+import { drawFieldStructure, nozzleLength, stationSignalY, vehiclePivot } from './fieldStructures';
 import { checkpointLines, levelGeo } from '@lr/defense';
 import type { CheckpointLine } from '@lr/defense';
-import { drawCheckpointDrag, drawCheckpointLine } from './checkpointFx';
+import { checkpointShoulder, drawCheckpointDrag, drawCheckpointLine } from './checkpointFx';
+import { clearRoad, type RoadEdge } from './roadsideLayout';
 import { drawTraceClock, drawWatchSignal, drawWatchedRoads, watchTint } from './watchFx';
 import { sfx } from '../audio';
 
@@ -66,6 +67,7 @@ const FONT_CHIP = `700 11.5px ${FONT_STACK}`;
 
 /** 건설 자리 · 수호자를 누르는 반경 (px). 지름 44px */
 const HIT_SITE = 22;
+const enemyRadius = (m: Mob, zoom: number): number => (m.boss ? 14 : m.big ? 9.2 : 6.5) * zoom;
 const HIT_GUARD = 22;
 const HIT_REGION = 40;
 /**
@@ -214,7 +216,7 @@ interface Pt {
   y: number;
 }
 
-type FieldAnchor = { at: 'site'; index: number; site: number } | { at: 'city' | 'source' | 'guardian' | 'enemy'; index: number };
+type FieldAnchor = { at: 'site'; index: number; site: number } | { at: 'gate' | 'city' | 'source' | 'guardian' | 'enemy'; index: number };
 
 function bonusTarget(id: CombatUpgradeId, kind: EnemyId, big: boolean): boolean {
   if (id === 'heavy') return big;
@@ -450,6 +452,7 @@ const xpText = (n: number): string => (plusText[n] ??= `+${n} XP`);
 export interface MapSel {
   ri: number;
   si: number;
+  road?: number;
 }
 
 export interface DefenseMapHandle {
@@ -468,7 +471,7 @@ export interface DefenseMapHandle {
    * 건설 자리의 사거리 원(반경 deg 도, 참 위치)을 감싸는 네모 (지도 상자 기준). 시설 카드가 제 사거리 원을 가리지 않게 쓴다.
    * 정사영에서 원은 타원이지만 긴 반지름이 R·sin(deg) 이므로 그 정사각형이면 넉넉하다. 자리가 없거나 deg ≤ 0 이면 null.
    */
-  rangeBox(ri: number, si: number, deg: number): MapBox | null;
+  rangeBox(ri: number, si: number, deg: number, road?: number): MapBox | null;
 }
 
 interface Props {
@@ -481,6 +484,7 @@ interface Props {
   /** 옮길 수호자 (출전 순번) */
   moving: number | null;
   onSite: (ri: number, si: number, at: Pt) => void;
+  onRoad: (ri: number, road: number, at: Pt) => void;
   onGuardian: (gi: number) => void;
   onRegion: (ri: number) => void;
   onEmpty: () => void;
@@ -495,7 +499,6 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const free = useRef<HTMLDivElement>(null);
-  const portraits = useRef<HTMLDivElement>(null);
   const pr = useRef(props);
   pr.current = props;
   const [offFit, setOffFit] = useState(false);
@@ -506,7 +509,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     regionXY: (ri) => api.current?.regionXY(ri) ?? null,
     sourceMid: () => api.current?.sourceMid() ?? null,
     obstacles: () => api.current?.obstacles() ?? { hard: [], soft: [] },
-    rangeBox: (ri, si, deg) => api.current?.rangeBox(ri, si, deg) ?? null,
+    rangeBox: (ri, si, deg, road) => api.current?.rangeBox(ri, si, deg, road) ?? null,
   }));
 
   useEffect(() => {
@@ -517,15 +520,6 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     const cache = document.createElement('canvas');
     const cctx = cache.getContext('2d')!;
     const still = reducedMotion();
-    // Rasterize the same portraits used on supply and selection cards once, then blit them during play.
-    const modelImages = new Map<string, HTMLImageElement>();
-    for (const tile of portraits.current!.children) {
-      const svg = tile.firstElementChild;
-      if (!svg) continue;
-      const img = new Image();
-      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
-      modelImages.set(tile.getAttribute('data-model')!, img);
-    }
 
     // 크기 · 카메라
     let W = 0;
@@ -553,8 +547,8 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     let labels: Array<{ text: string; x: number; y: number; hw: number; src: number }> = [];
     let lanes: Path2D[] = [];
     /** 사거리 원을 다시 만들지 정하는 열쇠 (지금 사거리 · 강화한 뒤의 사거리) */
-    const rk = { ri: -1, si: -1, range: 0, cam: -1 };
-    const nk = { ri: -1, si: -1, range: 0, cam: -1 };
+    const rk = { ri: -1, si: -1, road: -1, range: 0, cam: -1 };
+    const nk = { ri: -1, si: -1, road: -1, range: 0, cam: -1 };
     let camVer = 0;
     let rangePath: Path2D | null = null;
     let nextPath: Path2D | null = null;
@@ -617,6 +611,39 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     const fieldUpgrades = new Map<CombatUpgradeId, number>();
     let lineRank = -1;
     let gateLines: CheckpointLine[] = [];
+    let lineLevel = '';
+    let roadScreenCam = -1;
+    type RoadPad = CheckpointLine & Pt & { angle: number; dx: number; dy: number; side: number };
+    let roadScreen: RoadPad[] = [];
+    const currentGateLines = (w: DefWorld): CheckpointLine[] => {
+      const rank = fieldUpgrades.get('checkpoint') ?? 0;
+      if (lineRank !== rank || lineLevel !== w.cfg.level) {
+        lineLevel = w.cfg.level;
+        lineRank = rank;
+        gateLines = checkpointLines(levelGeo(w.cfg.level), rank);
+        gates.clear();
+        roadScreenCam = -1;
+      }
+      return gateLines;
+    };
+    const roadSites = (w: DefWorld) => {
+      const lines = currentGateLines(w);
+      if (roadScreenCam !== camVer) {
+        roadScreen = [];
+        for (const line of lines) {
+          if (!project(line.at.lat, line.at.lon)) continue;
+          const x = P.x, y = P.y;
+          if (!project(line.toward.lat, line.toward.lon)) continue;
+          const angle = Math.atan2(P.y - y, P.x - x);
+          const dx = Math.cos(angle), dy = Math.sin(angle);
+          roadScreen.push({ ...line, x, y, angle, dx, dy, side: dx >= 0 ? -1 : 1 });
+        }
+        roadScreenCam = camVer;
+      }
+      return roadScreen;
+    };
+    const selectedCenter = (s: MapSel) => s.road !== undefined && world
+      ? currentGateLines(world).find(line => line.key === s.road)?.at : geo?.regions[s.ri]?.sites[s.si];
     const gateCounts = new Map<number, number>();
     const gates = new Map<number, { change: number; was: number; to: number }>();
     const teamworkLabel = localize('협공');
@@ -641,6 +668,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     /** Live spherical range, including temporary buffs. Offline sites are excluded. */
     const facRange = new Map<number, number>();
     const watchRanges = new Map<number, number>();
+    const mounts = new Map<number, { aim: number; fired: number; follow: number; followAt: number }>();
     let watchRevision = 0;
     const watchRoads = { revision: -1, cam: -1, rank: -1, lanes: new Path2D(), coverage: new Path2D(), former: [] as Path2D[] };
     const signals: { at: number; key: number; uid: number; lat: number; lon: number; assisted: boolean }[] = [];
@@ -728,6 +756,24 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       const fixed: Array<{ x: number; y: number; r: number }> = [];
       for (const p of regXY) fixed.push({ x: p.x, y: p.y, r: SITE_CLEAR });
       for (const p of srcXY) fixed.push({ x: p.x, y: p.y, r: SRC_CLEAR });
+      // Road pads stay on the simulated route. Move roadside touch targets out of their way.
+      const g = geo!;
+      for (const line of checkpointLines(levelGeo(g.level), fieldUpgrades.get('checkpoint') ?? 0)) {
+        if (project(line.at.lat, line.at.lon)) fixed.push({ x: P.x, y: P.y, r: 42 });
+      }
+      const edges: RoadEdge[] = [];
+      for (const route of g.routes) {
+        let a: Pt | null = null;
+        for (const [lat, lon] of route.pts) {
+          if (!project(lat, lon)) { a = null; continue; }
+          const b = { x: P.x, y: P.y };
+          if (a) edges.push({ a, b });
+          a = b;
+        }
+      }
+      const nearby = flat.map(p => edges.filter(({ a, b }) =>
+        p.x >= Math.min(a.x, b.x) - 100 && p.x <= Math.max(a.x, b.x) + 100 &&
+        p.y >= Math.min(a.y, b.y) - 100 && p.y <= Math.max(a.y, b.y) + 100));
       // 빈 곳(손패 · 단추 · 머리 표시를 뺀 곳) 안에 있던 자리는 밀어도 그 안에 남긴다 (확대해서 밖에 있는 자리는 그대로)
       const bx0 = area.x + 10;
       const bx1 = area.x + area.w - 10;
@@ -760,7 +806,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             worst = Math.max(worst, SITE_SEP - d);
           }
         }
-        for (const a of flat) {
+        for (let i = 0; i < flat.length; i++) {
+          const a = flat[i];
+          worst = Math.max(worst, clearRoad(a, nearby[i], 25));
           for (const f of fixed) {
             let dx = a.x - f.x;
             let dy = a.y - f.y;
@@ -1043,17 +1091,6 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         c.lineWidth = 1.6;
         c.stroke(lanes[k]);
       });
-      // 권역 → 건설 자리 잇는 가는 선
-      c.strokeStyle = S.ink18;
-      c.lineWidth = 1;
-      c.beginPath();
-      g.regions.forEach((_, k) => {
-        for (const s of siteXY[k]) {
-          c.moveTo(regXY[k].x, regXY[k].y);
-          c.lineTo(s.x, s.y);
-        }
-      });
-      c.stroke();
       // 지나는 권역 · 지킬 권역
       g.regions.forEach((r, k) => {
         const { x, y } = regXY[k];
@@ -1313,6 +1350,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       watchRanges.clear();
       watchRevision++;
       signals.length = 0;
+      mounts.clear();
       recNext.clear();
       snapshot(w, true);
       for (const m of live) {
@@ -1336,11 +1374,22 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     };
     const sitePt = (region: string, site: number): Pt | null => {
       const k = geo?.regionIndex[region];
+      if (k !== undefined && world?.regions[k]?.sites[site]?.kind === 'block') {
+        return roadSites(world).find(line => line.ri === k) ?? null;
+      }
       return k === undefined ? null : (siteXY[k]?.[site] ?? null);
     };
     /** 방어막의 화면 반지름 (px): 막에 닿는 거리(TUNE.domeR 도)를 투영한 크기, 좁은 화면에서는 DOME_MIN */
     const domePx = (): number => Math.max(DOME_MIN, cam.R * Math.sin(TUNE.domeR * RAD));
     const regionK = (region: string): number => geo?.regionIndex[region] ?? -1;
+    const facilityPoints = (region: string, site: number, kind?: FacilityId): Pt[] => {
+      const k = regionK(region);
+      if (world && (kind ?? world.regions[k]?.sites[site]?.kind) === 'block') {
+        return roadSites(world).filter(line => line.ri === k);
+      }
+      const point = sitePt(region, site);
+      return point ? [point] : [];
+    };
     /** 지도자 능력의 색 (가장자리 빛) */
     const LEADER_COLOR: Record<LeaderEffectId, FxColor> = {
       emergencyOrder: 'gold',
@@ -1357,7 +1406,8 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
 
     const fieldPoint = (anchor: FieldAnchor): Pt | undefined => {
       switch (anchor.at) {
-        case 'site': return siteXY[anchor.index]?.[anchor.site];
+        case 'gate': return world ? roadSites(world).find(line => line.key === anchor.index) : undefined;
+        case 'site': return world ? sitePt(world.regions[anchor.index].id, anchor.site) ?? undefined : undefined;
         case 'city': return regXY[anchor.index];
         case 'source': return srcXY[anchor.index];
         case 'guardian': {
@@ -1380,10 +1430,16 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       const anchors: FieldAnchor[] = [];
       const kind = COMBAT_UPGRADES[id].facility;
       if (kind || id === 'insulation' || id === 'procurement') {
+        const gateRegions = new Set<number>();
         world.regions.forEach((r, k) => r.sites.forEach((f, j) => {
           const affected = kind ? f?.kind === kind : id === 'insulation' ? !!f : !f || f.level < 3;
-          if (affected) anchors.push({ at: 'site', index: k, site: j });
+          if (!affected) return;
+          if (f?.kind === 'block') gateRegions.add(k);
+          else anchors.push({ at: 'site', index: k, site: j });
         }));
+        for (const line of currentGateLines(world)) {
+          if (gateRegions.has(line.ri)) anchors.push({ at: 'gate', index: line.key });
+        }
       } else if (id === 'recharge' || id === 'repair') {
         geo.regions.forEach((r, k) => { if (r.target) anchors.push({ at: 'city', index: k }); });
       } else if (id === 'coordination') {
@@ -1428,6 +1484,19 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             y0 = P.y;
           }
           if (!project(e.lat, e.lon)) break;
+          if (!e.from) {
+            const key = geo.regionIndex[e.region] * 4 + e.site;
+            const px = x0 + vehiclePivot.x, py = y0 + vehiclePivot.y;
+            const angle = Math.atan2(P.y - py, P.x - px);
+            const turret = mounts.get(key);
+            if (e.support && turret) {
+              turret.follow = angle;
+              turret.followAt = now + 90;
+            } else mounts.set(key, { aim: angle, fired: now, follow: angle, followAt: Infinity });
+            const reach = nozzleLength(skin.respond?.id);
+            x0 = px + Math.cos(angle) * reach;
+            y0 = py + Math.sin(angle) * reach;
+          }
           const b = beams[bi];
           bi = (bi + 1) % BEAM_N;
           b.t0 = now + (e.support ? 90 : e.from && !still ? SHOT_FLY : 0);
@@ -1553,17 +1622,18 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         case 'held': {
           // 검문소가 붙잡을 때: 차단 칸 장비의 모양
           const m = byUid.get(e.uid);
-          if (!m) break;
+          if (!m?.vis) break;
+          const road = e.line === undefined || !world ? undefined : roadSites(world).find(line => line.key === e.line);
+          const x = road?.x ?? m.x1, y = road?.y ?? m.y1;
           const id = skin.block?.id;
-          if (id === 'netSwitch') parts.burst(now, P_SPARK, 'teal', m.x1, m.y1, 6, 95, 320, 1.2, 0.5);
-          else if (id === 'airFilter') parts.burst(now, P_GLOW, 'purple', m.x1, m.y1, 4, 28, 520, 4, 1, 0, Math.PI * 2, 1.5);
-          else if (id === 'suit') parts.spawn(now, P_RING, 'amber', m.x1, m.y1, 0, 0, 400, 4, 15);
-          else if (id === 'gate') parts.burst(now, P_SQUARE, 'amber', m.x1, m.y1, 4, 55, 380, 1.3, 0.6);
+          if (id === 'netSwitch') parts.burst(now, P_SPARK, 'teal', x, y, 6, 95, 320, 1.2, 0.5);
+          else if (id === 'airFilter') parts.burst(now, P_GLOW, 'purple', x, y, 4, 28, 520, 4, 1, 0, Math.PI * 2, 1.5);
+          else if (id === 'suit') parts.spawn(now, P_RING, 'amber', x, y, 0, 0, 400, 4, 15);
+          else if (id === 'gate') parts.burst(now, P_SQUARE, 'amber', x, y, 4, 55, 380, 1.3, 0.6);
           break;
         }
         case 'jam': {
-          const s = sitePt(e.region, e.site);
-          if (s) {
+          for (const s of facilityPoints(e.region, e.site)) {
             ring(s.x, s.y, 8, 26, 600, 3);
             parts.burst(now, P_SQUARE, 'ai', s.x, s.y, 5, 60, 420, 1.4, 0.5);
             if (fieldUpgrades.has('insulation')) parts.spawn(now + 120, P_RING, 'purple', s.x, s.y, 0, 0, 380, 18, 8);
@@ -1572,8 +1642,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         }
         case 'build':
         case 'upgrade': {
-          const s = sitePt(e.region, e.site);
-          if (s) {
+          for (const s of facilityPoints(e.region, e.site, e.kind)) {
             ring(s.x, s.y, 10, 34, 520, 1);
             parts.burst(now, P_STAR, e.type === 'upgrade' ? 'gold' : 'teal', s.x, s.y, e.type === 'upgrade' ? 8 : 5, 62, 620, 3.2, 0.8, 0, Math.PI * 2, 3);
             if (fieldUpgrades.has('procurement')) parts.spawn(now, P_COIN, 'gold', s.x + 11, s.y + 5, 0, -24, 520, 3.5, 2);
@@ -1585,8 +1654,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           break;
         }
         case 'sell': {
-          const s = sitePt(e.region, e.site);
-          if (s) ring(s.x, s.y, 16, 6, 360, 1);
+          for (const s of facilityPoints(e.region, e.site, e.kind)) ring(s.x, s.y, 16, 6, 360, 1);
           break;
         }
         case 'skill': {
@@ -1668,7 +1736,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
 
     const drawMob = (m: Mob, x: number, y: number, s: number, now: number, t: number): void => {
       const c = ctx;
-      const r = (m.boss ? 11 : m.big ? 7 : 4.6) * s;
+      const r = enemyRadius(m, s);
       const dim = (m.flags & (F_STUN | F_SEAL)) !== 0;
       // 방어막에 튕긴 자리의 잔상
       const bk = now - m.bumpT;
@@ -1987,13 +2055,12 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         if (!reg) continue;
         for (let j = 0; j < siteXY[k].length; j++) {
           const f = reg.sites[j];
-          if (!f || f.stun > 0) continue;
+          if (!f || f.stun > 0 || f.kind === 'block') continue;
           const ic = siteXY[k][j];
           const ph = t + k * 0.37 + j * 0.61;
           const gear = skin[f.kind];
-          if (gear && gear.tier >= 1) {
-            const col: FxColor =
-              f.kind === 'respond' ? shotColor(shot) : f.kind === 'recover' ? 'green' : f.kind === 'detect' && det === 'thermalCam' ? 'orange' : 'teal';
+          if (gear && gear.tier >= 1 && f.kind === 'recover') {
+            const col: FxColor = 'green';
             c.globalAlpha = 0.55;
             c.lineWidth = 1;
             c.strokeStyle = FX.solid[colorIndex(col)];
@@ -2018,14 +2085,14 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
                 const a = ph * 2.2;
                 c.fillStyle = FX.a('orange', 0.12);
                 c.beginPath();
-                c.moveTo(tru.x, tru.y);
+                c.moveTo(ic.x, ic.y + stationSignalY);
                 c.arc(tru.x, tru.y, R, a - 0.55, a);
                 c.closePath();
                 c.fill();
                 if ((skin.detect?.tier ?? 0) >= 1) {
                   c.fillStyle = FX.a('purple', 0.07);
                   c.beginPath();
-                  c.moveTo(tru.x, tru.y);
+                  c.moveTo(ic.x, ic.y + stationSignalY);
                   c.arc(tru.x, tru.y, R, a - 1.1, a - 0.55);
                   c.closePath();
                   c.fill();
@@ -2033,7 +2100,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
                 c.strokeStyle = FX.a('yellow', 0.6);
                 c.lineWidth = 1.2;
                 c.beginPath();
-                c.moveTo(tru.x, tru.y);
+                c.moveTo(ic.x, ic.y + stationSignalY);
                 c.lineTo(tru.x + Math.cos(a) * R, tru.y + Math.sin(a) * R);
                 c.stroke();
                 break;
@@ -2079,7 +2146,10 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
                   const u = u0 - q * 0.12;
                   if (u < 0) continue;
                   c.globalAlpha = (1 - u) * 0.38;
+                  c.save();
+                  c.translate((ic.x - tru.x) * (1 - u), (ic.y + stationSignalY - tru.y) * (1 - u));
                   if (deg > 0 && auraPath(c, site.lat, site.lon, deg * (.15 + u * .85))) c.stroke();
+                  c.restore();
                 }
                 c.globalAlpha = 1;
                 break;
@@ -2095,17 +2165,6 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
                 c.stroke();
                 c.globalAlpha = 1;
               }
-            }
-          } else if (f.kind === 'block' && skin.block?.id === 'airFilter') {
-            const radius = facRange.get(k * 4 + j) ?? 0;
-            const pos = geo!.regions[k].sites[j];
-            if (radius && auraPath(c, pos.lat, pos.lon, radius)) {
-              c.fillStyle = FX.a('purple', .055);
-              c.fill();
-              c.strokeStyle = FX.a('purple', .33);
-              c.lineWidth = 1;
-              c.setLineDash([2, 5]);
-              c.stroke(); c.setLineDash([]);
             }
           } else if (f.kind === 'recover') {
             const key = k * 4 + j;
@@ -2241,9 +2300,14 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           c.strokeStyle = FX.a('teal', 0.65);
           c.lineWidth = 1.3;
           c.beginPath();
+          for (const gate of roadSites(w)) {
+            if (!w.regions[gate.ri].sites.some(f => f?.kind === 'block') || Math.hypot(gate.x - x, gate.y - y) > rr) continue;
+            c.moveTo(x, y); c.lineTo(gate.x, gate.y);
+          }
           for (let k = 0; k < siteTru.length; k++)
             for (let j = 0; j < siteTru[k].length; j++) {
-              if (!w.regions[k]?.sites[j]) continue;
+              const facility = w.regions[k]?.sites[j];
+              if (!facility || facility.kind === 'block') continue;
               const q = siteTru[k][j];
               if (Math.hypot(q.x - x, q.y - y) > rr) continue;
               c.moveTo(x, y);
@@ -2537,7 +2601,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
 
     /** 건설 자리의 참 위치를 중심으로 한 사거리 원 (도) */
     const ringPath = (s: MapSel, range: number): Path2D | null => {
-      const at = geo?.regions[s.ri]?.sites[s.si];
+      const at = selectedCenter(s);
       const d = at ? geoPath(d3proj())(geoCircle().center([at.lon, at.lat]).radius(range).precision(3)()) : null;
       return d ? new Path2D(d) : null;
     };
@@ -2683,7 +2747,8 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       // 고른 자리의 사거리 (참 위치). 강화하면 쓸 사거리는 그 위에 금색 점선으로
       const sel = props.sel;
       if (sel && props.range > 0) {
-        if (rk.ri !== sel.ri || rk.si !== sel.si || rk.range !== props.range || rk.cam !== camVer) {
+        if (rk.ri !== sel.ri || rk.si !== sel.si || rk.road !== (sel.road ?? -1) || rk.range !== props.range || rk.cam !== camVer) {
+          rk.road = sel.road ?? -1;
           rk.ri = sel.ri;
           rk.si = sel.si;
           rk.range = props.range;
@@ -2701,7 +2766,8 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         }
       }
       if (sel && props.next > 0) {
-        if (nk.ri !== sel.ri || nk.si !== sel.si || nk.range !== props.next || nk.cam !== camVer) {
+        if (nk.ri !== sel.ri || nk.si !== sel.si || nk.road !== (sel.road ?? -1) || nk.range !== props.next || nk.cam !== camVer) {
+          nk.road = sel.road ?? -1;
           nk.ri = sel.ri;
           nk.si = sel.si;
           nk.range = props.next;
@@ -2717,7 +2783,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         }
       }
       // 사거리 원의 중심 (자리의 참 위치). 좁은 화면에서는 누르기 좋게 자리 표시를 옆으로 밀어 두었으므로 잇는 선을 긋는다
-      if (sel && (props.range > 0 || props.next > 0)) {
+      if (sel && sel.road === undefined && (props.range > 0 || props.next > 0)) {
         const at = g.regions[sel.ri]?.sites[sel.si];
         const icon = siteXY[sel.ri]?.[sel.si];
         if (at && icon && project(at.lat, at.lon)) {
@@ -2877,17 +2943,59 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       drawFacFx(w, now, t);
 
       const blockRank = fieldUpgrades.get('checkpoint') ?? 0;
-      if (lineRank !== blockRank) {
-        lineRank = blockRank;
-        gateLines = checkpointLines(levelGeo(w.cfg.level), blockRank);
-        gates.clear();
+      const visibleRoads = roadSites(w);
+      for (const pad of visibleRoads) {
+        if (sel?.road === pad.key) {
+          c.beginPath(); c.arc(pad.x, pad.y, 21, 0, Math.PI * 2);
+          c.lineWidth = 2; c.strokeStyle = S.gold; c.stroke();
+        }
+        const sites = w.regions[pad.ri].sites;
+        if (sites.some(f => f?.kind === 'block') || !sites.includes(null) || props.moving !== null) continue;
+        // Keep the lane open. A raised arm and a build mark stand on its shoulder.
+        c.save();
+        c.translate(pad.x, pad.y);
+        c.rotate(pad.angle);
+        const side = pad.side;
+        c.translate(0, side * 8);
+        c.fillStyle = S.base90;
+        c.strokeStyle = S.gold;
+        c.lineCap = 'round';
+        c.lineWidth = 4;
+        c.beginPath();
+        c.moveTo(-5, 0); c.lineTo(5, side * 4);
+        c.stroke();
+        c.strokeStyle = S.base90;
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.moveTo(-2, side * .2); c.lineTo(-1, side * 2.9);
+        c.moveTo(2, side * 1.7); c.lineTo(3, side * 4.3);
+        c.stroke();
+        c.translate(-6, 0);
+        c.rotate(-pad.angle);
+        c.beginPath(); c.arc(0, 0, 6.5, 0, 2 * Math.PI); c.fill();
+        c.strokeStyle = S.gold; c.lineWidth = 1; c.stroke();
+        c.strokeStyle = S.ink;
+        c.lineWidth = 2;
+        c.beginPath(); c.moveTo(-3, 0); c.lineTo(3, 0); c.moveTo(0, -3); c.lineTo(0, 3); c.stroke();
+        c.restore();
       }
-      for (const line of gateLines) {
-        if (!w.regions[line.ri].sites.some(f => f?.kind === 'block' && f.stun <= 0)) continue;
-        if (!project(line.at.lat, line.at.lon)) continue;
-        const x = P.x, y = P.y;
-        if (!project(line.toward.lat, line.toward.lon)) continue;
-        const heading = Math.atan2(P.y - y, P.x - x);
+      for (const line of visibleRoads) {
+        let level = 0, active = false, radius = 0;
+        const sites = w.regions[line.ri].sites;
+        for (let si = 0; si < sites.length; si++) {
+          const f = sites[si];
+          if (f?.kind !== 'block') continue;
+          level = Math.max(level, f.level);
+          if (f.stun > 0) continue;
+          active = true;
+          radius = Math.max(radius, facRange.get(line.ri * 4 + si) ?? 0);
+        }
+        if (!level) continue;
+        if (skin.block?.id === 'airFilter' && radius && auraPath(c, line.at.lat, line.at.lon, radius)) {
+          c.fillStyle = FX.a('purple', .055); c.fill();
+          c.strokeStyle = FX.a('purple', .35); c.lineWidth = 1;
+          c.setLineDash([2, 5]); c.stroke(); c.setLineDash([]);
+        }
         const held = gateCounts.get(line.key) ?? 0;
         const to = held > 0 ? 1 : 0;
         let swing = gates.get(line.key);
@@ -2898,7 +3006,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         const elapsed = still ? 1 : Math.min(1, (now - swing.change) / (swing.to ? 105 : 165));
         const closure = swing.was + (swing.to - swing.was) * elapsed;
         if (swing.to !== to) { swing.was = closure; swing.to = to; swing.change = now; }
-        drawCheckpointLine(c, x, y, heading, blockRank, still ? to : closure, held, skin.block?.id ?? 'suit', FX);
+        drawCheckpointLine(c, line.x, line.y, line.angle, blockRank, still ? to : closure, held, skin.block?.id ?? 'suit', FX, level, active);
       }
       for (let i = signals.length - 1; i >= 0; i--) {
         const pulse = signals[i], age = now - pulse.at;
@@ -2915,7 +3023,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           if (!project(pulse.lat, pulse.lon)) continue;
           x = P.x; y = P.y;
         }
-        drawWatchSignal(c, from, x, y, age, watchTint(skin.detect?.id, FX), still, pulse.assisted,
+        drawWatchSignal(c, { x: from.x, y: from.y + stationSignalY }, x, y, age, watchTint(skin.detect?.id, FX), still, pulse.assisted,
           skin.detect?.id, fieldUpgrades.get('radar') ?? 0);
       }
 
@@ -2928,7 +3036,8 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         for (let j = 0; j < sites.length; j++) {
           const { x, y } = sites[j];
           const f = reg?.sites[j] ?? null;
-          const isSel = !!sel && sel.ri === k && sel.si === j;
+          if (f?.kind === 'block') continue; // The shared approach is drawn and selected at the road barrier.
+          const isSel = !!sel && sel.road === undefined && sel.ri === k && sel.si === j;
           if (!f) {
             c.beginPath();
             c.arc(x, y, 11, 0, Math.PI * 2);
@@ -2959,21 +3068,24 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             }
           } else {
             const stun = f.stun > 0;
-            c.beginPath();
-            c.arc(x, y, 13, 0, Math.PI * 2);
-            c.fillStyle = S.base90;
-            c.fill();
-            c.lineWidth = 1.4 + f.level * 0.5;
-            c.strokeStyle = stun ? S.ink30 : f.level === 3 ? S.gold : S.hum;
-            c.stroke();
-            const portrait = f.kind === 'recover' ? undefined : modelImages.get(skin[f.kind]?.id ?? '');
-            if (portrait?.complete && portrait.naturalWidth > 0) {
-              c.globalAlpha = stun ? .45 : 1;
-              c.drawImage(portrait, x - 13, y - 13, 26, 26);
-              c.globalAlpha = 1;
-            } else glyph(p.fac[f.kind], x, y, 15, stun ? S.ink45 : S.ink, 2);
+            const roadside = f.kind === 'respond' || f.kind === 'detect';
+            if (roadside) {
+              const key = k * 4 + j;
+              const mount = mounts.get(key);
+              const follow = mount && mount.followAt <= now;
+              const aim = mount ? (follow ? mount.follow : mount.aim) : Math.atan2(regXY[k].y - y, regXY[k].x - x);
+              const since = mount ? now - (follow ? mount.followAt : mount.fired) : Infinity;
+              const lit = f.kind === 'detect' && signals.some(pulse => pulse.key === key && now >= pulse.at && now - pulse.at < 500);
+              drawFieldStructure(c, skin[f.kind]?.id, f.kind === 'detect', x, y, aim, since, t * 1.4 + key, lit, stun, still);
+            } else {
+              c.beginPath(); c.arc(x, y, 13, 0, Math.PI * 2);
+              c.fillStyle = S.base90; c.fill();
+              c.lineWidth = 1.4 + f.level * 0.5;
+              c.strokeStyle = stun ? S.ink30 : f.level === 3 ? S.gold : S.hum; c.stroke();
+              glyph(p.fac[f.kind], x, y, 15, stun ? S.ink45 : S.ink, 2);
+            }
             const field = FACILITY_UPGRADE[f.kind];
-            if (fieldUpgrades.has(field)) drawFieldRank(c, x, y, fieldTint(field, FX), fieldUpgrades.get(field));
+            if (fieldUpgrades.has(field)) drawFieldRank(c, roadside ? x + 5 : x, y, fieldTint(field, FX), fieldUpgrades.get(field));
             else if (stun && fieldUpgrades.has('insulation')) drawFieldRank(c, x, y, fieldTint('insulation', FX));
             // 단계 점
             c.fillStyle = stun ? S.ink30 : S.hum;
@@ -3010,7 +3122,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         const x = m.x0 + (m.x1 - m.x0) * a;
         const y = m.y0 + (m.y1 - m.y0) * a;
         if (skin.block?.id === 'airFilter' && m.checkpointSlow > 0 && !(m.flags & (F_HELD | F_STUN | F_SEAL))) {
-          const body = (m.boss ? 11 : m.big ? 7 : 4.6) * zoom;
+          const body = enemyRadius(m, zoom);
           drawCheckpointDrag(c, x, y, m.ang, body + 2, m.checkpointSlow, FX);
         }
         drawMob(m, x, y, zoom, now, t);
@@ -3021,7 +3133,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         if (!m.vis || !(m.flags & (F_HELD | F_MARK | F_REVEAL | F_SEAL))) continue;
         const x = m.x0 + (m.x1 - m.x0) * a;
         const y = m.y0 + (m.y1 - m.y0) * a;
-        const r = (m.boss ? 11 : m.big ? 7 : 4.6) * zoom + 3.5;
+        const r = enemyRadius(m, zoom) + 3.5;
         if (m.flags & F_HELD) {
           const strength = effectPower(skin.block, fieldUpgrades.get('checkpoint') ?? 0);
           drawHeld(x, y, r, t, strength);
@@ -3317,6 +3429,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       let sd = HIT_SITE;
       for (let k = 0; k < siteXY.length; k++)
         for (let j = 0; j < siteXY[k].length; j++) {
+          if (world?.regions[k].sites[j]?.kind === 'block') continue;
           const d = Math.hypot(siteXY[k][j].x - x, siteXY[k][j].y - y);
           if (d < sd) {
             sd = d;
@@ -3324,6 +3437,25 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             sj = j;
           }
         }
+      // Use the same projected positions as the road artwork. Choose a single nearest target.
+      let road: RoadPad | undefined;
+      let roadDistance = 24;
+      if (world) for (const pad of roadSites(world)) {
+        const sites = world.regions[pad.ri].sites;
+        const built = sites.some(f => f?.kind === 'block');
+        if (!built && !sites.includes(null)) continue;
+        // The centre of the lane and the visible booth (or empty +) both respond.
+        const lateral = pad.side * (built ? checkpointShoulder(lineRank, skin.block?.id ?? 'suit') + 2 : 8);
+        const ahead = built ? 0 : -6;
+        const iconX = pad.x - pad.dy * lateral + pad.dx * ahead;
+        const iconY = pad.y + pad.dx * lateral + pad.dy * ahead - (built ? 7 : 0);
+        const d = Math.min(Math.hypot(pad.x - x, pad.y - y), Math.hypot(iconX - x, iconY - y));
+        if (d < roadDistance) { road = pad; roadDistance = d; }
+      }
+      if (road && (sk < 0 || roadDistance <= sd) && (gBest < 0 || roadDistance < gd)) {
+        props.onRoad(road.ri, road.key, { x: road.x, y: road.y });
+        return;
+      }
       // 수호자와 자리가 겹치면 더 가까운 쪽
       if (gBest >= 0 && (sk < 0 || gd <= sd)) {
         props.onGuardian(gBest);
@@ -3336,7 +3468,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       props.onEmpty();
     };
 
+    let pendingTap: Pt | null = null;
     const onDown = (e: PointerEvent): void => {
+      pendingTap = null;
       cv.setPointerCapture?.(e.pointerId);
       const p = local(e);
       pts.set(e.pointerId, p);
@@ -3390,7 +3524,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       pts.delete(e.pointerId);
       if (pts.size < 2) pinch = null;
       if (pts.size === 0) {
-        if (drag && !drag.moved && !wasPinch && e.type === 'pointerup') tap(p.x, p.y);
+        if (drag && !drag.moved && !wasPinch && e.type === 'pointerup') pendingTap = p;
         drag = null;
       }
     };
@@ -3402,6 +3536,14 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     const onLeave = (): void => {
       hover = null;
     };
+    // Open the menu on the completed click. Mounting it on pointerup could let
+    // the same finger's compatibility click spend currency on the newly exposed button.
+    const onMapClick = () => {
+      const point = pendingTap;
+      pendingTap = null;
+      if (point) tap(point.x, point.y);
+    };
+    cv.addEventListener('click', onMapClick);
     cv.addEventListener('pointerdown', onDown);
     cv.addEventListener('pointermove', onMove);
     cv.addEventListener('pointerup', onUp);
@@ -3439,7 +3581,12 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         if (!geo || !w) return { hard, soft };
         if (w === world && w.waves.started !== fcWave) refreshForecast(w);
         const sq = (p: Pt, r: number): MapBox => ({ x: p.x - r, y: p.y - r, w: r * 2, h: r * 2 });
-        for (const list of siteXY) for (const s of list) hard.push(sq(s, HIT_SITE));
+        for (let ri = 0; ri < siteXY.length; ri++) siteXY[ri].forEach((s, si) => {
+          if (w.regions[ri].sites[si]?.kind !== 'block') hard.push(sq(s, HIT_SITE));
+        });
+        for (const pad of roadSites(w)) {
+          if (w.regions[pad.ri].sites.some(f => !f || f.kind === 'block')) hard.push(sq(pad, 22));
+        }
         for (const r of regXY) hard.push(sq(r, HIT_GUARD));
         for (const s of srcXY) soft.push(sq(s, 27));
         for (const l of labels) soft.push({ x: l.x - l.hw, y: l.y, w: l.hw * 2, h: LABEL_H });
@@ -3449,9 +3596,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         }
         return { hard, soft };
       },
-      rangeBox: (ri, si, deg) => {
+      rangeBox: (ri, si, deg, road) => {
         const g = geo;
-        const at = g?.regions[ri]?.sites[si];
+        const at = selectedCenter({ ri, si, road });
         if (!g || !at || !(deg > 0)) return null;
         // auraPath 와 같은 식: 원의 중심은 원판 가운데 쪽으로 cos(deg) 만큼 들어오고, 긴 반지름은 R·sin(deg)
         const f = at.lat * RAD;
@@ -3471,7 +3618,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     if (import.meta.env.DEV) {
       (window as unknown as Record<string, unknown>).__defMap = {
         api: api.current,
-        state: () => ({ W, H, area, cam, base, geo, regXY, siteXY, srcXY, fcMarks, chipAt, guards, labels }),
+        state: () => ({ W, H, area, cam, base, geo, regXY, siteXY, roadSites: world ? roadSites(world) : [], srcXY, fcMarks, chipAt, guards, labels }),
         project: (lat: number, lon: number) => (geo && project(lat, lon) ? { x: P.x, y: P.y } : null),
       };
     }
@@ -3494,6 +3641,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       setDefDraw(null);
       offEvents();
       ro.disconnect();
+      cv.removeEventListener('click', onMapClick);
       cv.removeEventListener('pointerdown', onDown);
       cv.removeEventListener('pointermove', onMove);
       cv.removeEventListener('pointerup', onUp);
@@ -3509,9 +3657,6 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     <div className="def-map" ref={wrap}>
       <canvas ref={canvas} className="def-canvas" onContextMenu={(e) => e.preventDefault()} />
       <div className="def-free" ref={free} aria-hidden="true" />
-      <div ref={portraits} hidden aria-hidden="true">{Object.keys(FACILITY_MODELS).map(id =>
-        <span data-model={id} key={id}><ItemArt id={id} size={64} compact/></span>
-      )}</div>
       {offFit && (
         <button className="def-fit icon-btn" onClick={() => api.current?.fit()} aria-label="지도 맞추기">
           <Icon name="fit" />

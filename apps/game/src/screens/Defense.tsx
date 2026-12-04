@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, RefObject } from 'react';
+import type { CSSProperties, ReactNode, RefObject } from 'react';
 import {
   ENEMIES,
   ENEMY_DESC,
@@ -21,12 +21,14 @@ import {
   facilityModel,
   josa,
   leaderBlockText,
+  levelGeo,
   levelMapView,
   lostWave,
   moveGuardian,
   normView,
   playCard,
   reliefLack,
+  regionCheckpoints,
   resultLine,
   resultTitle,
   sell,
@@ -98,6 +100,7 @@ interface Toast {
 interface Menu {
   ri: number;
   si: number;
+  road?: number;
   x: number;
   y: number;
 }
@@ -347,13 +350,25 @@ function DefenseRun() {
   const onSite = (ri: number, si: number, at: { x: number; y: number }): void => {
     setLook(null);
     setArmed(null);
-    if (menu && menu.ri === ri && menu.si === si) {
+    if (menu && menu.road === undefined && menu.ri === ri && menu.si === si) {
       setMenu(null);
       return;
     }
     sfx('open', { gain: 0.6 });
     setMoving(null);
     setMenu({ ri, si, x: at.x, y: at.y });
+  };
+  const onRoad = (ri: number, road: number, at: { x: number; y: number }): void => {
+    if (menu?.road === road) { closeMenus(); return; }
+    const sites = w.regions[ri].sites;
+    const installed = sites.findIndex(f => f?.kind === 'block');
+    const si = installed >= 0 ? installed : sites.findIndex(f => !f);
+    if (si < 0) return;
+    setMoving(null);
+    setArmed(null);
+    setLook(installed < 0 ? 'block' : null);
+    setMenu({ ri, si, road, x: at.x, y: at.y });
+    sfx('open', { gain: 0.6 });
   };
   /**
    * 터치로 처음 누른 선택지는 고르기만 한다: 사거리를 보여 주고 확인 표시를 띄운다. 한 번 더 누르면 한다.
@@ -415,7 +430,12 @@ function DefenseRun() {
     range = opt.facility.range;
     if (look === 'up' && opt.upgrade) next = opt.upgrade.range;
   }
-  const sel: MapSel | null = menu ? { ri: menu.ri, si: menu.si } : null;
+  const sel: MapSel | null = menu ? { ri: menu.ri, si: menu.si, road: menu.road } : null;
+  const roadMenu = menu?.road !== undefined;
+  const gateSlots = roadMenu && menu ? w.regions[menu.ri].sites : [];
+  const freeGateSlot = gateSlots.findIndex(f => !f);
+  const staffedGates = gateSlots.flatMap((f, si) => f?.kind === 'block' ? [{ si, level: f.level }] : []);
+  const sharedRoads = roadMenu && menu && regionCheckpoints(levelGeo(w.cfg.level), 0, menu.ri).length > 1;
 
   const box = root.current;
   const W = box?.clientWidth ?? window.innerWidth;
@@ -481,6 +501,7 @@ function DefenseRun() {
         next={next}
         moving={moving}
         onSite={onSite}
+        onRoad={onRoad}
         onGuardian={onGuardian}
         onRegion={onRegion}
         onEmpty={closeMenus}
@@ -571,7 +592,7 @@ function DefenseRun() {
       {/* 자리 메뉴: 빈 자리 = 짓기 넷, 지은 자리 = 강화 · 판매 */}
       {menu && opt?.build && (
         <div
-          className="def-ring"
+          className={'def-ring ' + (roadMenu ? 'road' : 'roadside')}
           data-back="ring"
           style={{ left: clamp(menu.x, 98, W - 98), top: clamp(menu.y, 132, H - 118) }}
           role="menu"
@@ -579,12 +600,14 @@ function DefenseRun() {
           onPointerDown={(e) => (tapType.current = e.pointerType)}
         >
           {opt.build.map((b, k) => {
+            if ((b.kind === 'block') !== roadMenu) return null;
             const on = armed === b.kind;
             const model = facilityModel(w.cfg.bonus, b.kind);
             return (
               <button
                 key={b.kind}
                 role="menuitem"
+                data-build={b.kind}
                 className={`def-opt o${k}${b.ok ? '' : ' off'}${on ? ' armed' : ''}${step === 'build' && b.kind === lesson.facility ? ' coach-choice' : ''}`}
                 aria-disabled={!b.ok}
                 aria-label={`${b.name} (${b.role}) ${HUD_TEXT.budget} ${b.cost}${on && b.ok ? `. ${AGAIN_TEXT.build}` : ''}`}
@@ -595,7 +618,7 @@ function DefenseRun() {
                 onFocus={() => setLook(b.kind)}
                 onBlur={() => setLook((l) => (l === b.kind && armed !== b.kind ? null : l))}
                 onClick={() => {
-                  if (firstTouch(b.kind)) {
+                  if (!roadMenu && firstTouch(b.kind)) {
                     if (!b.ok) fail(b.reason ?? 'budget');
                     return;
                   }
@@ -611,7 +634,7 @@ function DefenseRun() {
                 </span>
                 <span className="def-opt-name">{b.name}</span>
                 <span className="def-opt-cost">
-                  {HUD_TEXT.budget} {b.cost}
+                  {roadMenu && <><span>{HUD_TEXT.build}</span> · </>}{HUD_TEXT.budget} {b.cost}
                 </span>
               </button>
             );
@@ -624,7 +647,7 @@ function DefenseRun() {
           y={menu.y}
           W={W}
           H={H}
-          ring={map.current?.rangeBox(menu.ri, menu.si, Math.max(opt.facility.range, opt.upgrade?.range ?? 0)) ?? null}
+          ring={map.current?.rangeBox(menu.ri, menu.si, Math.max(opt.facility.range, opt.upgrade?.range ?? 0), menu.road) ?? null}
           kind={opt.facility.kind}
           model={facilityModel(w.cfg.bonus, opt.facility.kind)}
           name={opt.facility.name}
@@ -633,6 +656,16 @@ function DefenseRun() {
           up={opt.upgrade}
           armed={armed === 'up'}
           sellValue={opt.sell?.value ?? 0}
+          gateControls={roadMenu && (sharedRoads || staffedGates.length > 1 || freeGateSlot >= 0) ? <div className="def-gate-controls">
+            {sharedRoads && <small>이 권역의 진입로는 검문 인원을 함께 써요.</small>}
+            {staffedGates.length > 1 && staffedGates.map(({ si, level }, i) =>
+              <button key={si} aria-pressed={si === menu.si} onClick={() => {
+                setLook(null); setArmed(null); setMenu({ ...menu, si });
+              }}>{i + 1} · Lv.{level}</button>)}
+            {freeGateSlot >= 0 && <button onClick={() => {
+              setArmed(null); setLook('block'); setMenu({ ...menu, si: freeGateSlot });
+            }}>+ <span>검문소 증설</span></button>}
+          </div> : null}
           onTapType={(t) => (tapType.current = t)}
           onLook={(on) => setLook((l) => (on ? 'up' : l === 'up' && armed !== 'up' ? null : l))}
           onUpgrade={() => {
@@ -1020,6 +1053,7 @@ function FacilityCard(p: {
   /** 터치로 강화를 한 번 눌렀다 (한 번 더 누르면 올린다) */
   armed: boolean;
   sellValue: number;
+  gateControls: ReactNode;
   onTapType: (t: string) => void;
   /** 강화를 미리 본다 (사거리) */
   onLook: (on: boolean) => void;
@@ -1093,6 +1127,7 @@ function FacilityCard(p: {
           <Icon name="close" size={16} />
         </button>
       </header>
+      {p.gateControls}
       {p.model && <p className="def-fac-tactic">{FACILITY_MODELS[p.model].detail}</p>}
       <p className="def-fac-line">{p.line}</p>
       {p.up ? (

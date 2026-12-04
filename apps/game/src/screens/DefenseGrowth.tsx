@@ -25,7 +25,7 @@ export function fieldEffect(w: DefWorld, id: CombatUpgradeId, index?: number): [
 // A short description of what will change on the road with this particular pick.
 export function fieldTactic(w: DefWorld, id: CombatUpgradeId, index = w.combat.picked.length): string | null {
   const previous = w.combat.picked.slice(0, index).filter(card => card === id).length;
-  if (id === 'checkpoint') return previous ? '차단선 전진' : '길목에 차단선 설치';
+  if (id === 'checkpoint') return '차단선 전진';
   if (combatModel(id, w.cfg.bonus.models) === 'firstAid' && previous < 2) {
     return `${mobileSupportEvery(previous + 1)}발마다 지원 사격`;
   }

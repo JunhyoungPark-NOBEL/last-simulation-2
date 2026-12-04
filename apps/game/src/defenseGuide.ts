@@ -57,7 +57,7 @@ export function defenseGuidePages(level: LevelDef) {
     label: '첫 시설', picture: figures + '-build', caption,
     alt: `${caption}. 빈자리를 누르면 열리는 시설 선택 메뉴`,
     title: `처음 오는 적 · ${lesson.firstName}`, text: lesson.firstDetail,
-    detail: { label: '시설은 어떻게 고르나요?', text: '대응팀은 적을 공격하고, 감시소는 숨은 적을 찾아줘요. 검문소로 적을 붙잡으면 대응팀이 더 오래 공격할 수 있어요. 새 시설을 뽑으면 강화 화면 왼쪽에서 바꿔 보세요.' },
+    detail: { label: '시설은 어떻게 고르나요?', text: '길가의 빈자리를 눌러 대응팀이나 감시소를 지어요. 대응팀은 적을 공격하고 감시소는 숨은 적을 찾아요. 적을 멈추려면 길 위 차단기의 +를 눌러 검문소를 지으세요.' },
   }];
   if (mixed) pages.push({
     label: '다음 무리', picture: 'survive-c4-forecast', caption: '예시 · 4-07 세 갈래의 세 번째 웨이브',
@@ -88,7 +88,7 @@ export function defenseGuidePages(level: LevelDef) {
     alt: '첫 전투 레벨업 때 전장이 멈추고 강화 카드 네 장이 열린 화면',
     title: '내 시설에 맞는 카드를 골라요',
     text: '적을 쓰러뜨려 전투 레벨이 오르면 카드 네 장이 떠요. 지금 쓰는 시설을 강화하거나 예산 같은 지원을 받을 수 있어요. 고른 효과는 이번 판이 끝날 때까지 이어져요.',
-    detail: { label: '세 시설을 어떻게 같이 쓰나요?', text: '대응팀이 닿는 길에 감시소와 검문소를 두세요. 검문 카드를 고르면 길 앞쪽에 차단선이 생겨요. 감시소가 찾아내고 검문소가 붙잡은 적을 대응팀이 쓰러뜨리면 그 자리에 ‘협공’이 떠요.' },
+    detail: { label: '세 시설을 어떻게 같이 쓰나요?', text: '감시소가 숨은 적을 찾고 검문소가 길에서 붙잡아요. 그때 대응팀이 쓰러뜨리면 ‘협공’이 떠요. 검문 카드를 고르면 차단기가 적이 오는 쪽으로 전진해 더 일찍 막을 수 있어요.' },
   });
   return pages;
 }

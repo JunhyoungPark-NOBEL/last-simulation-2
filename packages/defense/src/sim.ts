@@ -24,7 +24,8 @@ import {
   TUNE,
 } from './data';
 import { LEADER } from './leaders';
-import { checkpointDistance } from './checkpoint';
+import { checkpointDistance, checkpointKey, footprintDot, regionCheckpoints } from './checkpoint';
+import type { CheckpointLine } from './checkpoint';
 import { CHAPTERS, LEVEL } from './levels';
 import { MAP_REGIONS, angleDeg, cosDeg, dot, levelGeo, slerpInto } from './map';
 import type { LevelGeo, Vec } from './map';
@@ -709,6 +710,7 @@ export interface FacRef {
   f: Facility;
   st: FacLevel;
   v: Vec;
+  checkpoints?: CheckpointLine[];
   range: number;
   cosR: number;
   power: number;
@@ -790,13 +792,14 @@ function baseCtx(w: DefWorld, geo: LevelGeo): Ctx {
       const f = reg.sites[si];
       if (!f) continue;
       const st = modelLevel(b, f.kind, f.level, f.kind === 'recover' ? 0 : nm.modelRanks[f.kind]);
-      const v = geo.sites[ri][si].v;
+      const checkpoints = f.kind === 'block' ? regionCheckpoints(geo, nm.modelRanks.block, ri) : undefined;
+      const v = checkpoints?.[0]?.v ?? geo.sites[ri][si].v;
       let rangeK = fxRange;
       let rateK = fxRate;
       let jamK = 1;
       w.guardians.forEach((g, gi) => {
         const p = gpos[gi];
-        if (!p || dot(p, v) < cosAura) return;
+        if (!p || footprintDot(p, v, checkpoints) < cosAura) return;
         const k = auraPower(w, g.id);
         if (g.id === 'comm') rateK *= 1 + GUARDIAN_FX.commRate * k;
         else if (g.id === 'earth') rangeK *= 1 + GUARDIAN_FX.earthRange * k;
@@ -807,7 +810,7 @@ function baseCtx(w: DefWorld, geo: LevelGeo): Ctx {
       if (f.kind === 'block') power *= nm.hold;
       let range = st.range * b.range[f.kind] * rangeK;
       if (f.kind === 'detect') range *= nm.detectRange;
-      const ref: FacRef = { ri, si, f, st, v, range, cosR: cosDeg(range), power, rate: b.rate * rateK, ok: f.stun <= 0, guarded: false, jamK };
+      const ref: FacRef = { ri, si, f, st, v, checkpoints, range, cosR: cosDeg(range), power, rate: b.rate * rateK, ok: f.stun <= 0, guarded: false, jamK };
       ctx.fac.push(ref);
       ctx.byKey.set(ri * 4 + si, ref);
     }
@@ -815,7 +818,7 @@ function baseCtx(w: DefWorld, geo: LevelGeo): Ctx {
   // 탐지 3단계: 범위 안 시설을 오작동에서 지킨다
   for (const d of ctx.fac) {
     if (d.f.kind !== 'detect' || !d.st.guard || !d.ok) continue;
-    for (const ref of ctx.fac) if (dot(d.v, ref.v) >= d.cosR) ref.guarded = true;
+    for (const ref of ctx.fac) if (footprintDot(d.v, ref.v, ref.checkpoints) >= d.cosR) ref.guarded = true;
   }
   return ctx;
 }
@@ -855,7 +858,7 @@ function prepare(w: DefWorld, geo: LevelGeo, pooled: boolean): Ctx {
     let keep = 1;
     let slowLimit = .75;
     for (const ref of ctx.fac) {
-      if (!ref.ok || dot(ref.v, p) < ref.cosR) continue;
+      if (!ref.ok || footprintDot(p, ref.v, ref.checkpoints) < ref.cosR) continue;
       if (ref.f.kind === 'detect') {
         vis = true;
         const modelMark = (ref.st.extraMark ?? 0) + (tr & TRAIT_BIT.camo ? ref.st.camoMark ?? 0 : 0);
@@ -965,15 +968,14 @@ function moveEnemies(w: DefWorld, geo: LevelGeo, ctx: Ctx, dt: number): void {
     const d0 = e.d;
     e.d += spd * dt;
     const dest = route.wr[e.leg + 1];
-    if (!e.nodeDone && ctx.nm.modelRanks.block > 0 && dest >= 0) {
+    if (!e.nodeDone && dest >= 0) {
       const line = checkpointDistance(leg.len, ctx.nm.modelRanks.block);
-      // A defender that commissioned the line mid-wave cannot pull a passing
-      // enemy backwards. It can still stop that enemy at the regular city gate.
-      if (d0 < line && e.d >= line) {
+      // Once past these gates there is no second, invisible stop at the city.
+      if (d0 <= line && e.d >= line) {
         if (e.leg === route.legs.length - 1 && leg.len - TUNE.domeR < line && domeBlock(w, ctx, e, dest, leg.len, d0)) continue;
-        if (tryHold(w, ctx, e, dest, true)) {
+        e.nodeDone = true;
+        if (tryHold(w, ctx, e, dest, ctx.nm.modelRanks.block > 0)) {
           e.d = line;
-          e.nodeDone = true;
           continue;
         }
       }
@@ -985,11 +987,6 @@ function moveEnemies(w: DefWorld, geo: LevelGeo, ctx: Ctx, dt: number): void {
     const over = e.d - leg.len;
     e.d = leg.len;
     const k = e.leg + 1;
-    const ri = route.wr[k];
-    if (!e.nodeDone) {
-      e.nodeDone = true;
-      if (ri >= 0 && tryHold(w, ctx, e, ri)) continue;
-    }
     if (k >= route.nodes.length - 1) {
       leak(w, ctx, e);
       continue;
@@ -1023,7 +1020,8 @@ function tryHold(w: DefWorld, ctx: Ctx, e: Enemy, ri: number, forward = false): 
     e.holdBy = key;
     e.v = 0;
     ctx.held.set(key, held + 1);
-    emit(w, { type: 'held', uid: e.uid, region: reg.id, site: si, forward });
+    const route = geoOf(w).routes[e.route];
+    emit(w, { type: 'held', uid: e.uid, region: reg.id, site: si, forward, line: checkpointKey(route.nodes[e.leg], route.nodes[e.leg + 1]) });
     return true;
   }
   return false;
@@ -1035,8 +1033,8 @@ export function jamPulse(w: DefWorld, ctx: Ctx | null, at: Vec, range: number, s
   const c = ctx ?? baseCtx(w, geoOf(w));
   const cosR = cosDeg(range);
   const list = c.fac
-    .filter((ref) => ref.ok && ref.f.kind !== 'recover' && !ref.guarded && dot(ref.v, at) >= cosR)
-    .sort((a, b) => dot(b.v, at) - dot(a.v, at) || a.ri - b.ri || a.si - b.si)
+    .filter((ref) => ref.ok && ref.f.kind !== 'recover' && !ref.guarded && footprintDot(at, ref.v, ref.checkpoints) >= cosR)
+    .sort((a, b) => footprintDot(at, b.v, b.checkpoints) - footprintDot(at, a.v, a.checkpoints) || a.ri - b.ri || a.si - b.si)
     .slice(0, max);
   let n = 0;
   for (const ref of list) {

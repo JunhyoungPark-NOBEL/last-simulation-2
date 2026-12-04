@@ -581,7 +581,7 @@ export interface DefWorld {
 
 export type DefEventBody =
   | { type: 'fire'; region: string; site: number; uid: number; lat: number; lon: number; splash: number; from?: { lat: number; lon: number }; watchSource?: number; thermalFocus?: boolean; support?: true }
-  | { type: 'held'; uid: number; region: string; site: number; forward?: boolean }
+  | { type: 'held'; uid: number; region: string; site: number; forward?: boolean; line?: number }
   | { type: 'kill'; uid: number; enemy: EnemyId; lat: number; lon: number; bounty: number; xp: number; teamwork?: true }
   | { type: 'split'; uid: number; enemy: EnemyId; n: number }
   | { type: 'leak'; uid: number; enemy: EnemyId; region: string; loss: number }

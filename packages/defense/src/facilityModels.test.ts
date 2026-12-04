@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FACILITY_MODELS, build, chooseCombatUpgrade, combatCard, createDefense, ctxOf, defTick, drawCombatOffer, enemyViews,
+  FACILITY_MODELS, build, checkpointDistance, chooseCombatUpgrade, combatCard, createDefense, ctxOf, defTick, drawCombatOffer, enemyViews,
   facilityModel, levelGeo, modelCardChange, modelLevel, siteOptions, spawnEnemy, upgrade,
 } from './index';
 import type { CombatUpgradeId, FacilityModels, FacilityModelId, ModelRole } from './index';
@@ -177,7 +177,7 @@ describe('장착한 시설과 전투 레벨 카드', () => {
     expect(modelLevel({...w.cfg.bonus, models:{detect:'drone'}},'detect',1,0).range).toBeGreaterThan(radar.range);
     function block(id: string, kind: 'swarm'|'agent', count: number) {
       const {w, edge} = field({block:id}, 'block');
-      for (let i=0;i<count;i++) spawnEnemy(w,kind,0,{d:edge-.001});
+      for (let i=0;i<count;i++) spawnEnemy(w,kind,0,{d:checkpointDistance(edge, 0)-.001});
       defTick(w);
       const countHeld = w.events.filter(e=>e.type==='held').length;
       const held = enemyViews(w).filter(e => e.held);

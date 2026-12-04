@@ -422,6 +422,11 @@ export function drawEnemy(
       c.fill();
       c.lineWidth = 1;
       c.stroke();
+      // The leading cell has a distinct nucleus even when several swarms overlap.
+      c.fillStyle = dark;
+      c.beginPath();
+      c.arc(x + Math.cos(spin * 1.4) * r * .55, y + Math.sin(spin * 1.4) * r * .55, r * .24, 0, TAU);
+      c.fill();
       return;
     }
     case 'silent': {
@@ -436,6 +441,10 @@ export function drawEnemy(
       c.strokeStyle = body;
       c.stroke();
       c.setLineDash([]);
+      c.fillStyle = dark;
+      c.beginPath();
+      c.ellipse(x + ca * r * .14, y + sa * r * .14, r * .44, r * .25, ang, 0, TAU);
+      c.fill();
       return;
     }
     case 'variant': {
@@ -569,6 +578,8 @@ export function drawEnemy(
       c.fillRect(x - q, y - q, q * 2, q * 2);
       c.lineWidth = 1;
       c.strokeRect(x - q, y - q, q * 2, q * 2);
+      c.fillStyle = dark;
+      c.fillRect(x - q * .58, y - q * .25, q * 1.16, Math.max(1.2, q * .44));
       return;
     }
     case 'sleeper': {
