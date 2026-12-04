@@ -58,7 +58,8 @@ describe('뒤로 가기 표시', () => {
     expect(count('components/VulnerabilityCollection.tsx', 'data-back="close"')).toBe(1);
     expect(count('screens/Armory.tsx', 'data-back="step"')).toBe(1);
     expect(count('screens/Supply.tsx', 'data-back="close"')).toBe(2);
-    expect(count('screens/Setup.tsx', '<ModeGuideButton')).toBe(2);
+    expect(count('components/Lobby.tsx', '<ModeGuideButton')).toBeGreaterThan(0);
+    expect(count('screens/Setup.tsx', '<ModeGuideButton')).toBe(0);
     expect(count('components/ModeGuide.tsx', 'data-back="close"')).toBe(1);
     // 살아남기: 지은 시설 창 · 수호자 옮기기 안내 · 멈춤 창의 닫기, 멈춤 창 확인 물음의 「취소」, 자리 메뉴, 결과 창의 「레벨 목록」
     expect(count('screens/Defense.tsx', 'data-back="close"')).toBe(3);

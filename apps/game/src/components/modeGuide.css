@@ -1,6 +1,7 @@
 .mode-guide-button {
-  display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0;
-  border: 0; border-radius: 50%; background: transparent; color: var(--ink-70);
+  display: inline-flex; align-items: center; justify-content: center; flex: none; gap: 6px;
+  min-height: 44px; padding: 0 9px; border-radius: 8px; color: var(--ink-70);
+  font-size: 13px; font-weight: 700;
 }
 .mode-guide-button:hover, .mode-guide-button:focus-visible { background: var(--ink-08); color: var(--ink); }
 .guide-scrim { z-index: 65; }

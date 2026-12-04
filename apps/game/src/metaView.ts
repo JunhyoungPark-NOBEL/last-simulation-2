@@ -15,7 +15,7 @@ import {
   claimCollection,
   collectionStatus,
   costLines,
-  defenseRewardPreview,
+  defenseStageLoot,
   dismantle,
   equip,
   gearMain,
@@ -260,8 +260,8 @@ export interface MetaPort {
   /** 닿은 모음 보상을 모두 받는다 */
   claimCollection(): Done<{ rewards: RewardLine[] }>;
   alerts(): MetaAlerts;
-  /** 살아남기 레벨에서 아직 받지 않은 다음 별 보상 (다 받았으면 null) */
-  levelReward(level: LevelDef, hard: boolean): RewardLine[] | null;
+  /** 다음 별 목표를 달성했을 때 받는 보상. 이미 세 별이면 같은 성적으로 다시 깼을 때의 보상. */
+  levelReward(level: LevelDef, hard: boolean): ReturnType<typeof defenseStageLoot>;
 }
 
 const PURSES: Record<Tab, CurrencyId[]> = {
@@ -363,17 +363,13 @@ const port: MetaPort = {
     });
   },
   levelReward: (level, hard) =>
-    cached(`reward:${level.id}:${hard ? 'h' : 'n'}`, (s) => {
-      const p = defenseRewardPreview(s, {
-        levelId: level.id,
-        chapter: level.chapter,
-        index: level.index,
-        hard,
-        chapterLevels: CHAPTERS[level.chapter - 1]?.levels.length,
-      });
-      const next = p.stars.find((x) => !x.claimed && x.rewards.length > 0);
-      return next ? next.rewards : null;
-    }),
+    cached(`reward:${level.id}:${hard ? 'h' : 'n'}`, (s) => defenseStageLoot(s, {
+      levelId: level.id,
+      chapter: level.chapter,
+      index: level.index,
+      hard,
+      chapterLevels: CHAPTERS[level.chapter - 1]?.levels.length,
+    })),
 };
 
 export function metaPort(): MetaPort {

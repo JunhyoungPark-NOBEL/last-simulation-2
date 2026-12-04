@@ -23,7 +23,7 @@ import { addShards, charFamily, charName, grantChar, grantGear, label } from './
 import { nextInt } from './rng';
 import { advancedFundKey, advancedPrep, defenseFundKey, defenseStageFund, designStageFund, pendingDesignFund } from './clearFunds';
 import { awardPlayerXp, defenseXp, designXp, PLAYER_MAX_XP } from './player';
-import { add, clone, fail } from './state';
+import { add, charState, clone, fail } from './state';
 import { gradeName } from './text';
 import type { CharId, Cmd, CurrencyId, DefenseResult, DestroyResult, GradeIndex, MetaState, RewardLine } from './types';
 
@@ -304,6 +304,39 @@ export interface DefensePreview {
   win: RewardLine[];
   chests: { at: number; claimed: boolean; rewards: RewardLine[] }[];
   chapterStars: number;
+}
+
+/** 선택 화면의 다음 별 목표. 실제 지급 함수를 복사본에 적용해 장 상자와 중복 인물 전환까지 반영한다. */
+export function defenseStageLoot(s: MetaState, q: Pick<DefenseResult, 'levelId' | 'chapter' | 'index' | 'hard' | 'chapterLevels'>) {
+  const key = `${q.hard ? 'h' : 'n'}:${q.levelId}`;
+  const best = s.stars[key]?.s ?? 0;
+  const stars = [1, 2, 3].find(k => k > best && !s.claimed[`def:${key}:s${k}`]) ?? 3;
+  const result = grantDefenseResult(s, { ...q, win: true, stars });
+  const rewards: RewardLine[] = [];
+  if (!result.ok) return { stars, rewards };
+
+  const after = result.state;
+  const reason = '승리 보상';
+  for (const id of ['premium', 'ticket', 'special', 'funds', 'plans', 'notes'] as const) {
+    const n = id === 'premium' ? after.shop.premium.bonus - s.shop.premium.bonus : after.wallet[id] - s.wallet[id];
+    if (n > 0) rewards.push(specLine({ t: 'cur', id, n }, reason, false));
+  }
+  const characters = new Set<CharId>();
+  for (const line of result.rewards) {
+    if (line.kind === 'experience') rewards.push(line);
+    if (line.family === 'gear' && line.grade !== undefined) {
+      // 무작위 장비의 등급만 공개한다.
+      rewards.push(specLine({ t: 'gear', grade: line.grade }, reason, false));
+    }
+    if (line.family === 'scientist' || line.family === 'leader') characters.add(line.id as CharId);
+  }
+  for (const id of characters) {
+    const before = charState(s, id);
+    const next = charState(after, id);
+    if (next.owned && !before.owned) rewards.push(specLine({ t: 'char', id }, reason, false));
+    if (next.shards > before.shards) rewards.push(specLine({ t: 'shard', id, n: next.shards - before.shards }, reason, false));
+  }
+  return { stars, rewards };
 }
 
 /** 레벨 고르는 화면의 보상 미리 보기 */

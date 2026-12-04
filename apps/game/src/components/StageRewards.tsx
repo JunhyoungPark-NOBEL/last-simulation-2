@@ -10,9 +10,11 @@ import { Icon } from './Icons';
 import { ShopGoodsArt } from './ShopGoodsArt';
 import { VulnerabilityArt } from './VulnerabilityArt';
 
-function RewardTile({ art, name, amount, kind }: { art: ReactNode; name: string; amount: string; kind: string }) {
+export function RewardTile({ art, name, amount, kind, condition }: {
+  art: ReactNode; name: string; amount: string; kind: string; condition?: string;
+}) {
   const label = `${t(name)} · ${t(amount)}`;
-  return <li className={`stage-prize prize-${kind}`} title={label}>
+  return <li className={`stage-prize prize-${kind}`} title={condition ? `${t(condition)} · ${label}` : label}>
     <div className="stage-prize-face" role="img" aria-label={label}>
       <div className="stage-prize-icon" aria-hidden="true">{art}</div>
       <b aria-hidden="true">{amount}</b>

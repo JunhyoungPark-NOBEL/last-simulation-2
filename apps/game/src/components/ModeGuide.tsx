@@ -1,22 +1,23 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { Family, Outcome } from '@lr/sim-core';
+import type { Family, Outcome, StageDef } from '@lr/sim-core';
 import { AGENCY_LOST, AI_TUNE } from '@lr/sim-core';
-import { content, FAMILY_BLURB, FAMILY_NAME, OUTCOME_NAME } from '@lr/content';
+import { FAMILY_BLURB, FAMILY_NAME, OUTCOME_NAME } from '@lr/content';
 import { CHAPTERS } from '@lr/defense';
+import type { LevelDef } from '@lr/defense';
 import { designLessons } from '../designLessons';
 import { cardLesson } from '../cardGuide';
 import { stageUnlocked } from '../codex';
 import { defenseGuidePages } from '../defenseGuide';
-import { isOpen, selectedLevel } from '../defenseStore';
-import { S } from '../session';
+import { isOpen, selectLevel } from '../defenseStore';
+import { S, selectStage } from '../session';
 import { guideGoal, startDefenseTutorial, startTutorial } from '../tutorial';
 import { Icon } from './Icons';
 import { useDialogKeys } from './ShopDialog';
 import { useLocale } from '../i18n/locale';
 import './modeGuide.css';
 
-type Guide = Family | 'survive';
+type GuideTarget = { mode: 'destroy'; stage: StageDef } | { mode: 'survive'; level: LevelDef };
 interface Page {
   label: string;
   picture: string;
@@ -65,31 +66,38 @@ function designPages(guide: Family, goal: Outcome): Page[] {
   ];
 }
 
-function GuideSheet({ guide, close }: { guide: Guide; close: () => void }) {
+function GuideSheet({ target, close }: { target: GuideTarget; close: () => void }) {
   const locale = useLocale();
   const [i, setIndex] = useState(0);
   const [error, setError] = useState('');
   const ref = useDialogKeys<HTMLElement>(close);
-  const stage = content.stages.find(s => s.id === S.cfg.stage);
-  const level = selectedLevel();
-  const pages: Page[] = guide === 'survive' ? defenseGuidePages(level) : designPages(guide, stage?.goal ?? 'catastrophe');
+  const level = target.mode === 'survive' ? target.level : null;
+  const chapter = level && CHAPTERS[level.chapter - 1];
+  const pages: Page[] = target.mode === 'survive' ? defenseGuidePages(target.level) : designPages(target.stage.family, target.stage.goal);
+  const intro = target.mode === 'survive' ? CHAPTERS[target.level.chapter - 1].line : FAMILY_BLURB[target.stage.family];
   const page = pages[i];
   const imageFile = page.picture + '.webp';
   const source = pictures[`./guide-pictures/${locale}/${imageFile}`] ?? pictures['./guide-pictures/' + imageFile];
-  const locked = guide === 'survive' ? !isOpen(level.id) : !!stage && !stageUnlocked(stage.id);
+  const locked = target.mode === 'survive' ? !isOpen(target.level.id) : !stageUnlocked(target.stage.id);
   const practice = () => {
-    if (guide === 'survive') {
+    if (locked) return;
+    if (target.mode === 'survive') {
+      selectLevel(target.level.id);
       if (!startDefenseTutorial()) { setError('앞 레벨을 깨면 이곳에서 연습할 수 있어요.'); return; }
+    } else {
+      selectStage(target.stage.id);
+      if (!startTutorial()) { setError(S.error || '스테이지를 열지 못했어요.'); return; }
     }
-    else if (!startTutorial()) { setError(S.error || '스테이지를 열지 못했어요.'); return; }
     close();
   };
-  const title = (guide === 'survive' ? '살아남기' : FAMILY_NAME[guide]) + ' 튜토리얼';
+  const title = (target.mode === 'survive' ? '살아남기' : FAMILY_NAME[target.stage.family]) + ' 튜토리얼';
   return <div className="scrim guide-scrim" onClick={close}>
     <section className="sheet sheet-center mode-guide" role="dialog" aria-label={title} aria-modal="true" tabIndex={-1}
       ref={ref} onClick={e => e.stopPropagation()}>
       <header className="sheet-head"><div><h2>{title}</h2>
-        {guide === 'survive' && <span className="guide-context">{level.chapter}장 {CHAPTERS[level.chapter - 1].name} · {level.chapter}-{String(level.index).padStart(2, '0')} {level.name}</span>}
+        <span className="guide-context">{level && chapter
+          ? <>{level.chapter}장 {chapter.name} · {level.chapter}-{String(level.index).padStart(2, '0')} {level.name}</>
+          : target.mode === 'destroy' && <>{target.stage.order}. {target.stage.title}</>}</span>
       </div><button className="icon-btn" onClick={close} aria-label="닫기" data-back="close"><Icon name="close" /></button></header>
       <div className="guide-tabs" role="group" aria-label="그림 도움말">
         {pages.map((p, index) => <button key={p.label} aria-pressed={index === i} onClick={() => setIndex(index)}>{p.label}</button>)}
@@ -98,27 +106,27 @@ function GuideSheet({ guide, close }: { guide: Guide; close: () => void }) {
         <figure><img className={'guide-picture' + (page.picture.endsWith('-effect') || page.picture === 'survive-field' ? ' effect-picture' : '')} src={source} alt={page.alt} width="390" height="178" />
           {page.caption && <figcaption>{page.caption}</figcaption>}
         </figure>
-        <h3>{page.title}</h3><p>{i === 0 && <>{guide === 'survive' ? CHAPTERS[level.chapter - 1].line : FAMILY_BLURB[guide]} </>}{page.text}</p>
+        <h3>{page.title}</h3><p>{i === 0 && <>{intro} </>}{page.text}</p>
         {page.detail && <details className="guide-detail"><summary>{page.detail.label}</summary><p>{page.detail.text}</p></details>}
       </div>
       {error && <p className="guide-error" role="alert">{error}</p>}
       <footer className="guide-actions">
         {i < pages.length - 1 && <button className="btn" onClick={() => setIndex(i + 1)}>다음 그림 <Icon name="chevron" size={14} /></button>}
         <button className="btn primary" onClick={practice} disabled={locked}><Icon name="play" size={15} />
-          {locked ? (guide === 'survive' ? '앞 레벨을 깨면 열려요' : '앞 스테이지를 깨면 열려요') : '게임에서 따라하기'}</button>
+          {locked ? (target.mode === 'survive' ? '앞 레벨을 깨면 열려요' : '앞 스테이지를 깨면 열려요') : '게임에서 따라하기'}</button>
       </footer>
     </section>
   </div>;
 }
 
-export function ModeGuideButton({ mode, family = 'bio' }: { mode: 'destroy' | 'survive'; family?: Family }) {
-  const [open, setOpen] = useState(false);
-  const guide = mode === 'survive' ? mode : family;
+export function ModeGuideButton({ target }: { target: GuideTarget }) {
+  const [open, setOpen] = useState<GuideTarget | null>(null);
+  const name = target.mode === 'survive' ? CHAPTERS[target.level.chapter - 1].name : FAMILY_NAME[target.stage.family];
   return <>
-    <button className="mode-guide-button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}
-      title="튜토리얼" aria-label={(mode === 'survive' ? '살아남기' : FAMILY_NAME[family]) + ' 튜토리얼'}>
-      <Icon name="help" size={22} />
+    <button className="mode-guide-button" onClick={() => setOpen(target)} aria-haspopup="dialog" aria-expanded={!!open}
+      aria-label={name + ' 튜토리얼'}>
+      <Icon name="help" size={17} /><span>튜토리얼</span>
     </button>
-    {open && createPortal(<GuideSheet key={guide} guide={guide} close={() => setOpen(false)} />, document.body)}
+    {open && createPortal(<GuideSheet target={open} close={() => setOpen(null)} />, document.body)}
   </>;
 }

@@ -30,6 +30,7 @@ import {
   computeBonus,
   createMeta,
   defenseRewardPreview,
+  defenseStageLoot,
   designRewardPreview,
   dismantle,
   effectiveRates,
@@ -773,6 +774,35 @@ describe('보상: 방어선', () => {
     expect(hardFirst.state.shop.premium.bonus).toBe(80);
     expect(ok(grantDestroyResult(hardFirst.state, stage)).state.shop.premium.bonus).toBe(80);
     expect(ok(grantDestroyResult(fresh(), { ...stage, prep: 'fortress', cleared: false })).state.shop.premium.bonus).toBe(0);
+  });
+  it('살아남기 보상 미리보기는 장 상자와 중복 조각을 합산하고 다음 목표의 지급량만 표시한다', () => {
+    let state = fresh();
+    for (let i = 1; i < 10; i++) {
+      state = ok(grantDefenseResult(state, lv(`c1-${String(i).padStart(2, '0')}`, 1))).state;
+    }
+    state.ldr.disasterChief.owned = true;
+    state.ldr.disasterChief.stars = 1;
+    const boss = lv('c1-10', 1);
+    const snapshot = JSON.stringify(state);
+    const { stars, rewards } = defenseStageLoot(state, boss);
+    expect(stars).toBe(1);
+    expect(JSON.stringify(state)).toBe(snapshot);
+    const paid = ok(grantDefenseResult(state, boss)).state;
+    expect(rewards.find(r => r.id === 'premium')?.amount).toBe(paid.shop.premium.bonus - state.shop.premium.bonus);
+    expect(rewards.find(r => r.id === 'ticket')?.amount).toBe(paid.wallet.ticket - state.wallet.ticket);
+    expect(rewards.find(r => r.id === 'disasterChief')).toMatchObject({ kind: 'shard', amount: paid.ldr.disasterChief.shards - state.ldr.disasterChief.shards });
+    const next = defenseStageLoot(paid, boss);
+    expect(next.stars).toBe(2);
+    expect(next.rewards.some(r => r.id === 'premium' || r.id === 'disasterChief')).toBe(false);
+    const again = defenseStageLoot(paid, { ...boss, hard: true });
+    expect(again.stars).toBe(1);
+    expect(again.rewards.some(r => r.id === 'premium')).toBe(true);
+    const done = ok(grantDefenseResult(paid, { ...boss, stars: 3 })).state;
+    const replay = defenseStageLoot({ ...done, playerXp: PLAYER_MAX_XP }, boss);
+    expect(replay.stars).toBe(3);
+    expect(replay.rewards.map(r => r.id)).toEqual(['funds', 'plans']);
+    const mid = defenseStageLoot(fresh(), lv('c1-05', 1));
+    expect(mid.rewards.find(r => r.family === 'gear')).toMatchObject({ id: 'random', grade: 2 });
   });
   it('스테이지 보상 미리보기에서 이미 받은 첫 승리 보너스와 만렙 경험치를 제외한다', () => {
     const run = { stageId: 'bio-1', prep: 'complacent' as const, band: 'D' as const, cleared: true };

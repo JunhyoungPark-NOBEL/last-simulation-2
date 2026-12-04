@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { geoOrthographic, geoPath } from 'd3-geo';
-import { CHAPTERS } from '@lr/defense';
+import { CHAPTERS, LEVEL } from '@lr/defense';
 import { FAMILY_NAME } from '@lr/content';
 import { num, playerProgress } from '@lr/meta';
 import type { Family } from '@lr/sim-core';
-import { familyStages, frontierStage, stageCleared } from '../codex';
-import { chapterOpen, chapterStars, frontierLevel, selectedLevel, selectLevel } from '../defenseStore';
+import { familyStages, frontierStage, stageCleared, stageUnlocked } from '../codex';
+import { chapterOpen, chapterStars, frontierLevel, isOpen, selectedLevel, selectLevel } from '../defenseStore';
 import { getMeta } from '../metaStore';
 import { metaPort } from '../metaView';
 import { S, openCategories, openStages, selectStage } from '../session';
@@ -13,9 +13,21 @@ import { vulnerabilityCollection } from '../vulnerabilityCollection';
 import { Icon } from './Icons';
 import { atlasLand } from './atlasLand';
 import { ScenarioArt } from './ScenarioArt';
+import { ModeGuideButton } from './ModeGuide';
 import './lobby.css';
 
 const families: Family[] = ['bio', 'ai', 'war'];
+const scenarioCaptions = {
+  bio: 'AI의 도움으로 만든 병원체가 퍼집니다.',
+  ai: '인류가 의지하던 AI가 통제를 벗어납니다.',
+  war: 'AI의 오경보가 두 진영을 핵 위기로 몰아갑니다.',
+};
+const defenseCaptions = {
+  bio: '도시로 번지는 감염을 막으세요.',
+  ai: '통제를 벗어난 AI로부터 도시를 지키세요.',
+  war: '전쟁에 휘말린 도시의 방어선을 지키세요.',
+  mixed: '감염과 AI 반란, 전쟁이 함께 닥쳐옵니다.',
+};
 const rankLand = geoPath(geoOrthographic().rotate([-60, -25]).translate([20, 20]).scale(12))(atlasLand) ?? '';
 
 function RankInsignia({ level, max }: { level: number; max: number }) {
@@ -63,31 +75,33 @@ export function LobbyCategories() {
   const survival = S.mode === 'survive';
   const cards = survival ? CHAPTERS.map(ch => {
     const stars = chapterStars(ch.n);
+    const current = selectedLevel();
+    const level = current.chapter === ch.n && isOpen(current.id) ? current : frontierLevel(ch.n) ?? LEVEL[ch.levels[0]];
     return { id: ch.id, family: ch.family, name: ch.name, n: ch.n, count: stars.got, max: stars.max, locked: !chapterOpen(ch.n),
-      choose: () => {
-        const current = selectedLevel();
-        const dest = current.chapter === ch.n ? current : frontierLevel(ch.n);
-        if (dest) { selectLevel(dest.id); openStages('survive'); }
-      } };
+      caption: defenseCaptions[ch.family], guide: { mode: 'survive' as const, level },
+      choose: () => { selectLevel(level.id); openStages('survive'); } };
   }) : families.map(f => {
     const stages = familyStages(f);
+    const stage = stages.find(s => s.id === S.cfg.stage && stageUnlocked(s.id)) ?? frontierStage(f) ?? stages[0];
     return { id: f, family: f, name: FAMILY_NAME[f], n: 0, count: stages.filter(s => stageCleared(s.id)).length, max: stages.length, locked: false,
-      choose: () => {
-        if (S.cfg.family !== f || !stages.some(s => s.id === S.cfg.stage)) selectStage((frontierStage(f) ?? stages[0]).id);
-        openStages('destroy');
-      } };
+      caption: scenarioCaptions[f], guide: { mode: 'destroy' as const, stage },
+      choose: () => { if (S.cfg.stage !== stage.id) selectStage(stage.id); openStages('destroy'); } };
   });
   const track = useRef<HTMLDivElement>(null);
   const mouseDrag = useRef<{ x: number; left: number; index: number; moved: boolean } | null>(null);
   const afterDrag = useRef(false);
   const [index, setIndex] = useState(() => Math.max(0, cards.findIndex(c => survival ? c.n === selectedLevel().chapter : c.family === S.cfg.family)));
   const active = useRef(index);
+  const scrollingTo = useRef<number | null>(null);
   function moveTo(i: number, smooth: boolean) {
     const el = track.current;
     const card = el?.children[i] as HTMLElement | undefined;
     if (!el || !card) return;
-    el.scrollTo({ left: card.offsetLeft - (el.clientWidth - card.offsetWidth) / 2,
-      behavior: smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
+    const animate = smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    scrollingTo.current = animate ? i : null;
+    active.current = i;
+    setIndex(i);
+    el.scrollTo({ left: card.offsetLeft - (el.clientWidth - card.offsetWidth) / 2, behavior: animate ? 'smooth' : 'instant' });
   }
   useLayoutEffect(() => {
     const el = track.current;
@@ -105,12 +119,20 @@ export function LobbyCategories() {
       const card = child as HTMLElement;
       return mid < card.offsetLeft + card.offsetWidth + 7;
     });
-    if (i >= 0) { active.current = i; setIndex(i); }
+    if (i < 0 || (scrollingTo.current !== null && i !== scrollingTo.current)) return;
+    scrollingTo.current = null;
+    active.current = i;
+    setIndex(i);
   }
   return <section className="lobby-categories">
-    <h1>{survival ? '장 선택' : '시나리오 선택'}</h1>
+    <header className="category-heading">
+      <h1>{survival ? '장 선택' : '시나리오 선택'}</h1>
+      <ModeGuideButton target={cards[index].guide} />
+    </header>
     <div className="category-track" ref={track} onScroll={onScroll} aria-label={survival ? '장 선택' : '시나리오 선택'}
+      onWheel={() => { scrollingTo.current = null; }}
       onPointerDown={e => {
+        scrollingTo.current = null;
         afterDrag.current = false;
         if (e.pointerType === 'mouse' && e.button === 0) {
           mouseDrag.current = { x: e.clientX, left: e.currentTarget.scrollLeft, index, moved: false };
@@ -148,9 +170,12 @@ export function LobbyCategories() {
         <ScenarioArt family={card.family} guard={survival} />
         <span className="category-foot"><span className="category-info">
           {survival && <small>{card.n}장</small>}<strong>{card.name}</strong>
+          <span className="category-caption">{card.caption}</span>
+        </span><span className="category-actions">
           <span className="category-progress">{card.locked ? <><Icon name="lock" size={14} /> 잠김</> :
             <><Icon name={survival ? 'star' : 'flag'} size={14} /> {card.count} / {card.max}</>}</span>
-        </span><span className="category-enter">{survival ? '레벨 선택' : '스테이지 선택'} <Icon name="chevron" size={16} /></span></span>
+          <span className="category-enter">{survival ? '레벨 선택' : '스테이지 선택'} <Icon name="chevron" size={16} /></span>
+        </span></span>
       </button>)}
     </div>
     <nav className="category-nav" aria-label={survival ? '장 고르기' : '시나리오 고르기'}>

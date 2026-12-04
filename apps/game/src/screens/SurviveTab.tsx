@@ -1,10 +1,16 @@
 
-import { CHAPTERS } from '@lr/defense';
+import { useEffect, useRef, useState } from 'react';
+import { CHAPTERS, LEVEL } from '@lr/defense';
 import type { ChapterDef, LevelDef } from '@lr/defense';
+import { num } from '@lr/meta';
+import type { RewardLine } from '@lr/meta';
+import { displayNumber } from '../i18n/locale';
 
 import { Glyph } from '../components/Glyphs';
 import { Icon } from '../components/Icons';
-import { RewardList } from '../components/RewardList';
+import { RewardTile } from '../components/StageRewards';
+import { CurrencyIcon } from '../components/ShopGoodsArt';
+import { Art } from '../components/ItemArt';
 import { StageCover } from '../components/ScenarioArt';
 import { StageChain } from '../components/StageChain';
 import type { ChainNode } from '../components/StageChain';
@@ -52,10 +58,10 @@ export function SurviveTab() {
   return (
     <div className={`dtab stab2 ${fam(ch.family)}${hard ? ' hard' : ''}`}>
       <div className="dtab-body">
-        <StageCover family={ch.family} guard title={`${ch.n}장 ${ch.name}`} />
+        <StageCover level={level} />
         <div className="dtab-side">
           <StageChain nodes={nodes} selected={level.id} frontier={frontier?.id ?? null} onPick={selectLevel} maxCols={4} label={`${ch.n}장 레벨`} />
-          <LevelInfo level={level} hard={hard} />
+          <LevelInfo key={level.id} level={level} hard={hard} />
         </div>
       </div>
       <LevelDock level={level} hard={hard} />
@@ -74,15 +80,38 @@ function StarRow({ n, label }: { n: number; label?: string }) {
   );
 }
 
+function PrizeArt({ reward }: { reward: RewardLine }) {
+  if (reward.kind === 'currency') return <CurrencyIcon id={reward.id} glyph={reward.icon} size={28} />;
+  if (reward.kind === 'experience') return <Icon name="star" size={27} />;
+  return <span className={`survival-prize-art gr-${reward.grade ?? 0}`}>
+    <Art id={reward.id} icon={reward.icon} size={28} />
+    {reward.kind === 'shard' && <i><Glyph name="shard" size={12}/></i>}
+  </span>;
+}
+
 /** 고른 레벨: 이름 · 웨이브 · 한 줄 설명 · 난이도 */
 function LevelInfo({ level, hard }: { level: LevelDef; hard: boolean }) {
   const rec = levelRec(level.id);
   const hardOpen = isHardOpen(level.id);
   const got = hard ? (rec?.hard ?? 0) : (rec?.stars ?? 0);
-  // 아직 받지 않은 다음 별 보상 (첫 클리어 · ★2 · ★3)
-  const reward = metaPort().levelReward(level, hard);
+  const { stars, rewards } = metaPort().levelReward(level, hard);
+  const [notice, setNotice] = useState('');
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const pick = (wantHard: boolean) => {
+    window.clearTimeout(timer.current);
+    if (wantHard && !hardOpen) {
+      const last = LEVEL[level.hardUnlock];
+      setNotice(`보통 ${last.chapter}장 마지막 스테이지(${last.chapter}-${last.index})를 깨면 열립니다.`);
+      timer.current = window.setTimeout(() => setNotice(''), 3400);
+      return;
+    }
+    setNotice('');
+    setHardOn(wantHard);
+  };
+  const rewardLabel = `별 ${stars}개로 클리어할 때 받는 보상`;
   return (
-    <section className={`sbar ${fam(level.family)}`} aria-live="polite">
+    <section className={`sbar ${fam(level.family)}`}>
       <header className="sbar-head">
         <span className="sbar-no" aria-hidden="true">
           {level.index}
@@ -96,28 +125,21 @@ function LevelInfo({ level, hard }: { level: LevelDef; hard: boolean }) {
         <StarRow n={got} label={`${hard ? '어려움' : '보통'} 최고 별 ${got}개`} />
       </header>
       <p className="sbar-concept">{level.line}</p>
-      <div className="seg mode-seg" role="group" aria-label="난이도">
-        <button className={!hard ? 'on' : ''} aria-pressed={!hard} onClick={() => setHardOn(false)}>
-          보통
-        </button>
-        <button className={hard ? 'on' : ''} aria-pressed={hard} disabled={!hardOpen} onClick={() => setHardOn(true)}>
-          {!hardOpen && <Icon name="lock" size={14} />}
-          어려움
-        </button>
+      <div className="prep-picker">
+        <div className="seg mode-seg" role="group" aria-label="난이도">
+          <button className={!hard ? 'on' : ''} aria-pressed={!hard} onClick={() => pick(false)}>보통</button>
+          <button className={hard ? 'on' : ''} aria-pressed={hard} aria-disabled={!hardOpen || undefined} onClick={() => pick(true)}>
+            {!hardOpen && <Icon name="lock" size={14} />}어려움
+          </button>
+        </div>
+        <div role="status" aria-live="polite" aria-atomic="true" className="prep-feedback">
+          {notice && <div className="prep-notice"><Icon name="lock" size={17} /><span>{notice}</span></div>}
+        </div>
       </div>
-      <p className="sbar-note">
-        {!hardOpen
-          ? '이 장의 마지막 레벨을 깨면 어려움이 열립니다.'
-          : hard
-            ? '어려움에서는 위협이 더 강하고 예산이 적어요. 이기면 연구비를 더 받고, 첫 승리에는 기금도 받아요.'
-            : '신뢰를 많이 지킬수록 별을 더 받습니다.'}
-      </p>
-      {reward && (
-        <p className="lv-reward">
-          <small>{reward[0].reason}</small>
-          <RewardList lines={reward} inline title={`${reward[0].reason} 보상`} />
-        </p>
-      )}
+      <section className="stage-loot survival-loot" aria-label={rewardLabel} title={rewardLabel}>
+        <ul>{rewards.map(r => <RewardTile key={`${r.kind}-${r.id}`} art={<PrizeArt reward={r}/>} condition={rewardLabel}
+          kind={r.kind === 'experience' ? 'xp' : r.id} name={r.name} amount={`×${displayNumber(num(r.amount))}`} />)}</ul>
+      </section>
     </section>
   );
 }

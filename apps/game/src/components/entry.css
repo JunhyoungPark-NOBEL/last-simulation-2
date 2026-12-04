@@ -9,14 +9,7 @@
 .observatory-globe { position:relative; height:100%; width:100%; }
 .observatory-globe .scn-art { position:absolute; inset:0; }
 .observatory-globe canvas { display:block; }
-/* The projection is centered at (50%, 52%) with a radius of 43% of the square. */
-.entry-scan { position:absolute; inset:9% 7% 5%; border-radius:50%; overflow:hidden; }
-.entry-scan i { display:none; }
-.simulation-entry.entering .entry-scan i {
-  display:block; position:absolute; inset:0; transform:translateY(-100%);
-  background:linear-gradient(to bottom, transparent 89%, #92e1dc22 97%, #b8eeea65 99.5%, #c4fffa92);
-  animation:entry-scan var(--scan-time) ease-in-out both;
-}
+.entry-scan { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 .simulation-entry .entry-settings { position:absolute; z-index:2; top:max(12px,var(--sat)); right:max(12px,var(--sar)); color:var(--ink-70); }
 .simulation-entry .entry-copy { display:grid; justify-items:center; text-align:center; gap:clamp(13px,3svh,30px); margin-top:clamp(10px,2svh,25px); }
 .simulation-entry h1 {
@@ -33,8 +26,7 @@
 .entry-launch:focus-visible { outline-offset:2px; }
 .entry-launch:active { color:var(--ink); }
 .simulation-entry.entering .entry-window,.simulation-entry.entering .entry-copy { animation:entry-transfer var(--scan-time) linear both; }
-@keyframes entry-scan { 0% { transform:translateY(-99%); } 82%,100% { transform:translateY(3%); opacity:0; } 68% { opacity:1; } }
-@keyframes entry-transfer { 0%,78% { opacity:1; } 100% { opacity:.2; } }
+@keyframes entry-transfer { 0%,89% { opacity:1; } 100% { opacity:.3; } }
 @media(min-aspect-ratio:5/4) {
   .simulation-entry { grid-template-columns:auto auto; justify-content:center; align-items:center; gap:clamp(16px,4vw,76px); }
   .simulation-entry .entry-window { grid-column:2; grid-row:1; width:min(47vw,85svh,720px); }
@@ -44,5 +36,5 @@
 }
 @media(prefers-reduced-motion:reduce) {
   .simulation-entry.entering .entry-window,.simulation-entry.entering .entry-copy { animation:none; }
-  .simulation-entry.entering .entry-scan i { display:none; }
+  .entry-scan { display:none; }
 }

@@ -1,5 +1,6 @@
 import { bell, live, noise, tone } from './engine';
 import type { Bus, Out } from './engine';
+import { ENTRY_SCAN_MS, SCAN_ARRIVAL } from '../entryTiming';
 
 /**
  * 효과음. 모두 짧고 부드럽게: 누를 때마다 들리는 소리는 귀에 걸리지 않아야 한다.
@@ -107,10 +108,15 @@ const RECIPE: Record<Sfx, Recipe> = {
     tone(b, d, { t: t + 0.02, f: 520, f2: 780, dur: 0.16, gain: 0.04 * k, attack: 0.03 });
   },
   scan: (b, d, t, k) => {
-    // A dry relay click on input and a short return pulse as the sweep reaches the pole.
+    // 입력 릴레이, 판독 중의 낮은 음, 스캔선이 끝에 닿을 때의 응답음.
     noise(b, d, { t, dur: 0.024, gain: 0.045 * k, f: 1350, q: 1.2 });
     tone(b, d, { t, f: 410, dur: 0.045, gain: 0.08 * k, type: 'triangle' });
-    const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.038 : 0.32;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const delay = reduced ? .038 : ENTRY_SCAN_MS * SCAN_ARRIVAL / 1000;
+    if (!reduced) {
+      tone(b, d, { t: t + .09, f: 165, f2: 247, dur: delay - .09, attack: .12, gain: .027 * k });
+      noise(b, d, { t: t + .1, dur: delay - .14, f: 540, f2: 1900, q: 1.2, attack: .13, gain: .014 * k });
+    }
     tone(b, d, { t: t + delay, f: 660, dur: 0.082, attack: 0.009, gain: 0.085 * k });
   },
   close: (b, d, t, k) => {

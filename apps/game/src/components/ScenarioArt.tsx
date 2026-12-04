@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { geoDistance, geoGraticule10, geoInterpolate, geoOrthographic, geoPath } from 'd3-geo';
 import { atlasLand } from './atlasLand';
-import type { Family } from '@lr/sim-core';
+import type { Family, RegionDef, StageDef } from '@lr/sim-core';
 import { content } from '@lr/content';
+import { MAP, type LevelDef } from '@lr/defense';
 import { Settings } from '../settings';
 
 /**
@@ -116,34 +117,32 @@ const MIXED_VIEW = { lon0: 40, lat0: 26 };
 let GUARD_SPOTS: LonLat[] | null = null;
 const guardSpots = (): LonLat[] => (GUARD_SPOTS ??= [...content.regions].sort((a, b) => b.hub - a.hub).slice(0, 9).map((r) => [r.lon, r.lat] as LonLat));
 
-const scenarioCaptions = {
-  bio: 'AI의 도움으로 만든 병원체가 퍼집니다.',
-  ai: '인류가 의지하던 AI가 통제를 벗어납니다.',
-  war: 'AI의 오경보가 두 진영을 핵 위기로 몰아갑니다.',
-};
+/** 살아남기도 첫 웨이브가 실제로 들어오는 길의 출발점을 찍는다. */
+function firstWaveOrigin(level: LevelDef): string {
+  const group = level.waves[0].g.reduce((first, next) => (next[3] ?? 0) < (first[3] ?? 0) ? next : first);
+  const mapRoute = level.routes[group[2]];
+  return MAP[level.map].routes[mapRoute][0];
+}
 
-const defenseCaptions = {
-  bio: '도시로 번지는 감염을 막으세요.',
-  ai: '통제를 벗어난 AI로부터 도시를 지키세요.',
-  war: '전쟁에 휘말린 도시의 방어선을 지키세요.',
-  mixed: '감염과 AI 반란, 전쟁이 함께 닥쳐옵니다.',
-};
-
-export function StageCover({ family, title, guard = false }: { family: Family | 'mixed'; title: string; guard?: boolean }) {
-  const caption = guard || family === 'mixed' ? defenseCaptions[family] : scenarioCaptions[family];
-  return <section className="stage-cover">
-    <ScenarioArt family={family} guard={guard} still />
-    <div className="stage-cover-copy"><h2>{title}</h2><p>{caption}</p></div>
+export function StageCover(props: { stage: StageDef } | { level: LevelDef }) {
+  const selection = 'stage' in props ? props.stage : props.level;
+  const regionId = 'stage' in props ? props.stage.region : firstWaveOrigin(props.level);
+  const focus = content.regions.find(r => r.id === regionId);
+  return <section className="stage-cover" role="img" aria-label={focus && `출발 권역 · ${focus.name}`}>
+    <ScenarioArt family={selection.family} guard={'level' in props} focus={focus} selectionId={selection.id} />
   </section>;
 }
 
-export function ScenarioArt({ family, still = false, guard = false }: {
+export function ScenarioArt({ family, still = false, guard = false, focus, selectionId }: {
   family: ArtKind;
   still?: boolean;
   guard?: boolean;
+  focus?: RegionDef;
+  selectionId?: string;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
+  const lastCenter = useRef<LonLat | null>(null);
   const theme = Settings.theme;
 
   useEffect(() => {
@@ -153,9 +152,15 @@ export function ScenarioArt({ family, still = false, guard = false }: {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const mixed = family === 'mixed';
-    const layers: Family[] = mixed ? ['bio', 'ai', 'war'] : [family];
+    const layers: Family[] = focus ? [] : mixed ? ['bio', 'ai', 'war'] : [family];
     const view = mixed ? MIXED_VIEW : scene(family);
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const origin: LonLat = lastCenter.current ?? [view.lon0 + 20, view.lat0];
+    const destination: LonLat | undefined = focus && [focus.lon, focus.lat];
+    const flight = destination && geoInterpolate(origin, destination);
+    const distance = destination ? geoDistance(origin, destination) : 0;
+    const duration = distance > .001 ? Math.min(1050, 340 + 320 * distance) : 0;
+    const settleTime = duration + 340;
     let w = 0;
     let h = 0;
     let raf = 0;
@@ -174,11 +179,15 @@ export function ScenarioArt({ family, still = false, guard = false }: {
       ctx.clearRect(0, 0, w, h);
       const R = Math.min(w * 0.43, h * 0.46) * (guard ? 0.92 : 1);
       const cx = w / 2;
-      const cy = h * 0.52;
-      const lon = view.lon0 + t * 5;
-      const proj = geoOrthographic().scale(R).translate([cx, cy]).rotate([-lon, -view.lat0, 0]).clipAngle(90).precision(0.6);
+      const cy = h * (destination ? 0.5 : 0.52);
+      const fraction = duration && !motion.matches ? Math.min(1, now / duration) : 1;
+      const eased = fraction * fraction * (3 - 2 * fraction);
+      const center: LonLat = destination && flight
+        ? fraction === 1 ? destination : flight(eased)
+        : [view.lon0 + t * 5, view.lat0];
+      lastCenter.current = center;
+      const proj = geoOrthographic().scale(R).translate([cx, cy]).rotate([-center[0], -center[1], 0]).clipAngle(90).precision(0.6);
       const path = geoPath(proj, ctx);
-      const center: LonLat = [lon, view.lat0];
       const front = (p: LonLat, m = 0.02): boolean => geoDistance(p, center) < Math.PI / 2 - m;
 
       // 갈래 색의 옅은 대기
@@ -346,7 +355,38 @@ export function ScenarioArt({ family, still = false, guard = false }: {
       ctx.lineWidth = 1;
       ctx.stroke();
 
-      if (guard) {
+      if (destination) {
+        // 고정된 권역 점이 지구와 함께 움직이고, 선택한 점의 고리가 중앙에서 닫힌다.
+        const tone = guard ? HUM[theme] : A0;
+        for (const region of content.regions) {
+          const point: LonLat = [region.lon, region.lat];
+          if (region === focus || !front(point)) continue;
+          const xy = proj(point);
+          if (!xy) continue;
+          ctx.beginPath();
+          ctx.arc(xy[0], xy[1], Math.max(1.35, R * .012), 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${T.ink},.46)`;
+          ctx.fill();
+        }
+        const target = proj(destination);
+        if (target && front(destination)) {
+          const [x, y] = target;
+          const r = Math.min(10, Math.max(6, R * .065));
+          const settle = motion.matches ? 1 : Math.max(0, Math.min(1, (now - duration) / (settleTime - duration)));
+          ctx.beginPath();
+          ctx.arc(x, y, r + 5 * (1 - settle), 0, Math.PI * 2);
+          ctx.strokeStyle = `rgba(${tone},.88)`;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x, y, r * .54, 0, Math.PI * 2);
+          ctx.fillStyle = `rgb(${tone})`;
+          ctx.fill();
+          ctx.strokeStyle = theme === 'dark' ? '#f8faf9' : '#fffdfa';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      } else if (guard) {
         // 방어선: 지구를 감싸고 천천히 도는 점선 고리 + 연결이 많은 권역의 시설 표시
         const H = HUM[theme];
         const rr = R * 1.13;
@@ -380,9 +420,9 @@ export function ScenarioArt({ family, still = false, guard = false }: {
     const loop = (now: number): void => {
       clock += lastTime ? now - lastTime : 0;
       lastTime = now;
-      raf = requestAnimationFrame(loop);
+      if (!destination || clock < settleTime) raf = requestAnimationFrame(loop);
       // 초당 30장이면 충분하다 (전지·발열)
-      if (now - lastDraw < 32) return;
+      if (now - lastDraw < 32 && (!destination || clock < settleTime)) return;
       lastDraw = now;
       draw(clock);
     };
@@ -391,8 +431,9 @@ export function ScenarioArt({ family, still = false, guard = false }: {
       cancelAnimationFrame(raf);
       lastTime = 0;
       if (!visible || document.hidden) return;
+      if (destination && motion.matches) clock = settleTime;
       draw(clock);
-      if (!still && !motion.matches) raf = requestAnimationFrame(loop);
+      if (!still && !motion.matches && (!destination || clock < settleTime)) raf = requestAnimationFrame(loop);
     };
 
     const size = (): void => {
@@ -426,7 +467,7 @@ export function ScenarioArt({ family, still = false, guard = false }: {
       document.removeEventListener('visibilitychange', updateMotion);
       motion.removeEventListener('change', updateMotion);
     };
-  }, [family, still, guard, theme]);
+  }, [family, still, guard, theme, focus, selectionId]);
 
   return (
     <div ref={wrap} className="scn-art" aria-hidden="true">

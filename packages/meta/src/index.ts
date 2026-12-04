@@ -83,6 +83,7 @@ export {
   designRewardPreview,
   grantCodex,
   defenseRewardPreview,
+  defenseStageLoot,
   chapterStars,
   collectionStatus,
   claimCollection,
