@@ -7,6 +7,7 @@ import { TestAdapter } from './testAdapter';
 import type { PurchaseRecord } from './types';
 
 vi.mock('../session', () => ({ touch: vi.fn() }));
+vi.mock('./mode', () => ({ testPurchasesEnabled: true, shopEnabled: true }));
 
 const account = 'f'.repeat(32);
 class MemoryStorage {

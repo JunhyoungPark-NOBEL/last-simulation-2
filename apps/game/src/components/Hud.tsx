@@ -14,7 +14,8 @@ import { nodeState } from './CausalGraph';
 import { ScenarioSignals } from './ScenarioSignals';
 import { Icon } from './Icons';
 import { TestPaymentSettings } from './TestPaymentSettings';
-import { shopEnabled } from '../pay';
+import { OpenSourceNotices, PrivacyDetails } from './PrivacyDetails';
+import { testPurchasesEnabled } from '../pay/mode';
 
 /*
  * 플레이 화면의 HUD. 지구가 화면 전체를 쓰고, 나머지는 그 위에 얹힌다.
@@ -116,7 +117,9 @@ export function SettingsSheet({ onClose }: { onClose: () => void }) {
         <LanguageRow />
         <ThemeRow />
         <SoundRows />
-        {shopEnabled && <TestPaymentSettings />}
+        {testPurchasesEnabled && <TestPaymentSettings />}
+        <PrivacyDetails />
+        <OpenSourceNotices />
       </div>
     </Sheet>
   );
@@ -725,6 +728,8 @@ export function MenuSheet({
             <LanguageRow />
             <ThemeRow />
             <SoundRows />
+            <PrivacyDetails />
+            <OpenSourceNotices />
             <button className="menu-item" onClick={() => setAsk('quit')}>
               <Icon name="home" />
               <span>

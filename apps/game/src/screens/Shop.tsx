@@ -12,7 +12,7 @@ import { CurrencyIcon, ShopGoodsArt } from '../components/ShopGoodsArt';
 import { FundCard, PackCard, PackContents, ResourceCard, fundTotal, priceLabel } from '../components/ShopProductCards';
 import { ShopDialog } from '../components/ShopDialog';
 import { buyWithPremium, getMeta, localDay, newPackUnlocks, seenShop } from '../metaStore';
-import { purchaseProduct, restorePurchases, shopEnabled, subscribePayments } from '../pay';
+import { purchaseProduct, restorePurchases, shopEnabled, subscribePayments, testPurchasesEnabled } from '../pay';
 import { OpenShop, SHOP_SECTIONS } from '../shopNavigation';
 import type { ShopSection } from '../shopNavigation';
 import { S, setTab } from '../session';
@@ -66,11 +66,12 @@ export function ShopHost({ children }: { children: ReactNode }) {
   const [dialog, setDialog] = useState<MarketTarget | null>(null);
   const open = (section: ShopSection = 'funds', product?: string, presentation: 'page' | 'dialog' = 'page') => {
     if (!shopEnabled) return;
+    const destination = testPurchasesEnabled ? { section, product } : { section: 'materials' as const };
     if (S.screen === 'setup' && presentation === 'page') {
-      setTarget({ section, product });
+      setTarget(destination);
       setTab('shop');
     } else {
-      setDialog({ section, product });
+      setDialog(destination);
     }
   };
   return <OpenShop.Provider value={open}>
@@ -89,7 +90,7 @@ export function Market() {
 
 export function PackUnlockLine({ rewards }: { rewards: RewardLine[] | null }) {
   const open = useContext(OpenShop);
-  if (!shopEnabled) return null;
+  if (!testPurchasesEnabled) return null;
   return <>{newPackUnlocks(rewards).map(id => <button key={id} className="shop-unlock-link" onClick={() => open('packs', id)}>
     상점에 {productName(id)}이 열렸습니다. <span aria-hidden="true">›</span>
   </button>)}</>;
@@ -105,7 +106,7 @@ function MarketCatalogue({ active = true, target, onJump }: { active?: boolean; 
   const [day, setDay] = useState(localDay);
   const freshCount = getMeta().shop.fresh.length;
   useEffect(() => {
-    if (active && freshCount) seenShop();
+    if (testPurchasesEnabled && active && freshCount) seenShop();
   }, [active, freshCount]);
   useEffect(() => {
     if (!active) return;
@@ -143,7 +144,9 @@ function MarketCatalogue({ active = true, target, onJump }: { active?: boolean; 
 
   const view = shopView(getMeta(), day);
   const packs = CASH_PRODUCTS.filter(p => p.kind === 'once');
-  const sections: ShopSection[] = view.unlocked.length ? ['packs', 'funds', 'materials'] : ['funds', 'materials', 'packs'];
+  const sections: ShopSection[] = !testPurchasesEnabled ? ['materials']
+    : view.unlocked.length ? ['packs', 'funds', 'materials'] : ['funds', 'materials', 'packs'];
+  const log = testPurchasesEnabled ? view.log : view.log.filter(entry => entry.kind === 'spend' && entry.mode !== 'test');
   const closeOverlay = () => { if (!lock.current) setOverlay(null); };
   const perform = async (fn: () => Promise<void>) => {
     if (lock.current) return;
@@ -160,8 +163,8 @@ function MarketCatalogue({ active = true, target, onJump }: { active?: boolean; 
         {sections.map(section =>
           <section key={section} data-market-section={section} tabIndex={-1} aria-labelledby={`${shelfId}-${section}`}>
             <header className="market-heading"><h2 id={`${shelfId}-${section}`}>{SHOP_SECTIONS[section]}</h2>
-              {section === sections[0] && <button className="market-billing" onClick={() => setOverlay({ kind: 'notice' })}>시험 구매 <Icon name="help" size={14} /></button>}
-              {section === 'funds' && <button className="market-wallet" onClick={() => setOverlay({ kind: 'balance' })} aria-label="기금 잔액">
+              {testPurchasesEnabled && section === sections[0] && <button className="market-billing" onClick={() => setOverlay({ kind: 'notice' })}>시험 구매 <Icon name="help" size={14} /></button>}
+              {(section === 'funds' || !testPurchasesEnabled) && <button className="market-wallet" onClick={() => setOverlay({ kind: 'balance' })} aria-label="기금 잔액">
                 <Glyph name="token" size={16} />{num(view.premium.total)}<Icon name="chevron" size={13} /></button>}
             </header>
             <div className={`shop-list shop-list-${section}`}>
@@ -176,7 +179,7 @@ function MarketCatalogue({ active = true, target, onJump }: { active?: boolean; 
             </div>
           </section>)}
       <footer className="shop-foot">{oddsLink('gear')}<button onClick={() => setOverlay({ kind: 'history' })}>기록</button>
-        <button onClick={() => setOverlay({ kind: 'notice' })}>실제 결제 때 보일 안내</button></footer>
+        {testPurchasesEnabled && <button onClick={() => setOverlay({ kind: 'notice' })}>실제 결제 때 보일 안내</button>}</footer>
     </div></div>
     {overlay && <ShopDialog title={overlay.kind === 'cash' ? '시험 구매' : overlay.kind === 'spend' ? '기금으로 사기'
       : overlay.kind === 'history' ? '구매와 기금 사용 기록' : overlay.kind === 'balance' ? '기금 잔액' : overlay.kind === 'notice' ? '실제 결제 때 보일 안내' : '처리 결과'} onClose={closeOverlay}>
@@ -202,7 +205,7 @@ function MarketCatalogue({ active = true, target, onJump }: { active?: boolean; 
           <p>{overlay.item.price > view.premium.total ? `기금이 ${num(overlay.item.price - view.premium.total)} 모자랍니다.`
             : `${num(overlay.item.price)} 기금을 씁니다. 사고 나면 ${num(view.premium.total - overlay.item.price)} 기금이 남습니다.`}</p>
           <div className="shop-actions"><button className="btn" disabled={busy} onClick={closeOverlay}>취소</button>
-            {overlay.item.price > view.premium.total ? <button className="btn" onClick={() => { setOverlay(null); jump({ section: 'funds' }); }}>기금 사기</button> :
+            {overlay.item.price > view.premium.total ? testPurchasesEnabled && <button className="btn" onClick={() => { setOverlay(null); jump({ section: 'funds' }); }}>기금 사기</button> :
               <button className="btn" disabled={busy} onClick={() => void perform(async () => {
                 const result = await buyWithPremium(overlay.item.id);
                 setOverlay({ kind: 'message', message: result.ok ? `${num(result.spent)} 기금을 썼습니다.` : result.reason, grants: result.ok ? overlay.item.grants : undefined });
@@ -211,19 +214,19 @@ function MarketCatalogue({ active = true, target, onJump }: { active?: boolean; 
         {overlay.kind === 'message' && <><p role="status">{overlay.message}</p>{overlay.grants && <ContentsList grants={overlay.grants} />}
           <button className="btn" onClick={closeOverlay}>확인</button></>}
         {overlay.kind === 'notice' && <BillingNotice />}
-        {overlay.kind === 'balance' && <><p>시험 {num(view.premium.test)} · 무상 {num(view.premium.bonus)} · 유상 {num(view.premium.paid)}</p>
+        {overlay.kind === 'balance' && <>{testPurchasesEnabled && <p>시험 {num(view.premium.test)} · 무상 {num(view.premium.bonus)} · 유상 {num(view.premium.paid)}</p>}
           <p>살아남기는 보통과 어려움에서 한 번씩 기금을 받아요. 멸망 설계는 첫 승리 때 받고, 각성한 세계나 요새 지구에서 처음 이기면 한 번 더 받아요.</p>
-          <p>기금은 시험, 무상, 유상 순서로 씁니다. 기기나 사이트 데이터를 지우면 이 기기에 저장된 기금도 사라집니다.</p></>}
+          {testPurchasesEnabled && <p>기금은 시험, 무상, 유상 순서로 씁니다. 기기나 사이트 데이터를 지우면 이 기기에 저장된 기금도 사라집니다.</p>}</>}
         {overlay.kind === 'history' && <>
-          {!view.log.length && <p>아직 기록이 없습니다.</p>}
-          <ol className="shop-history">{[...view.log].reverse().map((l, i) =>
-            <li key={`${l.no}:${l.time}:${view.log.length - i}`}><small>{new Date(l.time).toLocaleString(getLocale())} · {l.kind === 'spend' ? '기금 사용' : '구매'}{l.no !== '—' && <> · {l.no}</>}</small>
+          {!log.length && <p>아직 기록이 없습니다.</p>}
+          <ol className="shop-history">{[...log].reverse().map((l, i) =>
+            <li key={`${l.no}:${l.time}:${log.length - i}`}><small>{new Date(l.time).toLocaleString(getLocale())} · {l.kind === 'spend' ? '기금 사용' : '구매'}{l.no !== '—' && <> · {l.no}</>}</small>
               <b>{historyTitle(l)}</b>
               <span>{l.priceKrw ? `${priceLabel(l.priceKrw)} · ` : ''}{l.premium > 0 ? '+' : ''}{num(l.premium)} 기금</span><ContentsList grants={l.grants} /></li>)}</ol>
-          <button className="btn" disabled={busy} onClick={() => void perform(async () => {
+          {testPurchasesEnabled && <button className="btn" disabled={busy} onClick={() => void perform(async () => {
             const ok = await restorePurchases();
             setOverlay({ kind: 'message', message: ok ? '이 기기에 남은 시험 패키지 기록을 확인했습니다.' : '기록을 불러올 수 없습니다.' });
-          })}>이 기기의 시험 패키지 복원</button>
+          })}>이 기기의 시험 패키지 복원</button>}
         </>}
       </div>
     </ShopDialog>}

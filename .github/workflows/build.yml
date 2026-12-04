@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      play_candidate:
+        description: 'Play 검토용 게스트 AAB만 빌드 (현금 결제 없음)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -13,7 +18,7 @@ env:
   VITE_PAYMENTS: test
 
 concurrency:
-  group: build-${{ github.ref }}
+  group: build-${{ github.ref }}-${{ inputs.play_candidate && 'play' || 'demo' }}
   cancel-in-progress: true
 
 jobs:
@@ -28,12 +33,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - run: npm run build
+      - if: ${{ !inputs.play_candidate }}
+        run: npm run build
+      - if: inputs.play_candidate
+        run: npm run build:play-guest
       - name: 웹사이트 묶음 올리기
+        if: ${{ !inputs.play_candidate }}
         uses: actions/upload-pages-artifact@v5
         with:
           path: dist
       - name: 빌드 결과 보관
+        if: ${{ !inputs.play_candidate }}
         uses: actions/upload-artifact@v7
         with:
           name: web
@@ -42,9 +52,18 @@ jobs:
             release
           if-no-files-found: error
           retention-days: 7
+      - name: Play 앱에 넣을 웹 파일 보관
+        if: inputs.play_candidate
+        uses: actions/upload-artifact@v7
+        with:
+          name: web
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
 
   pages:
     name: 웹사이트 배포
+    if: ${{ !inputs.play_candidate }}
     needs: web
     runs-on: ubuntu-latest
     permissions:
@@ -76,6 +95,7 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: web
+          path: ${{ inputs.play_candidate && 'dist' || '.' }}
       # Android 프로젝트는 저장소에 두지 않고 매번 새로 만든다 (Capacitor 가 dist/ 를 앱 안에 담는다)
       - name: Android 프로젝트 만들기
         run: |
@@ -88,8 +108,9 @@ jobs:
           grep -nE "versionCode|versionName" android/app/build.gradle
       - name: APK와 릴리스 App Bundle 빌드
         working-directory: android
-        run: ./gradlew :app:assembleDebug :app:bundleRelease --no-daemon
+        run: ./gradlew ${{ inputs.play_candidate && ':app:bundleRelease' || ':app:assembleDebug :app:bundleRelease' }} --no-daemon
       - name: APK 꺼내기
+        if: ${{ !inputs.play_candidate }}
         run: cp android/app/build/outputs/apk/debug/app-debug.apk last-simulation-2.apk
       # 저장소 비밀값(ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD)의 서명 키로 다시 서명한다.
       # 늘 같은 키로 서명해야 새 버전을 기존 앱 위에 덮어 깔 수 있고, 앱에 쌓인 기록이 남는다.
@@ -99,8 +120,13 @@ jobs:
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          PLAY_CANDIDATE: ${{ inputs.play_candidate && 'true' || 'false' }}
         run: |
           if [ -z "$KEYSTORE_B64" ]; then
+            if [ "$PLAY_CANDIDATE" = 'true' ]; then
+              echo "::error::Play AAB에 사용할 업로드 서명 키가 필요합니다."
+              exit 1
+            fi
             echo "등록된 서명 키가 없습니다. 디버그 키로 서명된 APK 를 그대로 씁니다."
             exit 0
           fi
@@ -108,18 +134,22 @@ jobs:
           KS="$RUNNER_TEMP/sign.p12"
           trap 'rm -f "$KS" signed.apk.idsig' EXIT
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
-          TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          "$TOOLS/apksigner" sign --ks "$KS" --ks-type PKCS12 --ks-pass env:KEYSTORE_PASS --out signed.apk last-simulation-2.apk
-          mv signed.apk last-simulation-2.apk
-          "$TOOLS/apksigner" verify --print-certs last-simulation-2.apk
+          if [ "$PLAY_CANDIDATE" != 'true' ]; then
+            TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+            "$TOOLS/apksigner" sign --ks "$KS" --ks-type PKCS12 --ks-pass env:KEYSTORE_PASS --out signed.apk last-simulation-2.apk
+            mv signed.apk last-simulation-2.apk
+            "$TOOLS/apksigner" verify --print-certs last-simulation-2.apk
+          fi
           # AAB는 JAR 서명을 사용한다. 같은 키가 발행한 모든 항목의 서명을 확인한 뒤에만 보관한다.
           ALIAS="$(keytool -J-Duser.language=en -list -v -keystore "$KS" -storetype PKCS12 -storepass:env KEYSTORE_PASS | sed -n 's/^Alias name: //p')"
           test -n "$ALIAS"
           jarsigner -keystore "$KS" -storetype PKCS12 -storepass:env KEYSTORE_PASS \
             -signedjar last-simulation-2.aab android/app/build/outputs/bundle/release/app-release.aab "$ALIAS"
           jarsigner -verify -strict -keystore "$KS" -storetype PKCS12 -storepass:env KEYSTORE_PASS last-simulation-2.aab "$ALIAS"
+          if [ "$PLAY_CANDIDATE" = 'true' ]; then mv last-simulation-2.aab last-simulation-2-play-guest.aab; fi
           echo "signed=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.play_candidate }}
         with:
           name: android-apk
           path: last-simulation-2.apk
@@ -128,13 +158,14 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: steps.signing.outputs.signed == 'true'
         with:
-          name: android-play-bundle
-          path: last-simulation-2.aab
+          name: ${{ inputs.play_candidate && 'android-play-candidate' || 'android-play-bundle' }}
+          path: ${{ inputs.play_candidate && 'last-simulation-2-play-guest.aab' || 'last-simulation-2.aab' }}
           if-no-files-found: error
           retention-days: 30
 
   release:
     name: 내려받기 페이지 갱신
+    if: ${{ !inputs.play_candidate }}
     needs: [web, android]
     runs-on: ubuntu-latest
     permissions:

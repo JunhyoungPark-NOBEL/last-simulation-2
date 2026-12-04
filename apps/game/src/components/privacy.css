@@ -1,0 +1,24 @@
+.privacy-details {
+  border-radius: 14px;
+  background: var(--panel-2);
+}
+.privacy-details summary {
+  padding: 15px;
+  cursor: pointer;
+  font-weight: 650;
+}
+.privacy-text {
+  padding: 0 15px 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.privacy-text h3 { margin: 1em 0 .25em; font-size: 1em; }
+.privacy-text p { margin: .35em 0; }
+.privacy-text a { color: var(--ink); text-decoration: underline; }
+.third-party-notices pre {
+  margin: 0;
+  padding: 0 15px 14px;
+  font: .85em/1.55 system-ui, sans-serif;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

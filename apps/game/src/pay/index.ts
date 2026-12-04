@@ -2,13 +2,14 @@ import type { AppPlugin } from '@capacitor/app';
 import { CASH_PRODUCTS } from '@lr/meta';
 import { clearTestPurchases, ensurePaymentAccount } from '../metaStore';
 import { withPaymentLock } from './lock';
+import { testPurchasesEnabled } from './mode';
 import { settle } from './settle';
 import { randomId, TestAdapter, TEST_STORE_KEY } from './testAdapter';
 import type { PurchaseRecord, TestOutcome } from './types';
 export type { TestOutcome } from './types';
 
-export const shopEnabled = (import.meta.env.VITE_PAYMENTS ?? 'test') === 'test';
-const adapter = shopEnabled ? new TestAdapter() : null;
+export { shopEnabled, testPurchasesEnabled } from './mode';
+const adapter = testPurchasesEnabled ? new TestAdapter() : null;
 export const TEST_OUTCOMES: readonly { id: TestOutcome; label: string }[] = [
   { id: 'approve', label: '승인' }, { id: 'decline', label: '거절' },
   { id: 'pendingApprove', label: '기다린 뒤 승인' }, { id: 'pendingDecline', label: '기다린 뒤 거절' },

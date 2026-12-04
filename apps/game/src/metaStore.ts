@@ -31,6 +31,7 @@ import {
 import type { BoxId, Cmd, CurrencyId, DefenseResult, DestroyResult, GradeIndex, MetaState, PaidRecord, PremiumItem, RewardLine, SlotId } from '@lr/meta';
 import { touch } from './session';
 import { withPaymentLock } from './pay/lock';
+import { testPurchasesEnabled } from './pay/mode';
 
 /**
  * 성장 상태(보급 · 장비 · 과학자 · 지도자)의 하나뿐인 보관소. 기기에 남는다 ('ls2.meta').
@@ -146,8 +147,14 @@ function fromRaw(raw: string | null): MetaState {
 }
 
 /** 지금의 성장 상태 (처음 부를 때 읽는다). 받은 상태를 고치지 말고 명령(applyMeta)으로 바꾼다 */
+function spendableState(s: MetaState): MetaState {
+  const balance = s.shop.premium;
+  if (testPurchasesEnabled || (!balance.test && !balance.paid)) return s;
+  return { ...s, shop: { ...s.shop, premium: { bonus: balance.bonus, test: 0, paid: 0 } } };
+}
+
 export function getMeta(): MetaState {
-  return state ?? fromRaw(readRaw());
+  return spendableState(state ?? fromRaw(readRaw()));
 }
 
 function commit(next: MetaState, durable = false): void {
@@ -173,15 +180,20 @@ export function applyMeta<T extends object>(cmd: (s: MetaState) => Cmd<T>, durab
     // A storage event can be queued after a tap in a different window.
     cur = fromRaw(durable ? localStorage.getItem(KEY) : readRaw());
   } catch { return storageError; }
+  const playable = spendableState(cur);
   let r: Cmd<T>;
   try {
-    r = cmd(cur);
+    r = cmd(playable);
   } catch (e) {
     if (import.meta.env.DEV) console.error(e);
     return { ok: false, code: 'RULE', reason: '처리하지 못했습니다. 다시 해 보세요.' };
   }
-  if (r.ok && r.state !== cur) {
-    try { commit(r.state, durable); } catch { return storageError; }
+  if (r.ok && r.state !== playable) {
+    // A demo APK can be updated in place. Keep its private balance on disk while
+    // limiting both the guest price previews and actual debits to earned funds.
+    const next = playable === cur ? r.state : { ...r.state, shop: { ...r.state.shop,
+      premium: { ...cur.shop.premium, bonus: r.state.shop.premium.bonus } } };
+    try { commit(next, durable); } catch { return storageError; }
   }
   return r;
 }
@@ -192,7 +204,8 @@ export function localDay(time = Date.now()): string {
 }
 
 // These three synchronous operations are called inside the payment controller's wallet lock.
-export const grantPurchase = (rec: PaidRecord) => applyMeta((s) => grantReceipt(s, rec), true);
+export const grantPurchase = (rec: PaidRecord) => applyMeta((s) => testPurchasesEnabled && rec.mode === 'test'
+  ? grantReceipt(s, rec) : { ok: false, code: 'RULE', reason: '이 빌드에서는 구매할 수 없습니다.' }, true);
 export const clearTestPurchases = () => applyMeta((s) => ({ ok: true, state: clearTestState(s) }), true);
 export const ensurePaymentAccount = (newId: () => string) => applyMeta((s) => ({
   ok: true, state: s.shop.account ? s : { ...s, shop: { ...s.shop, account: newId() } },

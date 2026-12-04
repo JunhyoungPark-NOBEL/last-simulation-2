@@ -4,8 +4,11 @@ import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { renderPrivacyPage } from './scripts/privacyPage';
+import { thirdPartyNotices } from './scripts/thirdPartyNotices';
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+const notices = thirdPartyNotices();
 
 export const alias = {
   '@lr/sim-core': r('./packages/sim-core/src/index.ts'),
@@ -41,9 +44,27 @@ function precache(): Plugin {
 
 export default defineConfig({
   root: 'apps/game',
+  define: { __LASTSIM_THIRD_PARTY_NOTICES__: JSON.stringify(notices) },
   // 상대 경로: 어느 주소의 하위 폴더에 올려도, 파일로 열어도 동작한다.
   base: './',
   plugins: [
+    {
+      name: 'public-legal-documents',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'privacy.html', source: renderPrivacyPage() });
+        this.emitFile({ type: 'asset', fileName: 'THIRD-PARTY-NOTICES.txt', source: notices });
+      },
+      configureServer(server) {
+        server.middlewares.use('/THIRD-PARTY-NOTICES.txt', (_request, response) => {
+          response.setHeader('Content-Type', 'text/plain; charset=utf-8');
+          response.end(notices);
+        });
+        server.middlewares.use('/privacy.html', (_request, response) => {
+          response.setHeader('Content-Type', 'text/html; charset=utf-8');
+          response.end(renderPrivacyPage());
+        });
+      },
+    },
     react({ jsxImportSource: '@lr/i18n-jsx' }),
     {
       name: 'keep-locale-state-shared',

@@ -5,7 +5,7 @@ import { withJosa } from '@lr/content';
 import { DUP_SHARDS, GRADE_NAME, num, oddsText } from '@lr/meta';
 import { ShopDialog, useDialogKeys } from '../components/ShopDialog';
 import { pullWithPremium, pullWithTicket } from '../metaStore';
-import { shopEnabled } from '../pay';
+import { testPurchasesEnabled } from '../pay/mode';
 import { t as localize } from '../i18n/locale';
 import { OpenShop } from '../shopNavigation';
 import type { BoxOdds, CostLine, CurrencyId, ItemFamily, PullResult } from '@lr/meta';
@@ -388,7 +388,7 @@ function Supply() {
           <DrawPayment label="기금으로 열기" price={fundPrice} committing={committing} onPay={() => void confirmDraw('premium')}/>
           <div className="sup-pay-links">
             <button className="shop-link" onClick={() => setSheet('odds')} disabled={committing}>보급 확률 보기</button>
-            {fundPrice.have < fundPrice.need && shopEnabled && <button className="shop-link" disabled={committing} onClick={() => { setOffer(null); openShop('funds'); }}>기금 사기</button>}
+            {fundPrice.have < fundPrice.need && testPurchasesEnabled && <button className="shop-link" disabled={committing} onClick={() => { setOffer(null); openShop('funds'); }}>기금 사기</button>}
           </div>
           <button className="btn" onClick={closeOffer} disabled={committing}>취소</button>
         </div>

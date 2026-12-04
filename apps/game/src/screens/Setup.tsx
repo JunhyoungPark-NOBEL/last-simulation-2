@@ -3,7 +3,7 @@ import { premiumOf, num } from '@lr/meta';
 import { OpenShop } from '../shopNavigation';
 import { getMeta } from '../metaStore';
 import { getLocale } from '../i18n/locale';
-import { shopEnabled } from '../pay';
+import { shopEnabled, testPurchasesEnabled } from '../pay/mode';
 import { Glyph } from '../components/Glyphs';
 import { BAND_FLOOR, BAND_GATE, BAND_LABEL, BANDS, OUTCOME_RANK } from '@lr/sim-core';
 import type { Family, StageDef } from '@lr/sim-core';
@@ -76,7 +76,7 @@ function LobbyHeader({ page, tab, settings }: { page: LobbyPage; tab: Tab; setti
       {shopEnabled ? <button className={`purse premium-chip${balance.test ? ' test' : ''}`} aria-label="상점 열기"
         aria-description={`기금 ${num(balance.total)}`} title={`기금 ${num(balance.total)} · 상점 열기`} onClick={() => openShop()}>
         <Glyph name="token" size={17}/><b>{display(balance.total)}</b>
-        {getMeta().shop.fresh.length > 0 && <i aria-label="새 패키지"/>}
+        {testPurchasesEnabled && getMeta().shop.fresh.length > 0 && <i aria-label="새 패키지"/>}
       </button> : <Purse id="premium" glyph="token" name="기금" amount={balance.total} display={display(balance.total)}
         hint="첫 클리어와 고난도 클리어로 기금을 모으세요."/>}
     </div>}
