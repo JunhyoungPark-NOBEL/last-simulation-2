@@ -343,16 +343,15 @@ export function StatDiff({ label, from, to, unit = '' }: { label: string; from: 
   );
 }
 
-/** 비용 한 줄: 아이콘 · 필요/보유 · 이름. 모자라면 빨갛게 */
-export function CostLine({ glyph, name, need, have }: { glyph: string; name: string; need: number; have: number }) {
+/** 강화에 필요한 수량 / 현재 보유량. */
+export function CostLine({ id, glyph, name, need, have }: { id: string; glyph: string; name: string; need: number; have: number }) {
   const short = have < need;
+  const label = `${name} ${fmt(need)} 필요 · ${fmt(have)} 보유`;
   return (
-    <span className={`cost${short ? ' short' : ''}`} title={short ? `${withJosa(name, '이/가')} ${fmt(need - have)} 모자랍니다` : undefined}>
-      <Glyph name={glyph} size={16} />
-      <b>{fmt(need)}</b>
-      <small>
-        / {fmt(have)} {name}
-      </small>
+    <span className={`cost${short ? ' short' : ''}`} role="img" aria-label={label}
+      title={short ? `${withJosa(name, '이/가')} ${fmt(need - have)} 모자랍니다` : label}>
+      <CurrencyIcon id={id} glyph={glyph} size={16} />
+      <b>{fmt(need)}</b><small>/ {fmt(have)}</small>
     </span>
   );
 }
@@ -373,13 +372,14 @@ export function LevelBar({ level, max }: { level: number; max: number }) {
   );
 }
 
-/** 지갑 칸: 아이콘 + 숫자 + 이름 (숫자만 두지 않는다). id 로 같은 그림의 재화를 색으로 가른다 (특별 보급권) */
+/** 상단 지갑에는 재화 그림과 잔액을 표시한다. */
 export function Purse({ id, glyph, name, amount, hint }: { id?: string; glyph: string; name: string; amount: number; hint?: string }) {
+  const label = `${name} ${fmt(amount)}`;
   return (
-    <span className={`purse${id ? ` c-${id}` : ''}`} title={hint ?? name}>
+    <span className={`purse${id ? ` c-${id}` : ''}`} role="img" aria-label={label}
+      title={hint ? `${label} · ${hint}` : label}>
       <CurrencyIcon id={id} glyph={glyph} size={19} />
       <b>{fmt(amount)}</b>
-      <small>{name}</small>
     </span>
   );
 }

@@ -30,6 +30,7 @@ import {
   computeBonus,
   createMeta,
   defenseRewardPreview,
+  designRewardPreview,
   dismantle,
   effectiveRates,
   equip,
@@ -772,6 +773,18 @@ describe('보상: 방어선', () => {
     expect(hardFirst.state.shop.premium.bonus).toBe(80);
     expect(ok(grantDestroyResult(hardFirst.state, stage)).state.shop.premium.bonus).toBe(80);
     expect(ok(grantDestroyResult(fresh(), { ...stage, prep: 'fortress', cleared: false })).state.shop.premium.bonus).toBe(0);
+  });
+  it('스테이지 보상 미리보기에서 이미 받은 첫 승리 보너스와 만렙 경험치를 제외한다', () => {
+    const run = { stageId: 'bio-1', prep: 'complacent' as const, band: 'D' as const, cleared: true };
+    const before = fresh();
+    const preview = designRewardPreview(before, run.stageId, run.prep);
+    const win = ok(grantDestroyResult(before, run));
+    expect(preview).toMatchObject({ tickets: 2, fund: 30, notes: 2, bonusXp: 25, winXp: 35 });
+    expect(win.state.wallet.notes - before.wallet.notes).toBe(preview.notes + preview.runNotes[0]);
+    expect(win.state.playerXp - before.playerXp).toBe(preview.bonusXp + preview.winXp);
+    expect(designRewardPreview(win.state, run.stageId, run.prep)).toMatchObject({ tickets: 0, fund: 0, notes: 0, bonusXp: 0 });
+    expect(designRewardPreview(win.state, run.stageId, 'awakened')).toMatchObject({ tickets: 0, fund: 30, notes: 7 });
+    expect(designRewardPreview({ ...before, playerXp: PLAYER_MAX_XP }, run.stageId, run.prep)).toMatchObject({ winXp: 0, bonusXp: 0, canEarnMoreXp: false });
   });
   it('옛 저장에서 이미 깬 두 번째 난이도 몫만 이관하며 재접속·별 추가·난이도 순서에 상관없이 중복되지 않는다', () => {
     for (const v of [1, 2]) {

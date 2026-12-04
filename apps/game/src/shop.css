@@ -7,7 +7,6 @@
 }
 .premium-chip.test { border-style: dashed; }
 .premium-chip .glyph { color: var(--ink); }
-.premium-chip strong { font-size: 17px; line-height: 1; }
 .premium-chip i {
   position: absolute;
   right: 1px;
@@ -88,8 +87,8 @@
 .pack-multiplier small:first-child { align-self: center; font-size: .68em; margin-right: 1px; }
 :root[data-theme='light'] .pack-multiplier { color: color-mix(in srgb, var(--pack-light) 45%, #151e25); }
 .shop-pack-art, .shop-fund-art, .shop-goods-art { display: block; max-width: 100%; }
-.currency-ticket-art { display: inline-flex; flex: none; align-items: center; }
-.currency-ticket-art .shop-goods-art { width: 100%; height: 100%; }
+.currency-art { display: inline-flex; flex: none; align-items: center; }
+.currency-art .shop-goods-art { width: 100%; height: 100%; }
 .pack-display .shop-pack-art { width: 100%; height: 114px; margin: 0 auto; }
 .pack-contents {
   display: grid;
@@ -149,7 +148,6 @@
 .shop-settings label { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .shop-settings select { color: var(--ink); background: var(--panel-solid); border: 1px solid var(--line-2); border-radius: 5px; padding: 6px; }
 @media (max-width: 560px) {
-  .home-top:has(.premium-chip) .home-purses .purse:nth-child(n + 2) { display: none; }
   .shop-main { width: 100%; max-height: calc(100% - var(--sat)); height: 92dvh; margin: auto 0 0; border-radius: 18px 18px 0 0; }
   .shop-list { grid-template-columns: 1fr; }
   .shop-list-funds, .shop-list-materials { grid-template-columns: repeat(2, minmax(0, 1fr)); }

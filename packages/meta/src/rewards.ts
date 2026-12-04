@@ -21,8 +21,8 @@ import {
 } from './data';
 import { addShards, charFamily, charName, grantChar, grantGear, label } from './grant';
 import { nextInt } from './rng';
-import { advancedFundKey, advancedPrep, defenseFundKey, defenseStageFund, designStageFund } from './clearFunds';
-import { awardPlayerXp, defenseXp, designXp } from './player';
+import { advancedFundKey, advancedPrep, defenseFundKey, defenseStageFund, designStageFund, pendingDesignFund } from './clearFunds';
+import { awardPlayerXp, defenseXp, designXp, PLAYER_MAX_XP } from './player';
 import { add, clone, fail } from './state';
 import { gradeName } from './text';
 import type { CharId, Cmd, CurrencyId, DefenseResult, DestroyResult, GradeIndex, MetaState, RewardLine } from './types';
@@ -340,11 +340,32 @@ const stageOrder = (id: string): number => {
   return m ? Math.max(1, Math.min(12, Number(m[1]))) : 1;
 };
 
-/** 클리어 여부는 첫 클리어 보상에만 영향을 준다. */
-export function destroyRunSpecs(stageId: string, prep: string, band: string, _cleared?: boolean): Spec[] {
+function designRunNotes(stageId: string, prep: string, band: string): number {
   const pk = PREP_RESEARCH[prep as DestroyResult['prep']]?.notesMultiplier ?? 1;
   const amount = (BAND_NOTES[band] ?? 1) * pk * (1 + 0.1 * (stageOrder(stageId) - 1));
-  return [{ t: 'cur', id: 'notes', n: Math.max(1, Math.round(amount)) }];
+  return Math.max(1, Math.round(amount));
+}
+
+const DESIGN_FIRST_TICKETS = 2;
+
+export function designRewardPreview(s: MetaState, id: string, prep: DestroyResult['prep']) {
+  const first = !s.claimed[`des:${id}:${prep}:clear`];
+  const xpLeft = PLAYER_MAX_XP - s.playerXp;
+  const winXp = Math.min(xpLeft, designXp(0, 0, true, false));
+  return {
+    fund: pendingDesignFund(s, id, prep),
+    tickets: s.claimed[`des:${id}:first`] ? 0 : DESIGN_FIRST_TICKETS,
+    notes: first ? PREP_RESEARCH[prep].firstClearNotes : 0,
+    bonusXp: first ? Math.min(xpLeft, designXp(0, 0, true, true)) - winXp : 0,
+    runNotes: [designRunNotes(id, prep, 'D'), designRunNotes(id, prep, 'SP')],
+    winXp,
+    canEarnMoreXp: xpLeft > winXp,
+  };
+}
+
+/** 클리어 여부는 첫 클리어 보상에만 영향을 준다. */
+export function destroyRunSpecs(stageId: string, prep: string, band: string, _cleared?: boolean): Spec[] {
+  return [{ t: 'cur', id: 'notes', n: designRunNotes(stageId, prep, band) }];
 }
 
 /** 스테이지 × 준비도마다 한 번: 등급 C · B · A · S · S′ 에 처음 닿을 때 */
@@ -384,7 +405,7 @@ export function grantDestroyResult(state: MetaState, r: DestroyResult): Cmd<{ re
   if (r.cleared && !s.claimed[fk]) {
     s.claimed[fk] = 1;
     firstClear = true;
-    realize(s, { t: 'cur', id: 'ticket', n: 2 }, '첫 클리어', true, out);
+    realize(s, { t: 'cur', id: 'ticket', n: DESIGN_FIRST_TICKETS }, '첫 클리어', true, out);
     if (stageFund) realize(s, { t: 'cur', id: 'premium', n: stageFund }, '첫 클리어', true, out);
   }
   const advancedKey = advancedFundKey(r.stageId);

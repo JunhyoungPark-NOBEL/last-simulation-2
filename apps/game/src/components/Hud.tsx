@@ -302,10 +302,9 @@ export function BottomHud({ world, content, onGraph, onHumanity, onNote }: Botto
         </span>
         <span className="hud-main-text">
           <small>설계</small>
-          <b>
+          <b role="img" aria-label={`통찰 ${world.insight}`} title={`통찰 ${world.insight}`}>
             <i className="gem" />
             {world.insight}
-            <em>통찰</em>
           </b>
         </span>
         {buyable > 0 && <span className="pill">{buyable}</span>}

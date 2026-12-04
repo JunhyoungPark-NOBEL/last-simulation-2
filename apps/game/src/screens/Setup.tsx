@@ -1,13 +1,13 @@
-import { useContext, useEffect, useState } from 'react';
-import { PREP_RESEARCH, pendingDesignFund, premiumOf, num } from '@lr/meta';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { premiumOf, num } from '@lr/meta';
 import { OpenShop } from '../shopNavigation';
 import { getMeta } from '../metaStore';
+import { getLocale } from '../i18n/locale';
 import { shopEnabled } from '../pay';
 import { Glyph } from '../components/Glyphs';
 import { BAND_FLOOR, BAND_GATE, BAND_LABEL, BANDS, OUTCOME_RANK } from '@lr/sim-core';
-import { STAGE_CARDS } from '@lr/defense';
 import type { Family, StageDef } from '@lr/sim-core';
-import { content, FAMILY_BLURB, FAMILY_NAME, goalText, PREP_ORDER, regionNameOf } from '@lr/content';
+import { content, FAMILY_NAME, goalText, PREP_ORDER, regionNameOf } from '@lr/content';
 import { bandRank, familyStages, frontierStage, prepUnlocked, stageCleared, stageRecord, stageUnlocked } from '../codex';
 import { LobbyCategories, LobbyHome } from '../components/Lobby';
 import { Entry } from '../components/Entry';
@@ -18,8 +18,9 @@ import { Icon } from '../components/Icons';
 
 import { Purse } from '../components/Loot';
 import { ModeGuideButton } from '../components/ModeGuide';
-import { ScenarioArt } from '../components/ScenarioArt';
+import { StageCover } from '../components/ScenarioArt';
 import { StageChain } from '../components/StageChain';
+import { StageRewards } from '../components/StageRewards';
 import type { ChainNode } from '../components/StageChain';
 import { metaPort } from '../metaView';
 import { S, openHub, selectStage, setConfig, startRun } from '../session';
@@ -29,6 +30,8 @@ import { Armory } from './Armory';
 import { Market } from './Shop';
 import { SupplyPage } from './Supply';
 import { SurviveTab } from './SurviveTab';
+
+const shortSpanishPrep = { complacent: 'Sin preparar', current: 'Actual', awakened: 'En alerta', fortress: 'Fortificada' };
 
 /** 별 다섯 칸: 같은 준비도에서의 상대 난이도 */
 function Stars({ n }: { n: number }) {
@@ -62,8 +65,9 @@ function LobbyHeader({ page, tab, settings }: { page: LobbyPage; tab: Tab; setti
       <button className="lobby-back" onClick={handleBack} aria-label="뒤로 가기" data-sfx="back"><Icon name="chevron" size={18}/><span>뒤로</span></button>}
     {page !== 'home' && <div className="home-purses">{metaPort().purses(tab).map(p =>
       <Purse key={p.id} id={p.id} glyph={p.icon} name={p.name} amount={p.amount} hint={p.desc} />)}</div>}
-    {page !== 'home' && shopEnabled && <button className={`purse premium-chip${balance.test ? ' test' : ''}`} aria-label="상점 열기" onClick={() => openShop()}>
-      <Glyph name="token" size={17}/><b>{num(balance.total)}</b><small>기금</small><strong aria-hidden="true">+</strong>
+    {page !== 'home' && shopEnabled && <button className={`purse premium-chip${balance.test ? ' test' : ''}`} aria-label="상점 열기"
+      aria-description={`기금 ${num(balance.total)}`} title={`기금 ${num(balance.total)} · 상점 열기`} onClick={() => openShop()}>
+      <Glyph name="token" size={17}/><b>{num(balance.total)}</b>
       {getMeta().shop.fresh.length > 0 && <i aria-label="새 패키지"/>}
     </button>}
     {page !== 'home' && !shopEnabled && <Purse id="premium" glyph="token" name="기금" amount={balance.total}
@@ -138,7 +142,7 @@ function DestroyTab() {
   return (
     <div className={`dtab f-${family}`}>
       <div className="dtab-body">
-        <section className="stage-cover"><ScenarioArt family={family} still /><h2>{FAMILY_NAME[family]}</h2><p>{FAMILY_BLURB[family]}</p></section>
+        <StageCover family={family} title={FAMILY_NAME[family]} />
         <div className="dtab-side">
           <StageChain
             nodes={nodes}
@@ -159,10 +163,25 @@ function DestroyTab() {
 function StageInfo({ stage }: { stage: StageDef }) {
   const [more, setMore] = useState(false);
   const cfg = S.cfg;
-  const prep = content.preps[cfg.prep];
-  const fund = pendingDesignFund(getMeta(), stage.id, cfg.prep);
+  const [notice, setNotice] = useState('');
+  const timer = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const pickDifficulty = (index: number) => {
+    const id = PREP_ORDER[index];
+    clearTimeout(timer.current);
+    if (prepUnlocked(stage.id, id)) {
+      setNotice('');
+      setConfig({ prep: id });
+      return;
+    }
+    const previous = familyStages(stage.family)[stage.order - 2];
+    setNotice(!stageUnlocked(stage.id) && previous
+      ? `‘${previous.title}’ 스테이지를 클리어하면 열립니다.`
+      : `‘${content.preps[PREP_ORDER[index - 1]].name}’ 난이도를 깨면 열립니다.`);
+    timer.current = window.setTimeout(() => setNotice(''), 3400);
+  };
   return (
-    <section className={`sbar f-${stage.family}`} aria-live="polite">
+    <section className={`sbar f-${stage.family}`}>
       <header className="sbar-head">
         <span className="sbar-no" aria-hidden="true">
           {stage.order}
@@ -195,40 +214,27 @@ function StageInfo({ stage }: { stage: StageDef }) {
           <p>{stage.detail}</p>
         </div>
       )}
-      <div className="seg prep-seg" role="group" aria-label="난이도 (세계 준비도)">
-        {PREP_ORDER.map((id, k) => (
-          <button key={id} className={id === cfg.prep ? 'on' : ''} aria-pressed={id === cfg.prep}
-            disabled={!prepUnlocked(stage.id, id)} onClick={() => setConfig({ prep: id })}>
-            <span className="pips">
-              {[0, 1, 2, 3].map((j) => (
-                <i key={j} className={j <= k ? 'on' : ''} />
-              ))}
-            </span>
-            <span>{!prepUnlocked(stage.id, id) && <Icon name="lock" size={10} />} {content.preps[id].name}</span>
-          </button>
-        ))}
+      <div className="prep-picker">
+        <div className="seg prep-seg" role="group" aria-label="난이도">
+          {PREP_ORDER.map((id, k) => {
+            const locked = !prepUnlocked(stage.id, id);
+            const selected = !locked && id === cfg.prep;
+            return <button key={id} className={selected ? 'on' : ''} aria-pressed={selected} aria-label={content.preps[id].name}
+              aria-disabled={locked || undefined} onClick={() => pickDifficulty(k)}>
+              <span className="prep-marks" aria-hidden="true">
+                <span className="pips">{PREP_ORDER.map((p, j) => <i key={p} className={j <= k ? 'on' : ''} />)}</span>
+                {locked && <Icon name="lock" size={11} />}
+              </span>
+              <span className="prep-name">{content.preps[id].name}</span>
+              {getLocale() === 'es' && <span className="prep-short">{shortSpanishPrep[id]}</span>}
+            </button>;
+          })}
+        </div>
+        <div role="status" aria-live="polite" aria-atomic="true" className="prep-feedback">
+          {notice && <div className="prep-notice"><Icon name="lock" size={17}/><span>{notice}</span></div>}
+        </div>
       </div>
-      <p className="sbar-note">
-        {prep.blurb} <span className="dim">되감기 {prep.tokens}회</span>
-      </p>
-      <p className="sbar-note">
-        <Icon name="shield" size={15} /> 클리어 보상 · {STAGE_CARDS[stage.id].title} {PREP_RESEARCH[cfg.prep].knowledgeLevel}등급
-        {fund > 0 && <span className="stage-fund"><Glyph name="token" size={15}/><span>기금</span> <b>+{num(fund)}</b></span>}
-      </p>
-      <details className="prep-rewards">
-        <summary>난이도 해금과 연구 보상</summary>
-        <p>이 스테이지에서 처음 이기면 카드 한 장을 얻어요. 다음 난이도에서 이기면 같은 카드의 살아남기 효과가 강해져요.</p>
-        <p>살아남기는 보통과 어려움에서 한 번씩 기금을 받아요. 멸망 설계는 첫 승리 때 받고, 각성한 세계나 요새 지구에서 처음 이기면 한 번 더 받아요.</p>
-        <table>
-          <thead><tr><th scope="col">난이도</th><th scope="col">판 노트</th><th scope="col">첫 승리</th><th scope="col">카드 등급</th></tr></thead>
-          <tbody>{PREP_ORDER.map((id) => {
-            const reward = PREP_RESEARCH[id];
-            return <tr key={id} className={id === cfg.prep ? 'selected' : ''}>
-              <th scope="row">{content.preps[id].name}</th><td>×{reward.notesMultiplier}</td><td>+{reward.firstClearNotes} 노트</td><td>{reward.knowledgeLevel}</td>
-            </tr>;
-          })}</tbody>
-        </table>
-      </details>
+      <StageRewards stage={stage} prep={cfg.prep} />
     </section>
   );
 }

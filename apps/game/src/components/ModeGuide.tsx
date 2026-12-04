@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Family, Outcome } from '@lr/sim-core';
 import { AGENCY_LOST, AI_TUNE } from '@lr/sim-core';
-import { content, FAMILY_NAME, OUTCOME_NAME } from '@lr/content';
+import { content, FAMILY_BLURB, FAMILY_NAME, OUTCOME_NAME } from '@lr/content';
 import { CHAPTERS } from '@lr/defense';
 import { designLessons } from '../designLessons';
 import { cardLesson } from '../cardGuide';
@@ -98,7 +98,7 @@ function GuideSheet({ guide, close }: { guide: Guide; close: () => void }) {
         <figure><img className={'guide-picture' + (page.picture.endsWith('-effect') || page.picture === 'survive-field' ? ' effect-picture' : '')} src={source} alt={page.alt} width="390" height="178" />
           {page.caption && <figcaption>{page.caption}</figcaption>}
         </figure>
-        <h3>{page.title}</h3><p>{page.text}</p>
+        <h3>{page.title}</h3><p>{i === 0 && <>{guide === 'survive' ? CHAPTERS[level.chapter - 1].line : FAMILY_BLURB[guide]} </>}{page.text}</p>
         {page.detail && <details className="guide-detail"><summary>{page.detail.label}</summary><p>{page.detail.text}</p></details>}
       </div>
       {error && <p className="guide-error" role="alert">{error}</p>}
@@ -115,8 +115,9 @@ export function ModeGuideButton({ mode, family = 'bio' }: { mode: 'destroy' | 's
   const [open, setOpen] = useState(false);
   const guide = mode === 'survive' ? mode : family;
   return <>
-    <button className="mode-guide-button" onClick={() => setOpen(true)} aria-label={(mode === 'survive' ? '살아남기' : FAMILY_NAME[family]) + ' 튜토리얼'}>
-      <Icon name="help" size={17} /><span>튜토리얼</span>
+    <button className="mode-guide-button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}
+      title="튜토리얼" aria-label={(mode === 'survive' ? '살아남기' : FAMILY_NAME[family]) + ' 튜토리얼'}>
+      <Icon name="help" size={22} />
     </button>
     {open && createPortal(<GuideSheet key={guide} guide={guide} close={() => setOpen(false)} />, document.body)}
   </>;

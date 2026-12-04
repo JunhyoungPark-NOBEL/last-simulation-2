@@ -12,6 +12,7 @@ import { Glyph } from '../components/Glyphs';
 import { Art } from '../components/ItemArt';
 import { Icon } from '../components/Icons';
 import { CostLine, FillBar, GradeChip, GradeFrame, ItemTile, LevelBar, StatDiff } from '../components/Loot';
+import { CurrencyIcon } from '../components/ShopGoodsArt';
 import { RewardList } from '../components/RewardList';
 import { fieldTeam, metaPort } from '../metaView';
 import type { FieldMember } from '../metaView';
@@ -454,9 +455,9 @@ function Refund({ lines, label }: { lines: Cost[]; label: string }) {
     <p className="arm-refund">
       <small>{label}</small>
       {lines.map((c) => (
-        <span key={c.currency} className="arm-refund-c">
-          <Glyph name={c.icon} size={14} />
-          {c.name} {num(c.need)}
+        <span key={c.currency} className="arm-refund-c" role="img" aria-label={`${c.name} ${num(c.need)}`} title={`${c.name} ${num(c.need)}`}>
+          <CurrencyIcon id={c.currency} glyph={c.icon} size={14} />
+          {num(c.need)}
         </span>
       ))}
     </p>
@@ -681,7 +682,7 @@ function ItemSheet({ uid, onClose, onToast }: { uid: string; onClose: () => void
               {pv && !pv.maxed && (
                 <div className="arm-costs">
                   {pv.cost.map((c) => (
-                    <CostLine key={c.currency} glyph={c.icon} name={c.name} need={c.need} have={c.have} />
+                    <CostLine key={c.currency} id={c.currency} glyph={c.icon} name={c.name} need={c.need} have={c.have} />
                   ))}
                   {pv.cost.some(c => c.currency === 'notes' && c.have < c.need) && <small>연구 노트는 멸망 설계에서 받습니다.</small>}
                   {shopEnabled && pv.cost.some(c => c.have < c.need) && <button className="shop-link" onClick={() => openShop('materials', undefined, 'dialog')}>재료 사기</button>}

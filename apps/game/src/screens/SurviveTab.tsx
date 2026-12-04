@@ -5,7 +5,7 @@ import type { ChapterDef, LevelDef } from '@lr/defense';
 import { Glyph } from '../components/Glyphs';
 import { Icon } from '../components/Icons';
 import { RewardList } from '../components/RewardList';
-import { ScenarioArt } from '../components/ScenarioArt';
+import { StageCover } from '../components/ScenarioArt';
 import { StageChain } from '../components/StageChain';
 import type { ChainNode } from '../components/StageChain';
 import {
@@ -52,7 +52,7 @@ export function SurviveTab() {
   return (
     <div className={`dtab stab2 ${fam(ch.family)}${hard ? ' hard' : ''}`}>
       <div className="dtab-body">
-        <section className="stage-cover"><ScenarioArt family={ch.family} guard still /><h2>{ch.n}장 {ch.name}</h2><p>{ch.line}</p></section>
+        <StageCover family={ch.family} guard title={`${ch.n}장 ${ch.name}`} />
         <div className="dtab-side">
           <StageChain nodes={nodes} selected={level.id} frontier={frontier?.id ?? null} onPick={selectLevel} maxCols={4} label={`${ch.n}장 레벨`} />
           <LevelInfo level={level} hard={hard} />

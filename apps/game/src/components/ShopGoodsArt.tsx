@@ -125,8 +125,9 @@ function Funds({ large, face }: { large: boolean; face: string }) {
 }
 
 export function CurrencyIcon({ id, glyph, size = 16 }: { id?: string; glyph: string; size?: number }) {
-  if (id !== 'ticket' && id !== 'special') return <Glyph name={glyph} size={size} />;
-  return <span className="currency-ticket-art" style={{ width: Math.round(size * 1.55), height: size }} aria-hidden="true">
+  if (!id || !Object.hasOwn(colors, id)) return <Glyph name={glyph} size={size} />;
+  const width = Math.round(size * (id === 'ticket' || id === 'special' ? 1.55 : 1.35));
+  return <span className="currency-art" style={{ width, height: size }} aria-hidden="true">
     <ShopGoodsArt id={id} />
   </span>;
 }

@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
@@ -21,14 +22,19 @@ function precache(): Plugin {
   return {
     name: 'lastsim-precache',
     apply: 'build',
-    closeBundle() {
-      const out = r('./dist');
-      const assets = readdirSync(`${out}/assets`).map((f) => `./assets/${f}`);
-      const version = createHash('sha1').update(assets.join('|')).digest('hex').slice(0, 10);
-      const sw = readFileSync(`${out}/sw.js`, 'utf8')
+    writeBundle({ dir }, bundle) {
+      if (!dir) throw new Error('오프라인 캐시를 만들 빌드 경로가 필요합니다.');
+      const files = [...Object.keys(bundle), 'manifest.webmanifest', ...readdirSync(join(dir, 'icons')).map(f => `icons/${f}`)];
+      const assets = Object.fromEntries(files.sort().map(file => [
+        file, `sha256-${createHash('sha256').update(readFileSync(join(dir, file))).digest('base64')}`,
+      ]));
+      const template = readFileSync(join(dir, 'sw.js'), 'utf8');
+      const manifest = JSON.stringify(assets);
+      const version = createHash('sha256').update(template).update(manifest).digest('hex').slice(0, 16);
+      const sw = template
         .replace("const VERSION = 'dev';", `const VERSION = '${version}';`)
-        .replace('const ASSETS = [];', `const ASSETS = ${JSON.stringify(assets)};`);
-      writeFileSync(`${out}/sw.js`, sw);
+        .replace('const ASSETS = {};', `const ASSETS = ${manifest};`);
+      writeFileSync(join(dir, 'sw.js'), sw);
     },
   };
 }

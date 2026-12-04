@@ -102,7 +102,7 @@ export function StageChain({
                 </span>
               )}
             </button>
-            <span className="cn-title" aria-hidden="true">
+            <span className="cn-title" aria-hidden="true" style={{ width: Math.min(124, step - 6, 2 * Math.min(pos[i].x, w - pos[i].x)) }}>
               {n.title}
             </span>
           </div>

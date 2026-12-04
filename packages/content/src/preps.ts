@@ -9,7 +9,7 @@ export const preps: Record<PrepId, PrepDef> = {
   complacent: {
     id: 'complacent',
     name: '방심한 세계',
-    blurb: '감시망은 성기고 공조는 말뿐입니다. 처음 해 보는 판에 알맞습니다.',
+    blurb: '이 세계는 위험을 늦게 알아차리고, 알아차린 뒤에도 권역들이 좀처럼 힘을 모으지 못합니다. 처음 플레이한다면 여기서 시작해 보세요.',
     prevent: { high: 0.3, mid: 0.15, low: 0.05 },
     respond: { high: 0.4, mid: 0.25, low: 0.1 },
     resilience: { high: 0.35, mid: 0.25, low: 0.15 },

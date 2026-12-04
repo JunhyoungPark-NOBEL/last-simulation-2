@@ -1,68 +1,57 @@
 /*
- * 라스트시뮬레이션 2 — 오프라인 캐시.
- * 1판과 같은 주소(github.io)에 올라가므로 캐시 이름 접두어를 'lastsim2-' 로 나눈다 (1판은 'lastsim-').
- * 빌드할 때 vite.config.ts 가 아래 두 줄(VERSION, ASSETS)을 실제 값으로 바꿔 넣는다.
+ * 라스트시뮬레이션 2 — Vite가 VERSION과 각 설치 파일의 SHA-256을 채운다.
+ * 같은 github.io의 1판은 'lastsim-' 이름을 사용한다.
  */
 const VERSION = 'dev';
-const ASSETS = [];
+const ASSETS = {};
 
 const CACHE = `lastsim2-${VERSION}`;
-const CORE = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png'];
+const SCOPE = self.registration.scope;
+const INDEX = new URL('index.html', SCOPE).href;
+const ACTIVE = new URL('.active-offline-build', SCOPE).href;
+const assetUrl = new URL('assets/', SCOPE).href;
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll([...CORE, ...ASSETS]))
-      .then(() => self.skipWaiting()),
-  );
-});
-
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('lastsim2-') && k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
-});
-
-self.addEventListener('fetch', (event) => {
-  const req = event.request;
-  if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-
-  // 페이지는 네트워크 우선: 새 버전이 있으면 바로 받고, 끊겨 있으면 저장해 둔 것을 연다.
-  // 저장은 진짜 첫 화면(…/ · …/index.html 의 정상 HTML 응답)만 한다: 404 쪽이나 manifest 가 첫 화면 자리를 덮지 않게
-  if (req.mode === 'navigate') {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const html = (res.headers.get('content-type') || '').includes('text/html');
-          if (res.ok && html && /\/(index\.html)?$/.test(url.pathname)) {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put('./index.html', copy));
-          }
-          return res;
-        })
-        .catch(() => caches.match('./index.html', { cacheName: CACHE })),
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    const requests = Object.entries(ASSETS).map(([path, integrity]) =>
+      new Request(new URL(path, SCOPE), { cache: 'reload', integrity }),
     );
-    return;
-  }
+    // addAll은 모든 파일이 빌드와 일치할 때만 하나의 트랜잭션으로 저장한다.
+    await cache.addAll(requests);
+    await self.skipWaiting();
+  })());
+});
 
-  // 그 밖의 파일은 저장본 우선 (빌드 파일 이름에 해시가 붙어 있어 바뀌면 이름도 바뀐다).
-  event.respondWith(
-    caches.match(req).then(
-      (hit) =>
-        hit ||
-        fetch(req).then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        }),
-    ),
-  );
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const older = (await caches.keys()).filter(key => key.startsWith('lastsim2-') && key !== CACHE).reverse();
+    // 업데이트 직전의 탭이 아직 이전 빌드의 스크립트나 스타일을 요청할 수 있다.
+    let previous;
+    for (const name of older) {
+      if (await caches.match(ACTIVE, { cacheName: name })) { previous = name; break; }
+      if (!previous && await caches.match(INDEX, { cacheName: name })) previous = name;
+    }
+    await (await caches.open(CACHE)).put(ACTIVE, new Response(VERSION));
+    if (previous) await (await caches.open(previous)).delete(ACTIVE);
+    await Promise.all(older.filter(name => name !== previous).map(name => caches.delete(name)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET' || !req.url.startsWith(SCOPE)) return;
+  const url = new URL(req.url);
+  url.search = '';
+  url.hash = '';
+  if (url.href === SCOPE || url.href === INDEX) {
+    // 첫 화면은 설치 때 검증한 것만 쓴다. 다음 빌드는 설치가 완료된 뒤 탐색부터 열린다.
+    event.respondWith(caches.match(INDEX, { cacheName: CACHE }).then(hit => hit || fetch(req)));
+  } else if (Object.hasOwn(ASSETS, url.href.slice(SCOPE.length))) {
+    event.respondWith(caches.match(url.href, { cacheName: CACHE }).then(hit => hit || fetch(req)));
+  } else if (url.href.startsWith(assetUrl)) {
+    // 파일 이름에 내용 해시가 붙는 경로만 직전 캐시의 응답을 재사용한다.
+    event.respondWith(caches.match(url.href).then(hit => hit || fetch(req)));
+  }
 });

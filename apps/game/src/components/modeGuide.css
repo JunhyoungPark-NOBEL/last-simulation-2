@@ -1,9 +1,8 @@
 .mode-guide-button {
-  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  min-height: 36px; padding: 5px 10px; border: 1px solid var(--line-2); border-radius: 9px;
-  background: var(--panel); color: var(--ink); white-space: nowrap; font: inherit; font-size: 13px; font-weight: 650;
+  display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: var(--ink-70);
 }
-.mode-guide-button:hover { border-color: var(--ink-50); }
+.mode-guide-button:hover, .mode-guide-button:focus-visible { background: var(--ink-08); color: var(--ink); }
 .guide-scrim { z-index: 65; }
 .mode-guide.sheet {
   width: min(480px, calc(100vw - 20px)); max-height: calc(100dvh - 16px);

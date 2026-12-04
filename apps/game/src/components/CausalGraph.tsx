@@ -176,8 +176,7 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
       <header className="graph-head">
         <div className="graph-title"><h2>설계</h2></div>
         <div className="graph-wallet">
-          <span className="wallet-insight" title="새로운 현상을 관측하면 통찰이 쌓입니다">
-            <small>통찰</small>
+          <span className="wallet-insight" role="img" aria-label={`통찰 ${world.insight}`} title="새로운 현상을 관측하면 통찰이 쌓입니다">
             <i className="gem" />
             <b>{world.insight}</b>
           </span>
@@ -329,7 +328,8 @@ export function CausalGraph({ world, content, focus, onFocus, onBuy, onClose }: 
                 ) : (
                   <>
                     <button className="btn primary big" disabled={selState.state !== 'open'} onClick={() => take(sel)}>
-                      {sel.researchStep === 'variant' ? '계획 선택 (한 판에 하나)' : sel.researchStep === 'piece' ? '자료 검토' : '획득'} · 통찰 <i className="gem" /> {selState.cost}
+                      {sel.researchStep === 'variant' ? '계획 선택 (한 판에 하나)' : sel.researchStep === 'piece' ? '자료 검토' : '획득'} ·
+                      <span role="img" aria-label={`통찰 ${selState.cost}`} title={`통찰 ${selState.cost}`}><i className="gem" /> {selState.cost}</span>
                     </button>
                     {selState.reason && (
                       <div className="detail-why">{selState.reason === 'locked' ? lockText(content, world, sel) : REASON[selState.reason]}</div>

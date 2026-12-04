@@ -39,12 +39,13 @@ const FAMILY_WORD: Record<ItemFamily, string> = { gear: '장비', scientist: '�
 const convText = (r: PullResult, short = false): string | undefined =>
   r.converted ? `${short && r.converted.currency === 'shard' ? '조각' : r.converted.name} +${num(r.converted.amount)}` : undefined;
 
-/** 버튼 위의 값: 그림 · 이름 · 수 ('보급권 10') */
+/** 수량 옆에 상점과 같은 재화 그림을 쓴다. */
 function CostTag({ c }: { c: CostLine<'premium'> }) {
+  const label = `${c.name} ${num(c.need)}`;
   return (
-    <span className={`sup-cost c-${c.currency}${c.have < c.need ? ' short' : ''}`}>
+    <span className={`sup-cost c-${c.currency}${c.have < c.need ? ' short' : ''}`} role="img" aria-label={label} title={label}>
       <CurrencyIcon id={c.currency} glyph={c.icon} size={15} />
-      <span>{c.name} {num(c.need)}</span>
+      <span>{num(c.need)}</span>
     </span>
   );
 }
@@ -347,9 +348,10 @@ function Supply() {
                     </small>
                   </div>
                 </div>
-                {box.cost1.have > 0 && <button className="sup-use-ticket" onClick={() => showOffer('ticket')} disabled={busy} data-sfx="open">
+                {box.cost1.have > 0 && <button className="sup-use-ticket" onClick={() => showOffer('ticket')} disabled={busy} data-sfx="open"
+                  aria-label={`${box.cost1.name} 사용 · ${num(box.cost1.have)}장 보유`} title={`${box.cost1.name} 사용 · ${num(box.cost1.have)}장 보유`}>
                   <CurrencyIcon id={box.cost1.currency} glyph={box.cost1.icon} size={18}/>
-                  <span>{`${box.cost1.name} 사용 · ${num(box.cost1.have)}장 보유`}</span><Icon name="chevron" size={13}/>
+                  <span>×{num(box.cost1.have)}</span><Icon name="chevron" size={13}/>
                 </button>}
                 <p className="sup-foot">
                   <span role="status" className={note ? 'sup-note' : undefined}>{note || fundHint}</span>

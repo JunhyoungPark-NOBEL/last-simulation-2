@@ -116,6 +116,27 @@ const MIXED_VIEW = { lon0: 40, lat0: 26 };
 let GUARD_SPOTS: LonLat[] | null = null;
 const guardSpots = (): LonLat[] => (GUARD_SPOTS ??= [...content.regions].sort((a, b) => b.hub - a.hub).slice(0, 9).map((r) => [r.lon, r.lat] as LonLat));
 
+const scenarioCaptions = {
+  bio: 'AI의 도움으로 만든 병원체가 퍼집니다.',
+  ai: '인류가 의지하던 AI가 통제를 벗어납니다.',
+  war: 'AI의 오경보가 두 진영을 핵 위기로 몰아갑니다.',
+};
+
+const defenseCaptions = {
+  bio: '도시로 번지는 감염을 막으세요.',
+  ai: '통제를 벗어난 AI로부터 도시를 지키세요.',
+  war: '전쟁에 휘말린 도시의 방어선을 지키세요.',
+  mixed: '감염과 AI 반란, 전쟁이 함께 닥쳐옵니다.',
+};
+
+export function StageCover({ family, title, guard = false }: { family: Family | 'mixed'; title: string; guard?: boolean }) {
+  const caption = guard || family === 'mixed' ? defenseCaptions[family] : scenarioCaptions[family];
+  return <section className="stage-cover">
+    <ScenarioArt family={family} guard={guard} still />
+    <div className="stage-cover-copy"><h2>{title}</h2><p>{caption}</p></div>
+  </section>;
+}
+
 export function ScenarioArt({ family, still = false, guard = false }: {
   family: ArtKind;
   still?: boolean;

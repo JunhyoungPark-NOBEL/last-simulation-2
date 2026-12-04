@@ -80,6 +80,7 @@ export type { BonusLine } from './bonus';
 export {
   grantDefenseResult,
   grantDestroyResult,
+  designRewardPreview,
   grantCodex,
   defenseRewardPreview,
   chapterStars,

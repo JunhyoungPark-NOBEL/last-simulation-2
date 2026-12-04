@@ -9,7 +9,7 @@ import { CurrencyIcon } from './ShopGoodsArt';
  * 보상 목록 (결과 화면 · 레벨의 보상 미리 보기).
  * 까닭이 하나면 한 줄로 적는다:  판 보상   연구비 150
  * 까닭이 여럿이면 같은 재화를 더한 한 줄만 보이고, 까닭마다 나눈 줄은 「자세히」로 편다.
- * 재화는 이름과 수를 함께, 장비·인물·조각은 등급 이름과 등급 색으로 적는다.
+ * 재화는 그림과 수량으로, 장비·인물·인물 조각은 이름과 등급으로 표시한다.
  * inline 이면 까닭 없이 한 줄로 (좁은 자리의 미리 보기). 까닭을 적지 않으니 같은 재화는 더해서 적는다
  */
 export function RewardList({ lines, title, inline, onOpenSupply }: {
@@ -97,12 +97,11 @@ type Converted = NonNullable<RewardLine['converted']>;
 /** 중복이라 바뀐 것 (인물 조각, 별이 다 찼으면 연구 노트 · 연구비) */
 function ConvChip({ c, grade }: { c: Converted; grade?: number }) {
   const shard = c.currency === 'shard';
+  const label = `${c.name} ${num(c.amount)}`;
   return (
-    <span className={`rwd-chip${shard ? ` gr-${grade ?? 0} graded` : ` c-${c.currency}`}`}>
-      <Glyph name={shard ? 'shard' : (CURRENCY[c.currency]?.icon ?? 'box')} size={15} />
-      <span>
-        {c.name} {num(c.amount)}
-      </span>
+    <span className={`rwd-chip${shard ? ` gr-${grade ?? 0} graded` : ` c-${c.currency}`}`} role="img" aria-label={label} title={label}>
+      <CurrencyIcon id={c.currency} glyph={shard ? 'shard' : (CURRENCY[c.currency]?.icon ?? 'box')} size={15} />
+      <span>{shard && <>{c.name} </>}{num(c.amount)}</span>
     </span>
   );
 }
@@ -122,10 +121,10 @@ export function RewardChip({ l }: { l: RewardLine }) {
   const g = l.grade !== undefined ? gradeName(l.grade) : '';
   const main =
     l.kind === 'currency' || l.grade === undefined ? (
-      <span className={`rwd-chip c-${l.id}`}>
+      <span className={`rwd-chip c-${l.id}`} role="img" aria-label={`${l.name} ${num(l.amount)}`} title={`${l.name} ${num(l.amount)}`}>
         <CurrencyIcon id={l.id} glyph={l.icon} size={15} />
         <span>
-          {l.name} {num(l.amount)}
+          {l.kind !== 'currency' && <>{l.name} </>}{num(l.amount)}
         </span>
       </span>
     ) : (

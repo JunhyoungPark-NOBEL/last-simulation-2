@@ -1118,8 +1118,8 @@ function FacilityCard(p: {
         <span>
           <b>{HUD_TEXT.sell}</b>
         </span>
-        <em>
-          {HUD_TEXT.budget} +{p.sellValue}
+        <em role="img" aria-label={`${HUD_TEXT.budget} +${p.sellValue}`} title={`${HUD_TEXT.budget} +${p.sellValue}`}>
+          +{p.sellValue}
         </em>
       </button>
     </section>

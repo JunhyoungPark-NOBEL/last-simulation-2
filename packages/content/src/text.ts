@@ -88,9 +88,9 @@ export const BRANCH_NAME: Record<Branch, string> = {
 export const FAMILY_NAME: Record<Family, string> = { bio: '역병', ai: '반역', war: '전쟁' };
 /** 시나리오 카드의 한 줄 소개 */
 export const FAMILY_BLURB: Record<Family, string> = {
-  bio: 'AI의 도움으로 만든 병원체가 퍼집니다.',
-  ai: '사람들이 믿고 맡긴 AI가 통제를 벗어납니다.',
-  war: 'AI 군비 경쟁이 핵전쟁으로 번집니다.',
+  bio: 'AI 연구와 세계의 대응이 한 권역에서 시작한 유행을 바꿉니다.',
+  ai: '사람들이 AI를 믿고 결정을 맡길수록 인간의 통제력은 줄어듭니다.',
+  war: 'AI가 군사 판단을 맡으면서 오경보가 핵 위기로 번질 수 있습니다.',
 };
 
 export const OUTCOME_NAME: Record<Outcome, string> = {

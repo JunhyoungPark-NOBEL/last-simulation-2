@@ -54,8 +54,8 @@ export function EventModal({ world, content, onAnswer }: { world: World; content
                 <b>
                   {ch.label}
                   {cost > 0 && (
-                    <span className="ev-cost">
-                      <i className="gem" /> {cost} 통찰
+                    <span className="ev-cost" role="img" aria-label={`통찰 ${cost}`} title={`통찰 ${cost}`}>
+                      <i className="gem" /> {cost}
                     </span>
                   )}
                 </b>

@@ -3114,21 +3114,6 @@ body {
   font-weight: 600;
 }
 
-/* 재화 이름: 숫자 옆에 「통찰」을 적는다 */
-.hud-main-text b em {
-  margin-left: 6px;
-  font-style: normal;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--gold);
-}
-.wallet-insight small {
-  margin-right: 8px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--gold);
-}
-
 /* ───────── 모드 선택 (시작 화면) ───────── */
 @media (max-width: 540px) and (orientation: portrait) {
   .graph-head {
@@ -3146,7 +3131,6 @@ body {
     grid-area: 1 / 2; justify-self: end; align-self: end;
     padding: 2px 7px; height: 24px; font-size: 15px; white-space: nowrap;
   }
-  .graph-wallet .wallet-insight small { margin-right: 5px; font-size: 11px; }
   .graph-wallet .wallet-plaus { grid-area: 2 / 2; justify-self: end; align-self: start; font-size: 11px; }
   .graph-wallet .icon-btn { grid-area: 1 / 3 / 3 / 4; width: 44px; min-height: 44px; }
 }
@@ -3317,10 +3301,6 @@ body {
 }
 .earth .hud-main.ready {
   border-color: var(--hum);
-}
-.earth .hud-main-text b em {
-  color: var(--ink-50);
-  font-weight: 500;
 }
 .earth .hud-main-text b {
   font-size: 16px;
@@ -4288,9 +4268,6 @@ body {
   }
   .earth .hud-main-text b {
     font-size: 14px;
-  }
-  .earth .hud-main-text b em {
-    display: none;
   }
   .e-riskhead b {
     font-size: 38px;

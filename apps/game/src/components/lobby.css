@@ -100,13 +100,14 @@ html:has(.with-hub-nav) { overscroll-behavior-x:none; }
 .category-dot[aria-current] i { width:24px; background:var(--fam); }
 .stage-cover { grid-area:scn; position:relative; align-self:center; width:100%; border:1px solid var(--line); border-radius:18px; overflow:hidden; display:flex; flex-direction:column; background:radial-gradient(ellipse at 50% 36%,var(--fam-15),transparent 75%),var(--panel); }
 .stage-cover .scn-art { height:clamp(100px,40svh,420px); }
-.stage-cover h2 { margin:0; padding:8px 18px 3px; font-size:clamp(22px,2.7vw,40px); }
-.stage-cover p { margin:0; padding:0 18px 18px; font-size:13px; color:var(--ink-70); }
+.stage-cover-copy { min-width:0; padding:8px 18px 14px; }
+.stage-cover h2 { margin:0; font-size:clamp(22px,2.7vw,40px); }
+.stage-cover p { margin:2px 0 0; font-size:12px; line-height:1.35; color:var(--ink-70); }
 @media(max-width:899px) and (min-height:521px) {
-  .stage-cover { min-height:90px; display:grid; grid-template-columns:88px 1fr; grid-template-rows:auto auto; align-items:end; flex:none; }
-  .stage-cover .scn-art { grid-row:span 2; height:90px; }
-  .stage-cover h2 { padding:10px 10px 0; font-size:21px; }
-  .stage-cover p { padding:0 10px 10px; align-self:start; }
+  .stage-cover { min-height:62px; display:grid; grid-template-columns:76px 1fr; align-items:center; flex:none; }
+  .stage-cover .scn-art { height:62px; }
+  .stage-cover-copy { padding:5px 9px 5px 0; }
+  .stage-cover h2 { font-size:21px; }
 }
 @media(orientation:portrait) { .lobby-back span { display:none; } }
 @media(max-height:520px) and (orientation:landscape) {
