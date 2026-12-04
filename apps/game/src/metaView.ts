@@ -148,7 +148,7 @@ function defLabel(family: ItemFamily, defId: string): { icon: string; kind: stri
 }
 
 let boxSel: BoxId = 'gear';
-/** 보급 화면에서 고른 상자 (위 막대의 재화 순서도 이것을 따른다) */
+/** 보급 화면에서 고른 상자 */
 export const selectedBox = (): BoxId => boxSel;
 export function selectBox(id: BoxId): void {
   if (id === boxSel || !BOX[id]) return;
@@ -276,9 +276,8 @@ const PURSES: Record<Tab, CurrencyId[]> = {
 const port: MetaPort = {
   wallet: () => cached('wallet', wallet),
   purses(tab) {
-    const order = tab === 'supply' && boxSel === 'special' ? (['special', 'ticket'] as CurrencyId[]) : PURSES[tab];
     const all = this.wallet();
-    return order.flatMap((id) => all.filter((w) => w.id === id && (tab !== 'supply' || w.amount > 0)));
+    return PURSES[tab].flatMap((id) => all.filter((w) => w.id === id));
   },
   boxes: () =>
     cached('boxes', (s) =>

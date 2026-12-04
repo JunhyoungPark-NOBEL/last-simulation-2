@@ -14,6 +14,18 @@
 .home-wallet .home-purses { flex:0 1 auto; gap:clamp(6px,1.8vw,10px); overscroll-behavior-x:contain; }
 .home-wallet .home-purses:empty { display:none; }
 .home-wallet .purse { flex:none; gap:5px; padding:5px clamp(7px,2vw,12px); }
+@media (max-width:500px) {
+  .home-wallet.wide-balances .purse {
+    display:grid; justify-items:center; align-items:center; align-content:center;
+    gap:0; min-width:38px; min-height:38px; padding:1px 5px;
+  }
+  .home-wallet.wide-balances .purse b { font-size:12px; line-height:1.15; }
+}
+@media (max-width:420px) {
+  .home-wallet.wrap-armory { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:3px 6px; }
+  .home-wallet.wrap-armory .home-purses { display:contents; }
+  .home-wallet.wrap-armory .purse { display:flex; justify-content:center; gap:4px; min-height:29px; padding:1px 6px; }
+}
 @media (max-width:340px) {
   .home-wallet .currency-art { max-width:22px; }
   .home-wallet .purse b { font-size:13px; }

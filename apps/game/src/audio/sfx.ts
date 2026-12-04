@@ -1,6 +1,5 @@
 import { bell, live, noise, tone } from './engine';
 import type { Bus, Out } from './engine';
-import { ENTRY_SCAN_MS, SCAN_ARRIVAL } from '../entryTiming';
 
 /**
  * 효과음. 모두 짧고 부드럽게: 누를 때마다 들리는 소리는 귀에 걸리지 않아야 한다.
@@ -13,7 +12,6 @@ export type Sfx =
   | 'back'
   | 'toggle'
   | 'open'
-  | 'scan'
   | 'close'
   | 'deny'
   // 멸망 설계
@@ -111,23 +109,6 @@ const RECIPE: Record<Sfx, Recipe> = {
   open: (b, d, t, k) => {
     noise(b, d, { t, dur: 0.2, gain: 0.05 * k, f: 380, f2: 1700, q: 1.6, attack: 0.05 });
     tone(b, d, { t: t + 0.02, f: 520, f2: 780, dur: 0.16, gain: 0.04 * k, attack: 0.03 });
-  },
-  scan: (b, d, t, k) => {
-    // 판독음 아래로 떨어져 나오는 조각이 좌우로 지나간다.
-    noise(b, d, { t, dur: 0.024, gain: 0.045 * k, f: 1350, q: 1.2 });
-    tone(b, d, { t, f: 410, dur: 0.045, gain: 0.08 * k, type: 'triangle' });
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const delay = reduced ? .038 : ENTRY_SCAN_MS * SCAN_ARRIVAL / 1000;
-    if (!reduced) {
-      tone(b, d, { t: t + .09, f: 165, f2: 247, dur: delay - .09, attack: .12, gain: .027 * k });
-      noise(b, d, { t: t + .1, dur: delay - .14, f: 540, f2: 1900, q: 1.2, attack: .13, gain: .014 * k });
-      for (const [i, pan] of [-.38, .52, -.78, .88].entries()) {
-        const onset = t + delay * (.36 + i * .24);
-        noise(b, d, { t: onset, dur: .26, attack: .06, gain: .022 * k, f: 1050 + i * 105, f2: 430, q: 1.5, pan });
-        tone(b, d, { t: onset, f: 440 - i * 38, f2: 270 - i * 22, dur: .105, gain: .016 * k, type: 'triangle', pan });
-      }
-    }
-    tone(b, d, { t: t + delay, f: 660, dur: 0.082, attack: 0.009, gain: 0.085 * k });
   },
   close: (b, d, t, k) => {
     noise(b, d, { t, dur: 0.17, gain: 0.045 * k, f: 1600, f2: 420, q: 1.6, attack: 0.02 });

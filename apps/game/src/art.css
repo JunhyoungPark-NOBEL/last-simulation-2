@@ -61,8 +61,15 @@
 }
 .tile-glyph.has-art {
   position: absolute;
-  inset: 9% 9% 15%;
+  inset: 5% 4% 14%;
   display: block;
+}
+/* Keep the rarity pattern around the rim. A clear centre separates a small
+   unit's antennas or barrier arm from the grid and diagonal hatching. */
+.tile:has(.tile-glyph.has-art) {
+  --pat-c: color-mix(in srgb, var(--gr) 8%, transparent);
+  background-image: radial-gradient(ellipse at 50% 46%, var(--panel-2) 0 31%, transparent 72%),
+    var(--pat), linear-gradient(to top, var(--gr-30), transparent 72%);
 }
 .tile-glyph.has-art > svg {
   width: 100%;

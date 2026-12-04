@@ -59,17 +59,25 @@ function recordLine(stage: string): string | null {
 function LobbyHeader({ page, tab, settings }: { page: LobbyPage; tab: Tab; settings: () => void }) {
   const openShop = useContext(OpenShop);
   const balance = premiumOf(getMeta());
+  const purses = page === 'home' ? [] : metaPort().purses(tab);
+  const trade = tab === 'supply' || tab === 'shop';
+  const display = (amount: number) => ((trade && amount >= 100000) || (tab === 'armory' && amount >= 10000))
+    ? new Intl.NumberFormat(getLocale(), { notation: 'compact', maximumFractionDigits: 1 }).format(amount)
+    : num(amount);
+  const walletChars = purses.reduce((sum, p) => sum + display(p.amount).length, display(balance.total).length);
+  const wideAmounts = tab === 'armory' || (trade && walletChars >= 9);
+  const wrapArmory = tab === 'armory' && walletChars >= 13;
   return <header className="home-top">
     {page === 'home' ? <div className="lobby-brand"><Icon name="globe" size={19}/><b>라스트 시뮬레이션</b></div> :
       <button className="lobby-back" onClick={handleBack} aria-label="뒤로 가기" data-sfx="back"><Icon name="chevron" size={18}/><span>뒤로</span></button>}
-    {page !== 'home' && <div className="home-wallet">
-      <div className="home-purses">{metaPort().purses(tab).map(p =>
-        <Purse key={p.id} id={p.id} glyph={p.icon} name={p.name} amount={p.amount} hint={p.desc} />)}</div>
+    {page !== 'home' && <div className={'home-wallet' + (wideAmounts ? ' wide-balances' : '') + (wrapArmory ? ' wrap-armory' : '')}>
+      <div className="home-purses">{purses.map(p =>
+        <Purse key={p.id} id={p.id} glyph={p.icon} name={p.name} amount={p.amount} display={display(p.amount)} hint={p.desc} />)}</div>
       {shopEnabled ? <button className={`purse premium-chip${balance.test ? ' test' : ''}`} aria-label="상점 열기"
         aria-description={`기금 ${num(balance.total)}`} title={`기금 ${num(balance.total)} · 상점 열기`} onClick={() => openShop()}>
-        <Glyph name="token" size={17}/><b>{num(balance.total)}</b>
+        <Glyph name="token" size={17}/><b>{display(balance.total)}</b>
         {getMeta().shop.fresh.length > 0 && <i aria-label="새 패키지"/>}
-      </button> : <Purse id="premium" glyph="token" name="기금" amount={balance.total}
+      </button> : <Purse id="premium" glyph="token" name="기금" amount={balance.total} display={display(balance.total)}
         hint="첫 클리어와 고난도 클리어로 기금을 모으세요."/>}
     </div>}
     <button className="icon-btn" onClick={settings} aria-label="설정" title="설정" data-sfx="open"><Icon name="settings"/></button>

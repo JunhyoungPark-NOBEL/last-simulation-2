@@ -1425,6 +1425,19 @@
   grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
   gap: 8px;
 }
+.arm-grid[data-family="gear"] .tile-eq {
+  display: grid;
+  place-items: center;
+  right: 4px;
+  bottom: 5px;
+  width: 14px;
+  height: 14px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--up);
+  color: var(--bg);
+  font: bold 11px/1 sans-serif;
+}
 .arm-grid .tile-badge,
 .arm-slot .tile-badge {
   color: var(--on-hum);

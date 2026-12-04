@@ -2,13 +2,13 @@ import { Fragment, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 import { withJosa } from '@lr/content';
-import { DUP_SHARDS, GRADE_NAME, num, oddsText, premiumOf } from '@lr/meta';
+import { DUP_SHARDS, GRADE_NAME, num, oddsText } from '@lr/meta';
 import { ShopDialog, useDialogKeys } from '../components/ShopDialog';
-import { getMeta, pullWithPremium, pullWithTicket } from '../metaStore';
+import { pullWithPremium, pullWithTicket } from '../metaStore';
 import { shopEnabled } from '../pay';
 import { t as localize } from '../i18n/locale';
 import { OpenShop } from '../shopNavigation';
-import type { BoxOdds, CostLine, ItemFamily, PullResult } from '@lr/meta';
+import type { BoxOdds, CostLine, CurrencyId, ItemFamily, PullResult } from '@lr/meta';
 import { sfx } from '../audio';
 import { Crate } from '../components/Crate';
 import { CurrencyIcon } from '../components/ShopGoodsArt';
@@ -29,7 +29,8 @@ import { useSession } from '../session';
  * 기금과 보급권의 지출 경로를 나누어 선택한 수단으로만 결제한다.
  */
 type Phase = 'idle' | 'charge' | 'open' | 'cards';
-type Offer = 1 | 10 | 'ticket';
+type DrawCount = 1 | 10;
+type DrawPrice = CostLine<CurrencyId | 'premium'>;
 
 const reduced = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -40,14 +41,34 @@ const convText = (r: PullResult, short = false): string | undefined =>
   r.converted ? `${short && r.converted.currency === 'shard' ? '조각' : r.converted.name} +${num(r.converted.amount)}` : undefined;
 
 /** 수량 옆에 상점과 같은 재화 그림을 쓴다. */
-function CostTag({ c }: { c: CostLine<'premium'> }) {
+function CostTag({ c }: { c: DrawPrice }) {
   const label = `${c.name} ${num(c.need)}`;
   return (
     <span className={`sup-cost c-${c.currency}${c.have < c.need ? ' short' : ''}`} role="img" aria-label={label} title={label}>
-      <CurrencyIcon id={c.currency} glyph={c.icon} size={15} />
+      <CurrencyIcon id={c.currency} glyph={c.icon} size={18} />
       <span>{num(c.need)}</span>
     </span>
   );
+}
+
+function DrawPrices({ box, count }: { box: BoxCard; count: DrawCount }) {
+  return <span className="sup-prices">
+    <CostTag c={count === 1 ? box.cost1 : box.cost10} />
+    <span className="sup-price-or">또는</span>
+    <CostTag c={count === 1 ? box.pay1 : box.pay10} />
+  </span>;
+}
+
+function DrawPayment({ price, label, committing, onPay }: {
+  price: DrawPrice; label: string; committing: boolean; onPay: () => void;
+}) {
+  const short = price.need - price.have;
+  const balance = short > 0 ? `보유 ${num(price.have)} · ${num(short)} 부족` : `잔액 ${num(price.have)} → ${num(price.have - price.need)}`;
+  return <button className="sup-pay-option" data-tender={price.currency} onClick={onPay} disabled={committing || short > 0}>
+    <CurrencyIcon id={price.currency} glyph={price.icon} size={24}/>
+    <span className="sup-pay-copy"><b>{label}</b><small>{balance}</small></span>
+    <strong>×{num(price.need)}</strong>
+  </button>;
 }
 
 export function SupplyPage() {
@@ -69,7 +90,7 @@ function Supply() {
   const [sheet, setSheet] = useState<'odds' | 'spark' | null>(null);
   const [note, setNote] = useState('');
   const openShop = useContext(OpenShop);
-  const [offer, setOffer] = useState<Offer | null>(null);
+  const [offer, setOffer] = useState<DrawCount | null>(null);
   const paying = useRef(false);
   const [committing, setCommitting] = useState(false);
   const opened = useRef(false);
@@ -88,13 +109,10 @@ function Supply() {
   useEffect(() => clear, []);
 
   if (!box) return null;
-  const balance = premiumOf(getMeta());
   const allOpen = open.length > 0 && open.every(Boolean);
   const busy = phase === 'charge' || phase === 'open';
-  const pay1 = box.pay1;
-  const pay10 = box.pay10;
-  const cost = offer === 10 ? pay10 : pay1;
-  const shortage = Math.max(0, cost.need - balance.total);
+  const fundPrice = offer === 10 ? box.pay10 : box.pay1;
+  const ticketPrice = offer === 10 ? box.cost10 : box.cost1;
 
   /** 카드 하나 뒤집기. 높은 등급은 뒤집힌 뒤 한 박자 늦게 화음이 울린다 */
   function flip(i: number): void {
@@ -158,20 +176,20 @@ function Supply() {
     later(t + 650, () => toCards(list.length));
   }
 
-  function showOffer(which: Offer): void {
+  function showOffer(which: DrawCount): void {
     if (!box || busy || opened.current || paying.current) return;
     setNote('');
     setOffer(which);
   }
 
-  async function confirmDraw(n: 1 | 10) {
+  async function confirmDraw(source: 'ticket' | 'premium') {
     if (!box || !offer || paying.current || opened.current) return;
     paying.current = true;
     setCommitting(true);
     try {
-      const result = offer === 'ticket'
-        ? await pullWithTicket(box.id, n)
-        : await pullWithPremium(box.id, n, cost.need);
+      const result = source === 'ticket'
+        ? await pullWithTicket(box.id, offer)
+        : await pullWithPremium(box.id, offer, fundPrice.need);
       setOffer(null);
       if (!result.ok) { setNote(result.reason); sfx('deny'); return; }
       opened.current = true;
@@ -209,9 +227,11 @@ function Supply() {
   // 결과 요약: 등급별 개수 (높은 등급부터)와 중복이 바뀐 조각
   const counts = [5, 4, 3, 2, 1, 0].map((g) => ({ g, n: res.filter((r) => r.grade === g).length })).filter((x) => x.n > 0);
   const shards = res.reduce((a, r) => a + (r.converted?.currency === 'shard' ? r.converted.amount : 0), 0);
-  const n: 1 | 10 = res.length >= 10 ? 10 : 1;
+  const n: DrawCount = res.length >= 10 ? 10 : 1;
   const sp = box.spark;
-  const again = n === 1 ? pay1 : pay10;
+  const canPay = (count: DrawCount) => count === 10
+    ? box.cost10.have >= box.cost10.need || box.pay10.have >= box.pay10.need
+    : box.cost1.have >= box.cost1.need || box.pay1.have >= box.pay1.need;
   const fundHint = '첫 클리어와 고난도 클리어로 기금을 모으세요.';
   const closeOffer = () => { if (!paying.current) setOffer(null); };
 
@@ -297,7 +317,7 @@ function Supply() {
                     </button>
                     {from === 'pull' && (
                       <button
-                        className={`btn sup-btn${again.have >= again.need ? ' primary' : ''}`}
+                        className={`btn sup-btn${canPay(n) ? ' primary' : ''}`}
                         onClick={() => {
                           if (resRef.current !== res) return;
                           done();
@@ -306,7 +326,7 @@ function Supply() {
                         data-sfx="none"
                       >
                         <span>한 번 더</span>
-                        <CostTag c={again} />
+                        <DrawPrices box={box} count={n}/>
                       </button>
                     )}
                   </div>
@@ -336,23 +356,18 @@ function Supply() {
                 <div className="sup-pull">
                   <button className="btn sup-btn" onClick={() => showOffer(1)} disabled={busy} data-sfx="open">
                     <span>1회 보급</span>
-                    <CostTag c={pay1} />
+                    <DrawPrices box={box} count={1}/>
                   </button>
                   <div className="sup-ten">
-                    <button className={`btn sup-btn${pay10.have >= pay10.need ? ' primary' : ''}`} onClick={() => showOffer(10)} disabled={busy} data-sfx="open">
+                    <button className={`btn sup-btn${canPay(10) ? ' primary' : ''}`} onClick={() => showOffer(10)} disabled={busy} data-sfx="open">
                       <span>10회 보급</span>
-                      <CostTag c={pay10} />
+                      <DrawPrices box={box} count={10}/>
                     </button>
                     <small className={`sup-g10 gr-${box.guarantee10.grade}`}>
                       <b>{box.guarantee10.gradeName} 이상</b> 1개 확정
                     </small>
                   </div>
                 </div>
-                {box.cost1.have > 0 && <button className="sup-use-ticket" onClick={() => showOffer('ticket')} disabled={busy} data-sfx="open"
-                  aria-label={`${box.cost1.name} 사용 · ${num(box.cost1.have)}장 보유`} title={`${box.cost1.name} 사용 · ${num(box.cost1.have)}장 보유`}>
-                  <CurrencyIcon id={box.cost1.currency} glyph={box.cost1.icon} size={18}/>
-                  <span>×{num(box.cost1.have)}</span><Icon name="chevron" size={13}/>
-                </button>}
                 <p className="sup-foot">
                   <span role="status" className={note ? 'sup-note' : undefined}>{note || fundHint}</span>
                   <button className="sup-odds-btn" onClick={() => setSheet('odds')} data-sfx="open">
@@ -365,28 +380,16 @@ function Supply() {
         </div>
       </div>
 
-      {offer === 'ticket' && <ShopDialog title="보급권 사용" onClose={closeOffer}>
-        <div className="sheet-body shop-detail">
-          <h3>{box.name}</h3>
-          <p>{`${box.cost1.name} ${num(box.cost1.have)}장을 가지고 있어요.`}</p>
-          <div className="shop-actions"><button className="btn" onClick={closeOffer} disabled={committing}>취소</button>
-            {([1, 10] as const).map(count => <button className="btn" key={count}
-              disabled={committing || box.cost1.have < count} onClick={() => void confirmDraw(count)}>
-              {`${count}장으로 열기`}</button>)}
+      {offer && <ShopDialog title={box.name + ' · ' + (offer === 1 ? '1회 보급' : '10회 보급')} onClose={closeOffer}>
+        <div className="sheet-body shop-detail sup-payment">
+          <DrawPayment label={ticketPrice.currency === 'special' ? '특별 보급권으로 열기' : '보급권으로 열기'} price={ticketPrice}
+            committing={committing} onPay={() => void confirmDraw('ticket')}/>
+          <DrawPayment label="기금으로 열기" price={fundPrice} committing={committing} onPay={() => void confirmDraw('premium')}/>
+          <div className="sup-pay-links">
+            <button className="shop-link" onClick={() => setSheet('odds')} disabled={committing}>보급 확률 보기</button>
+            {fundPrice.have < fundPrice.need && shopEnabled && <button className="shop-link" disabled={committing} onClick={() => { setOffer(null); openShop('funds'); }}>기금 사기</button>}
           </div>
-        </div>
-      </ShopDialog>}
-      {typeof offer === 'number' && <ShopDialog title="기금으로 열기" onClose={closeOffer}>
-        <div className="sheet-body shop-detail">
-          <h3>{box.name} · {offer === 1 ? '1회 보급' : '10회 보급'}</h3>
-          <p>{shortage > 0 ? `기금이 ${num(shortage)} 모자랍니다.` :
-            `${num(cost.need)} 기금을 씁니다. 열고 나면 ${num(balance.total - cost.need)} 기금이 남습니다.`}</p>
-          <small>{`보유 기금 ${num(balance.total)}`}</small>
-          <button className="shop-link" onClick={() => setSheet('odds')}>보급 확률 보기</button>
-          <div className="shop-actions"><button className="btn" onClick={closeOffer} disabled={committing}>취소</button>
-            {shortage > 0 ? shopEnabled && <button className="btn" onClick={() => { setOffer(null); openShop('funds'); }}>기금 사기</button> :
-              <button className="btn primary" disabled={committing} onClick={() => void confirmDraw(offer)}>{committing ? '처리 중…' : '열기'}</button>}
-          </div>
+          <button className="btn" onClick={closeOffer} disabled={committing}>취소</button>
         </div>
       </ShopDialog>}
       {sheet === 'odds' && <OddsSheet odds={port.odds(box.id)} onClose={() => setSheet(null)} />}

@@ -22,6 +22,7 @@ export const SLOT_KEYS: readonly SlotKey[] = ['detect', 'block', 'respond', 'rec
 export interface Gear {
   id: string;
   grade: number;
+  level: number;
   /** 0 일반 · 고급, 1 희귀 · 영웅 (꼬리 · 입자가 는다), 2 전설 · 신화 (겹 장식 · 맞을 때 고리 하나 더) */
   tier: 0 | 1 | 2;
 }
@@ -37,14 +38,14 @@ export function readSkin(bonus: DefenseBonus): Skin {
     for (const k of SLOT_KEYS) {
       const uid = m.equip?.[k];
       const g = uid ? m.gear.find((x) => x.uid === uid) : undefined;
-      if (g) out[k] = { id: g.def, grade: g.grade, tier: g.grade >= 4 ? 2 : g.grade >= 2 ? 1 : 0 };
+      if (g) out[k] = { id: g.def, grade: g.grade, level: g.level, tier: g.grade >= 4 ? 2 : g.grade >= 2 ? 1 : 0 };
     }
   } catch {
     // 성장 상태가 없으면(시험 화면 등) 기본 모양
   }
   for (const role of ['respond', 'detect', 'block'] as const) {
     const id = facilityModel(bonus, role);
-    if (out[role]?.id !== id) out[role] = { id, grade: 0, tier: 0 };
+    if (out[role]?.id !== id) out[role] = { id, grade: 0, level: 1, tier: 0 };
   }
   return out;
 }
@@ -1109,9 +1110,15 @@ export function shotColor(style: ShotStyle): FxColor {
   }
 }
 
+/** Thickness and contrast grow on one hit; extra sparks never stand in for extra targets. */
+export function effectPower(gear: Gear | null, cards: number): number {
+  const grade = gear?.grade ?? 0, level = gear?.level ?? 1;
+  return Math.min(3.6, grade * .32 + Math.min(.85, Math.max(0, level - 1) * .055) + cards * .78);
+}
+
 /** Motion is drawn in the shot's local coordinate system, including the relay's real second segment. */
 export function drawFacilityShot(c: CanvasRenderingContext2D, fx: FxStyle, style: ShotStyle,
-  sx: number, sy: number, ex: number, ey: number, u: number, tier: number) {
+  sx: number, sy: number, ex: number, ey: number, u: number, power: number) {
   const dx = ex - sx, dy = ey - sy;
   const length = Math.hypot(dx, dy);
   const head = length * u;
@@ -1131,45 +1138,126 @@ export function drawFacilityShot(c: CanvasRenderingContext2D, fx: FxStyle, style
       c.lineTo(j * length / steps, y);
     }
     c.lineTo(head, 0);
-    c.lineWidth = 4 + tier;
+    c.lineWidth = 4 + power * 1.6;
     c.globalAlpha = .32;
     c.stroke();
     c.globalAlpha = 1;
-    c.lineWidth = 1.5;
+    c.lineWidth = 1.5 + power * .58;
     c.stroke();
-    c.fillRect(head - 1.8, -1.8, 3.6, 3.6);
+    c.fillStyle = fx.theme === 'dark' ? '#f1fffc' : '#074e52';
+    const tip = 2 + power * .65;
+    c.fillRect(head - tip, -tip, tip * 2, tip * 2);
   } else if (style === 'wave') {
     for (let j = 0; j < 3; j++) {
-      const x = head - j * 4.5;
+      const x = head - j * (4.5 + power);
       if (x < 0) break;
       c.globalAlpha = 1 - j * .28;
-      c.lineWidth = j === 0 ? 2.4 : 1.3;
+      c.lineWidth = (j === 0 ? 2.4 : 1.3) + power * .36;
       c.beginPath();
-      c.ellipse(x, 0, 2 + j * .5, 4 + 1.5 * j, 0, 0, TAU);
+      c.ellipse(x, 0, 2 + j * .5, 4 + 1.5 * j + power * 1.45, 0, 0, TAU);
       c.stroke();
     }
   } else {
     const heavy = style === 'heavy';
-    const len = Math.min(head, heavy ? 21 : 12);
+    const len = Math.min(head, (heavy ? 22 : 14) + power * 4);
+    const half = (heavy ? 3.8 : 2.1) + power * .75;
     c.globalAlpha = .28;
-    c.lineWidth = heavy ? 7 + tier : 4;
+    c.lineWidth = half * 2.8;
     c.beginPath(); c.moveTo(head - len, 0); c.lineTo(head, 0); c.stroke();
     c.globalAlpha = 1;
     c.beginPath();
-    c.moveTo(head + 2, 0); c.lineTo(head - 4, heavy ? -2.6 : -1.5);
-    c.lineTo(head - len, 0); c.lineTo(head - 4, heavy ? 2.6 : 1.5);
+    c.moveTo(head + 2, 0); c.lineTo(head - 5, -half);
+    c.lineTo(head - len, 0); c.lineTo(head - 5, half);
     c.closePath(); c.fill();
-    if (heavy && head > 5) {
-      c.strokeStyle = fx.solid[colorIndex('warm')];
-      c.lineWidth = 1;
+    if ((heavy || power > .65) && head > 5) {
+      c.strokeStyle = fx.theme === 'dark' ? '#fffae0' : '#6a3818';
+      c.lineWidth = 1.2 + power * .26;
       c.beginPath(); c.moveTo(head - len * .7, 0); c.lineTo(head - 1, 0); c.stroke();
     }
   }
   c.restore();
 }
 
+/** An afterglow along the one shot that actually landed. It clears before the next salvo. */
+export function drawShotTrace(c: CanvasRenderingContext2D, fx: FxStyle, style: ShotStyle,
+  sx: number, sy: number, ex: number, ey: number, power: number, fade: number) {
+  c.save();
+  c.translate(sx, sy);
+  c.rotate(Math.atan2(ey - sy, ex - sx));
+  const length = Math.hypot(ex - sx, ey - sy);
+  if (style === 'relay') {
+    // Retain the bent conductor from the emitter after its head reaches the first contact.
+    const hops = Math.max(2, Math.min(12, Math.ceil(length / 7)));
+    c.beginPath(); c.moveTo(0, 0);
+    for (let j = 1; j < hops; j++) c.lineTo(j * length / hops, (j % 2 ? -1 : 1) * Math.sin(j / hops * Math.PI) * 3.4);
+    c.lineTo(length, 0);
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    c.strokeStyle = fx.solid[colorIndex('teal')]; c.lineWidth = 3.8 + power * 1.8;
+    c.globalAlpha = fade * .40; c.stroke();
+    c.strokeStyle = fx.theme === 'dark' ? '#c9fff0' : '#075954'; c.lineWidth = 1.5 + power * .52;
+    c.globalAlpha = fade * .94; c.stroke();
+    c.restore(); return;
+  }
+  const width = (style === 'heavy' ? 3.5 : 1.4) + power * .8;
+  c.fillStyle = fx.solid[colorIndex(shotColor(style))];
+  c.globalAlpha = fade * (.26 + power * .07);
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.quadraticCurveTo(length * .68, -width, length, -width * .55);
+  c.lineTo(length, width * .55);
+  c.quadraticCurveTo(length * .68, width, 0, 0);
+  c.fill();
+  if (style === 'heavy' || power > 1.3) {
+    c.globalAlpha = fade * .8;
+    c.strokeStyle = c.fillStyle;
+    c.lineWidth = 1.25;
+    c.beginPath(); c.moveTo(length * .45, 0); c.lineTo(length, 0); c.stroke();
+  }
+  c.restore();
+}
+
+/** Localized contact shapes. Their footprint is graphic feedback; only the wave ring shows a damage area. */
+export function drawShotContact(c: CanvasRenderingContext2D, fx: FxStyle, style: ShotStyle,
+  x: number, y: number, angle: number, power: number, phase: number) {
+  const fade = Math.max(0, 1 - phase), open = Math.min(1, phase * 5);
+  const radius = (style === 'heavy' ? 9 : 6) + power * 2.4;
+  const ink = fx.solid[colorIndex(shotColor(style))];
+  c.save();
+  c.translate(x, y);
+  c.rotate(angle);
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  c.globalAlpha = fade;
+  c.strokeStyle = ink;
+  c.fillStyle = ink;
+  c.lineWidth = 1.25 + power * .29;
+  if (style === 'wave') {
+    // A compression pulse collapses at its origin; the separate geographic ripple moves outwards.
+    c.beginPath(); c.ellipse(0, 0, radius * (1 - open * .6), radius * .62, 0, 0, TAU); c.stroke();
+  } else if (style === 'relay') {
+    const r = radius * (.6 + open * .35);
+    c.strokeRect(-r * .68, -r * .68, r * 1.36, r * 1.36);
+  } else {
+    // Broken, directional impact fan. A heavy hit throws wider facets than the mobile team's single tracer.
+    const n = style === 'heavy' ? 5 : 3;
+    for (let i = 0; i < n; i++) {
+      const a = (i / (n - 1) - .5) * 2.45;
+      const dx = Math.cos(a), dy = Math.sin(a);
+      const root = 2 + radius * open * .5, tip = root + (radius + 2) * fade;
+      c.beginPath();
+      c.moveTo(dx * tip, dy * tip);
+      c.lineTo(dx * root - dy * c.lineWidth, dy * root + dx * c.lineWidth);
+      c.lineTo(dx * root + dy * c.lineWidth, dy * root - dx * c.lineWidth); c.fill();
+    }
+  }
+  c.fillStyle = fx.theme === 'dark' ? '#fff9e6' : '#473329';
+  const center = (1.9 + .56 * power) * fade;
+  c.beginPath(); c.arc(0, 0, center, 0, TAU); c.fill();
+  c.restore();
+}
+
 /** A curved afterimage connects both actual contacts, even when they occupy nearly the same pixel. */
-export function drawRelayLink(c: CanvasRenderingContext2D, fx: FxStyle, sx: number, sy: number, ex: number, ey: number, progress: number, opacity: number) {
+export function drawRelayLink(c: CanvasRenderingContext2D, fx: FxStyle, sx: number, sy: number, ex: number, ey: number, progress: number, opacity: number, power: number) {
   const dx = ex - sx, dy = ey - sy;
   const length = Math.hypot(dx, dy);
   const bend = Math.max(11, Math.min(22, length * .38));
@@ -1181,12 +1269,19 @@ export function drawRelayLink(c: CanvasRenderingContext2D, fx: FxStyle, sx: numb
   c.save();
   c.strokeStyle = fx.solid[colorIndex('teal')];
   c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(midX, midY, hx, hy);
-  c.globalAlpha = opacity * .36; c.lineWidth = 4.8; c.stroke();
-  c.globalAlpha = opacity; c.lineWidth = 1.6; c.stroke();
+  c.globalAlpha = opacity * .36; c.lineWidth = 4.8 + power * 1.6; c.stroke();
+  c.globalAlpha = opacity; c.lineWidth = 1.6 + power * .6; c.stroke();
+  if (power > .65) {
+    c.strokeStyle = fx.theme === 'dark' ? '#eafffe' : '#073f47';
+    c.lineWidth = .85 + power * .22; c.stroke();
+  }
   c.beginPath(); c.arc(sx, sy, 4.3, 0, TAU); c.stroke();
   if (progress >= 1) {
     c.strokeStyle = fx.solid[colorIndex('water')];
-    c.beginPath(); c.moveTo(ex, ey - 6); c.lineTo(ex + 5, ey); c.lineTo(ex, ey + 6); c.lineTo(ex - 5, ey); c.closePath(); c.stroke();
+    const r = 5.5 + power * 1.85;
+    c.lineWidth = 1.7 + power * .35;
+    c.beginPath(); c.moveTo(ex, ey - r); c.lineTo(ex + r, ey); c.lineTo(ex, ey + r); c.lineTo(ex - r, ey); c.closePath(); c.stroke();
+    if (power > .65) { c.fillStyle = fx.theme === 'dark' ? '#e3fff3' : '#123f50'; c.fillRect(ex - 2, ey - 2, 4, 4); }
   } else {
     c.fillStyle = fx.solid[colorIndex('frost')];
     c.beginPath(); c.arc(hx, hy, 2.1, 0, TAU); c.fill();

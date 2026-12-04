@@ -483,8 +483,11 @@ export interface EnemyView {
   visible: boolean;
   sealed: boolean;
   held: boolean;
+  holdLeft: number;
   stunned: boolean;
   marked: boolean;
+  /** Within the mark radius of a functioning watch station. */
+  detected: boolean;
   /** 보스 국면 0..2 (보스가 아니면 0). 체력이 TUNE.phases 의 문턱을 지날 때마다 하나씩 오른다 */
   phase: number;
   /** 다음 국면의 능력을 보스 봉쇄로 막아 두었다 (보스가 아니면 false) */
@@ -523,8 +526,10 @@ export function enemyViews(w: DefWorld, alpha = alphaOf(w), all = false): EnemyV
       visible: vis,
       sealed: e.seal > 0,
       held: e.hold > 0,
+      holdLeft: e.hold,
       stunned: e.stun > 0,
       marked: e.markT > 0 || ctx.mark[i] > 0,
+      detected: ctx.mark[i] > 0,
       phase: boss ? e.phase : 0,
       phaseSealed: boss && e.phaseSealed,
     });

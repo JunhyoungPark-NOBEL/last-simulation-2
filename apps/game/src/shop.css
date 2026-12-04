@@ -253,21 +253,26 @@
 .supply-page .sup-ten, .supply-page .sup-btn { min-width: 0; }
 .supply-page .sup-cost { white-space: normal; line-height: 1.2; }
 .supply-page .sup-btn { min-height: 48px; border-radius: 7px; }
-.sup-use-ticket {
-  display: inline-flex;
-  justify-self: center;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 3px 10px;
-  background: transparent;
-  border: 0;
-  color: var(--ink-70);
-  font: inherit;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
+.sup-prices { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:4px; }
+.sup-prices .sup-cost { gap:3px; color:inherit; opacity:1; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.sup-prices .sup-cost.short,.btn.primary .sup-prices .sup-cost.short { color:inherit; opacity:1; }
+.sup-prices .sup-cost.short > span:last-child { opacity:.75; }
+.sup-price-or { font-size:10px; font-weight:500; opacity:.75; }
+.supply-page .sup-btn:has(.sup-prices) { padding-inline:4px; }
+.sup-payment .sup-pay-option {
+  display:flex; align-items:center; gap:12px; width:100%; min-height:63px; padding:9px 14px; text-align:start;
+  border-radius:9px; border:1px solid var(--line-2); background:var(--panel-2); color:var(--ink);
 }
+.sup-pay-option .glyph { flex:none; }
+.sup-pay-option[data-tender=ticket]:enabled { border-color:#619bc4; }
+.sup-pay-option[data-tender=special]:enabled { border-color:#c99c52; }
+.sup-pay-option:enabled:hover,.sup-pay-option:focus-visible { background:var(--ink-08); }
+.sup-pay-option:disabled { opacity:.65; cursor:default; }
+.sup-pay-copy { display:grid; min-width:0; gap:2px; }
+.sup-pay-copy b { font-size:15px; line-height:1.2; }
+.sup-pay-copy small { color:var(--ink-70); font-variant-numeric:tabular-nums; }
+.sup-pay-option strong { margin-inline-start:auto; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.sup-pay-links { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .rwd-supply-link {
   display: inline-flex;
   align-items: center;

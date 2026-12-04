@@ -373,13 +373,13 @@ export function LevelBar({ level, max }: { level: number; max: number }) {
 }
 
 /** 상단 지갑에는 재화 그림과 잔액을 표시한다. */
-export function Purse({ id, glyph, name, amount, hint }: { id?: string; glyph: string; name: string; amount: number; hint?: string }) {
+export function Purse({ id, glyph, name, amount, hint, display }: { id?: string; glyph: string; name: string; amount: number; hint?: string; display?: string }) {
   const label = `${name} ${fmt(amount)}`;
   return (
     <span className={`purse${id ? ` c-${id}` : ''}`} role="img" aria-label={label}
       title={hint ? `${label} · ${hint}` : label}>
       <CurrencyIcon id={id} glyph={glyph} size={19} />
-      <b>{fmt(amount)}</b>
+      <b>{display ?? fmt(amount)}</b>
     </span>
   );
 }

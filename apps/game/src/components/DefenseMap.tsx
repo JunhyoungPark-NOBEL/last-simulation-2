@@ -25,9 +25,12 @@ import {
   domeBody,
   drawEnemy,
   drawFacilityShot,
+  drawShotContact,
+  drawShotTrace,
   drawRelayLink,
   drawGuardMotif,
   fxStyle,
+  effectPower,
   glow,
   readSkin,
   shotColor,
@@ -320,6 +323,7 @@ const F_MARK = 8;
 const F_REVEAL = 16;
 const F_TRACK = 32;
 const F_THERMAL = 64;
+const F_DETECTED = 128;
 
 interface Mob {
   uid: number;
@@ -343,6 +347,11 @@ interface Mob {
   stamp: number;
   /** 마지막으로 맞은 때 (하얗게 번쩍) · 방어막에 튕긴 때와 그 자리 (잔상) */
   hitT: number;
+  healthBeforeHit: number;
+  healthChangedAt: number;
+  acquiredAt: number;
+  holdLeft: number;
+  holdMax: number;
   bumpT: number;
   bx: number;
   by: number;
@@ -374,11 +383,13 @@ interface Beam {
   y0: number;
   x1: number;
   y1: number;
-  /** 탄 색 (구급차는 번갈아) · 광역이면 맞는 곳의 반지름 (px) */
+  /** 파동의 위도·경도와 실제 광역 판정 반지름(도) */
   col: FxColor;
   splash: number;
+  lat: number;
+  lon: number;
   link: boolean;
-  boosted: boolean;
+  power: number;
   targetBonus: CombatUpgradeId | null;
 }
 
@@ -412,7 +423,7 @@ const RING_N = 28;
 const FLOAT_N = 22;
 /** 탄이 날아가는 시간 · 맞은 자리의 섬광까지 (ms). 피해는 규칙에서 이미 들어갔다: 그림만 짧게 늦는다 */
 const SHOT_FLY = 110;
-const BEAM_LIFE = 260;
+const BEAM_LIFE = 360;
 const FLOAT_LIFE = 950;
 /** 방어막 그림의 가장 작은 반지름 (px): 좁은 화면에서도 막이 읽히게 */
 const DOME_MIN = 18;
@@ -587,13 +598,13 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     let minCost = Infinity;
 
     // 효과
-    const beams: Beam[] = Array.from({ length: BEAM_N }, () => ({ t0: -1e9, x0: 0, y0: 0, x1: 0, y1: 0, col: 'teal' as FxColor, splash: 0, link: false, boosted: false, targetBonus: null }));
+    const beams: Beam[] = Array.from({ length: BEAM_N }, () => ({ t0: -1e9, x0: 0, y0: 0, x1: 0, y1: 0, col: 'teal' as FxColor, splash: 0, lat: 0, lon: 0, link: false, power: 0, targetBonus: null }));
     const rings: Ring[] = Array.from({ length: RING_N }, () => ({ t0: -1e9, life: 1, x: 0, y: 0, r0: 0, r1: 0, kind: 0 as const }));
     const floats: Floater[] = Array.from({ length: FLOAT_N }, () => ({ t0: -1e9, x: 0, y: 0, xp: 0 }));
     let bi = 0;
     let ri = 0;
     let fi = 0;
-    const fieldUpgrades = new Set<CombatUpgradeId>();
+    const fieldUpgrades = new Map<CombatUpgradeId, number>();
     let fieldInstall: { id: CombatUpgradeId; time: number; anchors: FieldAnchor[] } | null = null;
     let leakT = -1e9;
     let nowMs = performance.now();
@@ -1132,6 +1143,11 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           m.uid = v.uid;
           m.kind = v.kind;
           m.hitT = -1e9;
+          m.healthBeforeHit = m.hp = v.hp;
+          m.healthChangedAt = -1e9;
+          m.flags = 0;
+          m.acquiredAt = -1e9;
+          m.holdLeft = m.holdMax = 0;
           m.bumpT = -1e9;
           m.bx = 0;
           m.by = 0;
@@ -1152,9 +1168,17 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         if (lo - m.lo0 > 180) lo -= 360;
         else if (lo - m.lo0 < -180) lo += 360;
         m.lo1 = lo;
+        if (v.hp < m.hp) {
+          const remaining = Math.max(0, Math.min(1, 1 - (nowMs - m.healthChangedAt - 120) / 230));
+          m.healthBeforeHit = m.hp + (m.healthBeforeHit - m.hp) * remaining;
+          m.healthChangedAt = Math.max(nowMs, m.hitT);
+        } else if (v.hp > m.hp) m.healthBeforeHit = v.hp;
         m.hp = v.hp;
+        if (v.detected && !(m.flags & F_DETECTED)) m.acquiredAt = nowMs;
+        if (v.holdLeft > m.holdLeft) m.holdMax = v.holdLeft;
+        m.holdLeft = v.holdLeft;
         m.flags = (v.held ? F_HELD : 0) | (v.stunned ? F_STUN : 0) | (v.sealed ? F_SEAL : 0) | (v.marked ? F_MARK : 0) | (v.revealed ? F_REVEAL : 0)
-          | (v.tracked ? F_TRACK : 0) | (v.thermal ? F_THERMAL : 0);
+          | (v.tracked ? F_TRACK : 0) | (v.thermal ? F_THERMAL : 0) | (v.detected ? F_DETECTED : 0);
         m.stamp = stamp;
         reprojectMob(m);
         const dx = m.x1 - m.x0;
@@ -1219,13 +1243,12 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       for (const b of bigs) b.t0 = -1e9;
       parts.clear();
       fieldUpgrades.clear();
-      for (const id of w.combat.picked) fieldUpgrades.add(id);
+      for (const id of w.combat.picked) fieldUpgrades.set(id, (fieldUpgrades.get(id) ?? 0) + 1);
       fieldInstall = null;
       leakT = -1e9;
       edgeT = -1e9;
       skin = readSkin(w.cfg.bonus);
-      // 움직임 줄이기: 날아가는 탄 대신 원래의 짧은 사격선
-      shot = still ? 'beam' : shotStyle(skin);
+      shot = shotStyle(skin);
       dome = fieldUpgrades.has('recharge') ? 'hex' : 'glass';
       domeHitT = w.regions.map(() => -1e9);
       domeHitA = w.regions.map(() => -Math.PI / 2);
@@ -1290,9 +1313,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     };
 
     const beginFieldInstall = (id: CombatUpgradeId, now: number): void => {
-      fieldUpgrades.add(id);
-      if (id === 'recharge') dome = 'hex';
       if (!world || !geo) return;
+      fieldUpgrades.set(id, world.combat.picked.filter(picked => picked === id).length);
+      if (id === 'recharge') dome = 'hex';
       // Collected XP is already reflected in the new level. Keep its floating text off the installation cue.
       for (const f of floats) f.t0 = -1e9;
       const anchors: FieldAnchor[] = [];
@@ -1355,11 +1378,13 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           b.x1 = P.x;
           b.y1 = P.y;
           b.col = shotColor(shot);
-          b.splash = e.splash > 0 ? Math.max(14, cam.R * Math.sin(e.splash * RAD)) : 0;
+          b.splash = e.splash;
+          b.lat = e.lat;
+          b.lon = e.lon;
           // 맞는 순간(탄이 닿을 때): 하얗게 번쩍 + 불티. 등급이 높으면 불티가 늘고 고리가 하나 더
-          const fly = shot === 'beam' ? 0 : SHOT_FLY;
+          const fly = still || shot === 'beam' ? 0 : SHOT_FLY;
           const m = byUid.get(e.uid);
-          b.boosted = fieldUpgrades.has('firepower');
+          b.power = effectPower(skin.respond, fieldUpgrades.get('firepower') ?? 0);
           b.targetBonus = m && fieldUpgrades.has('heavy') && m.big ? 'heavy'
             : m && fieldUpgrades.has('interceptor') && bonusTarget('interceptor', m.kind, m.big) ? 'interceptor' : null;
           if (m) m.hitT = b.t0 + fly;
@@ -1368,11 +1393,6 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           const impact = b.t0 + fly;
           parts.burst(impact, P_SPARK, b.col, P.x, P.y, (shot === 'heavy' ? 6 : 2) + tier, shot === 'heavy' ? 112 : 80, 260, 1.3, 0.5, a, 1.7, 5);
           if (tier >= 2) parts.spawn(impact, P_RING, b.col, P.x, P.y, 0, 0, 320, 3, 13);
-          if (b.boosted) parts.burst(impact, P_SPARK, b.col, P.x, P.y, 3, 90, 240, 1.7, 0.7, a, 1.1, 4);
-          if (b.splash > 0) {
-            parts.spawn(impact, P_RING, b.col, P.x, P.y, 0, 0, 380, 3, b.splash);
-            if (shot === 'wave') parts.spawn(impact + 50, P_RING, b.col, P.x, P.y, 0, 0, 320, 3, b.splash * .74);
-          }
           break;
         }
         case 'kill': {
@@ -1596,24 +1616,33 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         flash(c, theme === 'dark' ? 'white' : m.fam, x, y, r * 1.7 + 3);
         c.globalAlpha = 1;
       }
+      const lag = Math.max(0, Math.min(1, 1 - (now - m.healthChangedAt - 120) / 230));
+      const trailing = still ? m.hp : m.hp + Math.max(0, m.healthBeforeHit - m.hp) * lag;
       if (m.boss) {
+        if (trailing > m.hp) {
+          c.beginPath(); c.arc(x, y, r + 5, -Math.PI / 2 + TAU * m.hp, -Math.PI / 2 + TAU * trailing);
+          c.lineWidth = 3; c.strokeStyle = FX.solid[colorIndex('gold')]; c.stroke();
+        }
         c.beginPath();
         c.arc(x, y, r + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * m.hp);
         c.lineWidth = 3;
         c.strokeStyle = S.famPulse[m.fam];
         c.stroke();
       } else if (m.hp < 0.995) {
-        const w2 = Math.max(10, r * 2.6);
-        c.fillStyle = S.ink18;
-        c.fillRect(x - w2 / 2, y - r - 6, w2, 2.4);
+        const w2 = Math.max(16, r * 3.2);
+        c.fillStyle = S.base90;
+        c.fillRect(x - w2 / 2 - 1, y - r - 7, w2 + 2, 4);
+        c.fillStyle = FX.solid[colorIndex('gold')];
+        c.fillRect(x - w2 / 2, y - r - 6, w2 * trailing, 2.4);
         c.fillStyle = S.ink;
         c.fillRect(x - w2 / 2, y - r - 6, w2 * m.hp, 2.4);
       }
     };
 
     /** 검문소에 붙잡힌 위협의 덧그림: 차단 칸 장비의 모양 (기본은 네모 틀) */
-    const drawHeld = (x: number, y: number, r: number, t: number): void => {
+    const drawHeld = (x: number, y: number, r: number, t: number, power: number): void => {
       const c = ctx;
+      c.lineWidth = 1.45 + power * .42;
       c.strokeStyle = S.hum;
       switch (skin.block?.id) {
         case 'suit': {
@@ -1989,9 +2018,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
                   const u = u0 - q * 0.12;
                   if (u < 0) continue;
                   c.globalAlpha = (1 - u) * 0.38;
-                  c.beginPath();
-                  c.arc(tru.x, tru.y, 12 + u * (R - 12), 0, TAU);
-                  c.stroke();
+                  if (deg > 0 && auraPath(c, site.lat, site.lon, deg * (.15 + u * .85))) c.stroke();
                 }
                 c.globalAlpha = 1;
                 break;
@@ -2175,7 +2202,6 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     /** 대응 시설의 탄 (대응 칸 장비): 날아가는 동안 · 맞은 자리 */
     const drawShots = (now: number): void => {
       const c = ctx;
-      const tier = skin.respond?.tier ?? 0;
       c.lineCap = 'round';
       for (const b of beams) {
         const age = now - b.t0;
@@ -2184,35 +2210,22 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         if (b.link) {
           const u = still ? 1 : Math.min(1, age / SHOT_FLY);
           const opacity = 1 - Math.max(0, age - SHOT_FLY) / (life - SHOT_FLY);
-          drawRelayLink(c, FX, b.x0, b.y0, b.x1, b.y1, u, opacity);
+          drawRelayLink(c, FX, b.x0, b.y0, b.x1, b.y1, u, opacity, b.power);
           continue;
         }
         const ci = colorIndex(b.col);
-        const fly = shot === 'beam' ? 0 : SHOT_FLY;
-        if (b.boosted && age < 125) {
-          // An orange ignition streak travels along the existing shot without suggesting a second hit.
-          const u = still ? 0.25 : age / 125;
-          const start = Math.max(0, u - 0.20);
-          c.strokeStyle = fieldTint('firepower', FX);
-          c.globalAlpha = 0.9 * (1 - age / 125);
-          c.lineWidth = 3.8;
-          c.beginPath();
-          c.moveTo(b.x0 + (b.x1 - b.x0) * start, b.y0 + (b.y1 - b.y0) * start);
-          c.lineTo(b.x0 + (b.x1 - b.x0) * u, b.y0 + (b.y1 - b.y0) * u);
-          c.stroke();
-          c.globalAlpha = 1;
-        }
+        const fly = still || shot === 'beam' ? 0 : SHOT_FLY;
         if (age < fly) {
           const u = age / fly;
-          drawFacilityShot(c, FX, shot, b.x0, b.y0, b.x1, b.y1, u, tier);
+          drawFacilityShot(c, FX, shot, b.x0, b.y0, b.x1, b.y1, u, b.power);
           // 쏘는 자리의 섬광
           if (age < 70) {
             c.globalAlpha = 1 - age / 70;
-            flash(c, b.col, b.x0, b.y0, 8);
+            flash(c, b.col, b.x0, b.y0, 8 + b.power * 2.5);
           }
         } else {
           const k = (age - fly) / (BEAM_LIFE - fly);
-          if (shot === 'beam' && age < 150) {
+          if ((still || shot === 'beam') && age < 150) {
             // 기본: 곧은 빛줄기가 잠깐 남는다
             c.globalAlpha = 1 - age / 150;
             c.strokeStyle = FX.solid[ci];
@@ -2221,15 +2234,20 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             c.moveTo(b.x0, b.y0);
             c.lineTo(b.x1, b.y1);
             c.stroke();
+            c.globalAlpha = 1;
+          } else if (!still) {
+            drawShotTrace(c, FX, shot, b.x0, b.y0, b.x1, b.y1, b.power, 1 - k);
           }
-          c.globalAlpha = 1 - k;
-          flash(c, b.col, b.x1, b.y1, 6 + tier * 2);
-          c.strokeStyle = FX.solid[ci];
-          c.lineWidth = 1.4;
-          c.beginPath();
-          c.arc(b.x1, b.y1, 2 + k * 6, 0, TAU);
-          c.stroke();
+          if (b.splash && auraPath(c, b.lat, b.lon, b.splash * (still ? 1 : Math.min(1, .2 + k * 2.2)))) {
+            c.globalAlpha = (1 - k) * .16;
+            c.fillStyle = FX.solid[ci]; c.fill();
+            c.globalAlpha = (1 - k) * .9;
+            c.strokeStyle = FX.solid[ci]; c.lineWidth = 1.8 + b.power * .55; c.stroke();
+          }
+          c.globalAlpha = 1;
+          drawShotContact(c, FX, shot, b.x1, b.y1, Math.atan2(b.y1 - b.y0, b.x1 - b.x0), b.power, still ? .3 : k);
           if (b.targetBonus) {
+            c.globalAlpha = 1 - k;
             c.strokeStyle = fieldTint(b.targetBonus, FX);
             c.lineWidth = 2;
             const r = still ? 10 : 8 + 5 * k;
@@ -2819,7 +2837,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
               c.globalAlpha = 1;
             } else glyph(p.fac[f.kind], x, y, 15, stun ? S.ink45 : S.ink, 2);
             const field = FACILITY_UPGRADE[f.kind];
-            if (fieldUpgrades.has(field)) drawFieldRank(c, x, y, fieldTint(field, FX));
+            if (fieldUpgrades.has(field)) drawFieldRank(c, x, y, fieldTint(field, FX), fieldUpgrades.get(field));
             else if (stun && fieldUpgrades.has('insulation')) drawFieldRank(c, x, y, fieldTint('insulation', FX));
             // 단계 점
             c.fillStyle = stun ? S.ink30 : S.hum;
@@ -2865,16 +2883,15 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         const y = m.y0 + (m.y1 - m.y0) * a;
         const r = (m.boss ? 11 : m.big ? 7 : 4.6) * zoom + 3.5;
         if (m.flags & F_HELD) {
-          drawHeld(x, y, r, t);
-          if (fieldUpgrades.has('checkpoint')) {
-            c.strokeStyle = fieldTint('checkpoint', FX);
-            c.lineWidth = 2;
-            c.beginPath();
-            c.moveTo(x - r - 2, y - 3); c.lineTo(x - r - 2, y + 3);
-            c.moveTo(x + r + 2, y - 3); c.lineTo(x + r + 2, y + 3);
-            c.stroke();
-            c.lineWidth = 1.4;
-          }
+          const strength = effectPower(skin.block, fieldUpgrades.get('checkpoint') ?? 0);
+          drawHeld(x, y, r, t, strength);
+          // The lit portion retreats as the actual hold expires. The enemy remains visible between the jaws.
+          const remaining = m.holdMax ? Math.min(1, m.holdLeft / m.holdMax) : 0;
+          c.fillStyle = S.base90;
+          c.fillRect(x - r - 1, y + r + 2, r * 2 + 2, 3.5);
+          c.fillStyle = fieldTint('checkpoint', FX);
+          c.fillRect(x - r, y + r + 3, r * 2 * remaining, 1.7);
+          c.lineWidth = 1.4;
         }
         if (m.flags & F_SEAL) {
           c.strokeStyle = S.ink70;
@@ -2887,6 +2904,20 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           c.beginPath();
           c.arc(x, y, r, 0, Math.PI * 2);
           c.stroke();
+        }
+        if (m.flags & F_DETECTED && (now - m.acquiredAt < 380 || now - m.hitT < 210)) {
+          const strength = effectPower(skin.detect, fieldUpgrades.get('radar') ?? 0);
+          const p = still ? 1 : Math.min(1, (now - m.acquiredAt) / 220);
+          const d = r + 2 + (1 - p) * 5;
+          const tick = 2.5 + strength * .85;
+          c.strokeStyle = FX.solid[colorIndex(m.flags & F_THERMAL ? 'orange' : 'teal')];
+          c.lineWidth = 1.3 + strength * .45;
+          c.beginPath();
+          for (let side = -1; side <= 1; side += 2) {
+            c.moveTo(x + side * (d - tick), y - tick); c.lineTo(x + side * d, y); c.lineTo(x + side * (d - tick), y + tick);
+          }
+          c.stroke();
+          c.lineWidth = 1.4;
         }
         if (m.flags & F_REVEAL) {
           if (m.flags & (F_TRACK | F_THERMAL)) {
@@ -3316,7 +3347,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       <canvas ref={canvas} className="def-canvas" onContextMenu={(e) => e.preventDefault()} />
       <div className="def-free" ref={free} aria-hidden="true" />
       <div ref={portraits} hidden aria-hidden="true">{Object.keys(FACILITY_MODELS).map(id =>
-        <span data-model={id} key={id}><ItemArt id={id} size={64}/></span>
+        <span data-model={id} key={id}><ItemArt id={id} size={64} compact/></span>
       )}</div>
       {offFit && (
         <button className="def-fit icon-btn" onClick={() => api.current?.fit()} aria-label="지도 맞추기">

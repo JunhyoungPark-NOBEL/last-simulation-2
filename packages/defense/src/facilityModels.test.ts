@@ -102,12 +102,12 @@ describe('장착한 시설과 전투 레벨 카드', () => {
     const { w, edge } = field({detect:'sewageKit'}, 'detect');
     const stealth = spawnEnemy(w, 'swarm', 0, { d: edge-1, camo:true });
     stealth.spd = 0;
-    expect(enemyViews(w)).toHaveLength(1);
+    expect(enemyViews(w)[0]).toMatchObject({uid: stealth.uid, detected: true});
     expect(stealth.tracked).toBeUndefined();
     defTick(w);
     expect(stealth.tracked).toBe(3);
     w.regions.forEach(r => r.sites.fill(null));
-    expect(enemyViews(w)[0].tracked).toBe(true);
+    expect(enemyViews(w)[0]).toMatchObject({tracked: true, detected: false});
     for (let i = 0; i < 31; i++) defTick(w);
     expect(enemyViews(w)).toHaveLength(0);
   });
@@ -125,7 +125,16 @@ describe('장착한 시설과 전투 레벨 카드', () => {
       const {w, edge} = field({block:id}, 'block');
       for (let i=0;i<count;i++) spawnEnemy(w,kind,0,{d:edge-.001});
       defTick(w);
-      return w.events.filter(e=>e.type==='held').length;
+      const countHeld = w.events.filter(e=>e.type==='held').length;
+      const held = enemyViews(w).filter(e => e.held);
+      expect(held).toHaveLength(countHeld);
+      defTick(w);
+      for (const e of held) {
+        const remaining = enemyViews(w).find(v => v.uid === e.uid)?.holdLeft;
+        expect(remaining).toBeGreaterThan(0);
+        expect(remaining).toBeLessThan(e.holdLeft);
+      }
+      return countHeld;
     }
     expect(block('suit','swarm',5)).toBe(3);
     expect(block('gate','swarm',5)).toBe(5);

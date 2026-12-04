@@ -25,7 +25,7 @@ export const FIELD_INSTALL_MS = 1250;
 export const fieldTint = (id: CombatUpgradeId, fx: FxStyle): string => fx.solid[colorIndex(marks[id].tint)];
 
 /** A fitted badge stays with an upgraded facility even when it moves on a zoomed map. */
-export function drawFieldRank(c: CanvasRenderingContext2D, x: number, y: number, tint: string) {
+export function drawFieldRank(c: CanvasRenderingContext2D, x: number, y: number, tint: string, rank = 1) {
   c.save();
   c.translate(x + 10.5, y - 11);
   c.fillStyle = '#152534';
@@ -41,8 +41,18 @@ export function drawFieldRank(c: CanvasRenderingContext2D, x: number, y: number,
   c.fill();
   c.stroke();
   c.strokeStyle = '#f7fafc';
+  if (rank > 3) {
+    c.fillStyle = '#f7fafc';
+    c.font = 'bold 9px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(String(rank), 0, -.5);
+    c.restore();
+    return;
+  }
   c.beginPath();
-  c.moveTo(-2.5, 0.5); c.lineTo(0, -2); c.lineTo(2.5, 0.5);
+  for (let i = 0; i < rank; i++) {
+    const y = 1 + i * 2.6 - (rank - 1) * 1.3;
+    c.moveTo(-2.7, y); c.lineTo(0, y - 2); c.lineTo(2.7, y);
+  }
   c.stroke();
   c.restore();
 }

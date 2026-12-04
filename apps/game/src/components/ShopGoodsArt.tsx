@@ -126,10 +126,27 @@ function Funds({ large, face }: { large: boolean; face: string }) {
 
 export function CurrencyIcon({ id, glyph, size = 16 }: { id?: string; glyph: string; size?: number }) {
   if (!id || !Object.hasOwn(colors, id)) return <Glyph name={glyph} size={size} />;
-  const width = Math.round(size * (id === 'ticket' || id === 'special' ? 1.55 : 1.35));
+  const ticket = id === 'ticket' || id === 'special';
+  const width = Math.round(size * (ticket ? 1.55 : 1.35));
   return <span className="currency-art" style={{ width, height: size }} aria-hidden="true">
-    <ShopGoodsArt id={id} />
+    {ticket && size <= 24 ? <WalletTicket special={id === 'special'}/> : <ShopGoodsArt id={id} />}
   </span>;
+}
+
+/** The small ticket keeps the crate artwork's tear-off stub and central stamp. */
+function WalletTicket({ special }: { special: boolean }) {
+  const ink = special ? '#613d20' : '#193d59';
+  const paper = special ? '#edbd62' : '#92ccef';
+  const light = special ? '#ffecb1' : '#dbf3ff';
+  return <svg className="shop-goods-art" viewBox="0 0 34 22" aria-hidden="true" focusable="false">
+    <g transform="rotate(-9 17 11)" strokeLinejoin="round">
+      <path d="M2 4h30v5a2.3 2.3 0 0 0 0 4v5H2v-5a2.3 2.3 0 0 0 0-4Z" fill={paper} stroke={ink} strokeWidth="1.5"/>
+      <path d="M3.5 5.4H30" stroke={light} strokeWidth="1.5" />
+      <path d="M24 5v2.5m0 2v3.5m0 2v2" stroke={ink} strokeWidth="1.4" />
+      {special ? <path d="m13 5.7 1.9 3.5 3.9 1.8-3.9 1.8-1.9 3.5-1.9-3.5L7.3 11l3.8-1.8Z" fill={ink} /> :
+        <g fill="none" stroke={ink} strokeWidth="1.45"><ellipse cx="13" cy="11" rx="4.7" ry="4.4"/><path d="M8.3 11h9.4M13 6.6c-2.2 2.2-2.2 6.6 0 8.8 2.2-2.2 2.2-6.6 0-8.8Z"/></g>}
+    </g>
+  </svg>;
 }
 
 export function ShopGoodsArt({ id, large = false }: { id: string; large?: boolean }) {
