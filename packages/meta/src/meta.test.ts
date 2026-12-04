@@ -48,6 +48,7 @@ import {
   pityStatus,
   PLAYER_MAX_XP,
   playerProgress,
+  pendingDesignFund,
   powerScore,
   previewDismantle,
   previewLevelUp,
@@ -745,24 +746,54 @@ describe('플레이어 레벨', () => {
 });
 
 describe('보상: 방어선', () => {
-  it('한 스테이지의 최초 승리 한 번만 무료 기금을 준다. 별·장 상자·난이도 변경·과거 기록에서는 재지급하지 않는다', () => {
+  it('보통·어려움의 최초 승리, 설계 첫 승리·상위 두 단계의 공통 첫 승리에 기금을 준다', () => {
     for (const hard of [true, false]) {
       const loss = ok(grantDefenseResult(fresh(), lv('c4-10', 0, { hard, win: false })));
       expect(loss.state.shop.premium.bonus).toBe(0);
       const first = ok(grantDefenseResult(loss.state, lv('c4-10', 1, { hard })));
       expect(first.rewards.find(r => r.id === 'premium')).toMatchObject({ amount: 260, first: true });
-      const later = ok(grantDefenseResult(first.state, lv('c4-10', 3, { hard: !hard })));
-      expect(later.state.shop.premium.bonus).toBe(260);
+      const stars = ok(grantDefenseResult(first.state, lv('c4-10', 3, { hard })));
+      expect(stars.state.shop.premium.bonus).toBe(260);
+      expect(defenseRewardPreview(stars.state, lv('c4-10', 3, { hard: !hard })).stars[0].rewards.some(r => r.id === 'premium')).toBe(true);
+      const later = ok(grantDefenseResult(stars.state, lv('c4-10', 3, { hard: !hard })));
+      expect(later.state.shop.premium.bonus).toBe(520);
       expect(defenseRewardPreview(later.state, lv('c4-10', 3)).stars.flatMap(s => s.rewards).some(r => r.id === 'premium')).toBe(false);
     }
-    const old = fresh();
-    old.claimed['def:h:c1-01:s1'] = 1;
-    expect(ok(grantDefenseResult(loadMeta({ ...old, v: 1 }), lv('c1-01', 3))).state.shop.premium.bonus).toBe(0);
     const stage = { stageId: 'war-2', band: 'S' as const, prep: 'current' as const, cleared: true };
+    expect(pendingDesignFund(fresh(), stage.stageId, 'current')).toBe(40);
+    expect(pendingDesignFund(fresh(), stage.stageId, 'fortress')).toBe(80);
     const win = ok(grantDestroyResult(fresh(), stage));
     expect(win.state.shop.premium.bonus).toBe(40);
-    expect(ok(grantDestroyResult(win.state, { ...stage, prep: 'fortress' })).state.shop.premium.bonus).toBe(40);
-    expect(ok(grantDestroyResult(fresh(), { ...stage, cleared: false })).state.shop.premium.bonus).toBe(0);
+    const advanced = ok(grantDestroyResult(win.state, { ...stage, prep: 'fortress' }));
+    expect(advanced.state.shop.premium.bonus).toBe(80);
+    expect(pendingDesignFund(advanced.state, stage.stageId, 'awakened')).toBe(0);
+    expect(ok(grantDestroyResult(advanced.state, { ...stage, prep: 'awakened' })).state.shop.premium.bonus).toBe(80);
+    const hardFirst = ok(grantDestroyResult(fresh(), { ...stage, prep: 'awakened' }));
+    expect(hardFirst.state.shop.premium.bonus).toBe(80);
+    expect(ok(grantDestroyResult(hardFirst.state, stage)).state.shop.premium.bonus).toBe(80);
+    expect(ok(grantDestroyResult(fresh(), { ...stage, prep: 'fortress', cleared: false })).state.shop.premium.bonus).toBe(0);
+  });
+  it('옛 저장에서 이미 깬 두 번째 난이도 몫만 이관하며 재접속·별 추가·난이도 순서에 상관없이 중복되지 않는다', () => {
+    for (const v of [1, 2]) {
+      const old = fresh();
+      old.shop.premium = { bonus: 5, paid: 7, test: 9 };
+      old.stars['n:c1-02'] = { c: 1, i: 2, s: 2 };
+      old.claimed['def:h:c1-02:s1'] = 1;
+      old.claimed['def:h:c1-01:s1'] = 1;
+      old.claimed['des:war-2:fortress:clear'] = 1;
+      old.claimed['des:war-2:awakened:clear'] = 1;
+      old.claimed['des:ai-1:fortress:S'] = 1;
+      let s = loadMeta({ ...old, v, wallet: { ...old.wallet, medals: 100 } });
+      const retro = v === 1 ? 175 : 75;
+      expect(s.shop.premium).toEqual({ bonus: retro, paid: 7, test: 9 });
+      expect(loadMeta(s)).toEqual(s);
+      for (const hard of [true, false]) s = ok(grantDefenseResult(s, lv('c1-02', 3, { hard }))).state;
+      s = ok(grantDefenseResult(s, lv('c1-01', 3, { hard: true }))).state;
+      s = ok(grantDestroyResult(s, { stageId: 'war-2', prep: 'fortress', cleared: true, band: 'S' })).state;
+      expect(s.shop.premium.bonus).toBe(retro);
+      s = ok(grantDefenseResult(loadMeta(s), lv('c1-01', 3))).state;
+      expect(s.shop.premium.bonus).toBe(retro + 30);
+    }
   });
   it('승리와 별 보상은 연구비와 설계도를 주고 노트는 주지 않는다', () => {
     for (const hard of [false, true]) {
@@ -868,7 +899,8 @@ describe('보상: 멸망 설계 · 도감 · 모음', () => {
       const loss = ok(grantDestroyResult(state, { ...request, cleared: false }));
       expect(loss.rewards.some(r => r.first)).toBe(false);
       const win = ok(grantDestroyResult(loss.state, request));
-      expect(win.rewards.filter(r => r.first)).toMatchObject([{ id: 'notes', amount }]);
+      expect(win.rewards.filter(r => r.first && r.id === 'notes')).toMatchObject([{ id: 'notes', amount }]);
+      expect(win.rewards.filter(r => r.first && r.id === 'premium').map(r => r.amount)).toEqual(prep === 'awakened' ? [30] : []);
       const repeat = ok(grantDestroyResult(win.state, request));
       expect(repeat.rewards.some(r => r.first)).toBe(false);
       state = repeat.state;

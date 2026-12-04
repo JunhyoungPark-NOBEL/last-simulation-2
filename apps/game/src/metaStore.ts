@@ -4,6 +4,7 @@ import { loadCodex } from './codex';
 import type { DefenseBonus, DefVerdict, DefWorld } from '@lr/defense';
 import {
   GEAR_IDS,
+  META_VERSION,
   WALLET_IDS,
   boxesView,
   charUid,
@@ -16,6 +17,8 @@ import {
   isLeader,
   isScientist,
   loadMeta,
+  advancedPrep,
+  settleLegacyClearFunds,
   buyWithPremium as buyItem,
   clearTestPurchases as clearTestState,
   grantPurchase as grantReceipt,
@@ -93,7 +96,7 @@ export function readSave(raw: string | null | undefined, seed: number, restoreCl
   try {
     const s = loadMeta(data, seed);
     tidy(s);
-    if (restoreClears && (!data || typeof data !== 'object' || !('v' in data) || data.v !== 2)) {
+    if (restoreClears && (!data || typeof data !== 'object' || !('v' in data) || data.v !== META_VERSION)) {
       restoreLegacyClears(s);
     }
     computeBonus(s);
@@ -108,19 +111,22 @@ export function readSave(raw: string | null | undefined, seed: number, restoreCl
 // Older installations can keep stage records separately from the growth wallet.
 function restoreLegacyClears(s: MetaState): void {
   const stages = loadCodex(true).stages;
+  const advanced: string[] = [];
   for (const id of Object.keys(STAGE_CARDS)) {
-    if (PREP_ORDER.some(prep => stages[`${id}|${prep}`]?.cleared === true)) s.claimed[`des:${id}:first`] = 1;
+    const victories = PREP_ORDER.filter(prep => stages[`${id}|${prep}`]?.cleared === true);
+    if (victories.length) s.claimed[`des:${id}:first`] = 1;
+    if (victories.some(advancedPrep)) advanced.push(id);
   }
   try {
     const raw = localStorage.getItem('ls2.defense');
     const levels = raw && JSON.parse(raw)?.levels;
-    if (!levels || typeof levels !== 'object') return;
     for (const id of Object.keys(LEVEL)) {
-      const record = levels[id];
+      const record = levels?.[id];
       if (Number.isInteger(record?.stars) && record.stars > 0) s.claimed[`def:n:${id}:s1`] = 1;
       if (Number.isInteger(record?.hard) && record.hard > 0) s.claimed[`def:h:${id}:s1`] = 1;
     }
   } catch { /* A damaged level record does not invalidate a wallet. */ }
+  settleLegacyClearFunds(s, advanced);
 }
 
 function readRaw(): string | null {

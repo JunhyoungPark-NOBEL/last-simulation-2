@@ -11,6 +11,7 @@ import {
   isScientist,
 } from './data';
 import { seedState } from './rng';
+import { settleLegacyClearFunds } from './clearFunds';
 import { legacyPlayerXp, PLAYER_MAX_XP } from './player';
 import { emptyShop, markUnlocks, readShop } from './shopState';
 import type {
@@ -31,7 +32,7 @@ import type {
 } from './types';
 
 /** 저장 형식의 판 번호. 모양이 바뀌면 올리고 loadMeta 에서 옮긴다 */
-export const META_VERSION = 2;
+export const META_VERSION = 3;
 
 const emptyChar = (): CharState => ({ owned: false, stars: 0, level: 0, shards: 0 });
 const box0 = (): BoxState => ({ epic: 0, legend: 0, mileage: 0, pulls: 0 });
@@ -80,7 +81,7 @@ const int = (x: unknown, d: number, lo = 0, hi = Number.MAX_SAFE_INTEGER): numbe
  */
 export function loadMeta(raw: unknown, seed = 1): MetaState {
   const base = createMeta(isObj(raw) ? int(raw.seed, seed | 0, -2147483648, 2147483647) : seed);
-  if (!isObj(raw) || (raw.v !== 1 && raw.v !== META_VERSION)) return base;
+  if (!isObj(raw) || (raw.v !== 1 && raw.v !== 2 && raw.v !== META_VERSION)) return base;
   const s = base;
   s.shop = readShop(raw.shop);
   s.rng = int(raw.rng, s.rng, -2147483648, 2147483647);
@@ -124,14 +125,9 @@ export function loadMeta(raw: unknown, seed = 1): MetaState {
     }
   if (isObj(raw.seen)) for (const [k, v] of Object.entries(raw.seen)) if (Object.hasOwn(GEAR_DEF, k)) s.seen[k] = int(v, 0, 0, 5) as GradeIndex;
   if (isObj(raw.claimed)) for (const k of Object.keys(raw.claimed)) s.claimed[k] = 1;
-  if (raw.v === 1) {
-    for (const key of Object.keys(s.claimed)) {
-      const clear = /^des:((?:bio|ai|war)-[1-6]):(?:complacent|current|awakened|fortress):clear$/.exec(key);
-      if (clear) s.claimed[`des:${clear[1]}:first`] = 1;
-    }
-  }
   if (isObj(raw.stars))
     for (const [k, v] of Object.entries(raw.stars)) if (isObj(v)) s.stars[k] = { c: int(v.c, 1, 1), i: int(v.i, 1, 1), s: int(v.s, 0, 0, 3) };
+  if (raw.v !== META_VERSION) settleLegacyClearFunds(s);
   if (isObj(raw.bands)) for (const [k, v] of Object.entries(raw.bands)) s.bands[k] = int(v, 0, 0, 5);
   if (Array.isArray(raw.runs)) s.runs = [...new Set(raw.runs.filter((x): x is string => typeof x === 'string'))];
   if (Array.isArray(raw.history))

@@ -152,7 +152,7 @@
   .home-top:has(.premium-chip) .home-purses .purse:nth-child(n + 2) { display: none; }
   .shop-main { width: 100%; max-height: calc(100% - var(--sat)); height: 92dvh; margin: auto 0 0; border-radius: 18px 18px 0 0; }
   .shop-list { grid-template-columns: 1fr; }
-  .shop-list-funds, .shop-list-materials, .shop-list-tickets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shop-list-funds, .shop-list-materials { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pack-display { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); padding: 9px 14px 5px; }
   .pack-display header { flex-direction: column; justify-content: center; align-items: flex-start; gap: 7px; }
   .pack-display .shop-pack-art { height: 95px; }
@@ -168,7 +168,7 @@
   .shop-main { width: min(560px, 78%); height: 100%; max-height: 100%; margin: 0 0 0 auto; border-radius: 12px 0 0 12px;
     padding-right: var(--sar); padding-top: var(--sat); }
   .shop-list-packs { grid-template-columns: 1fr; }
-  .shop-list-tickets, .shop-list-materials { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shop-list-materials { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .shop-list-funds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .pack-display { display: grid; grid-template-columns: 1fr 1fr; padding: 5px 14px; }
   .pack-display header { align-items: start; flex-direction: column; justify-content: center; }

@@ -63,17 +63,15 @@ export function FundCard({ product, onBuy }: { product: CashProduct; onBuy: () =
   </article>;
 }
 
-export function ResourceCard({ item, remaining, onBuy, onOdds }: {
-  item: PremiumItem; remaining: number; onBuy: () => void; onOdds: () => void;
+export function ResourceCard({ item, remaining, onBuy }: {
+  item: PremiumItem; remaining: number; onBuy: () => void;
 }) {
   const [grant] = item.grants;
   return <article tabIndex={-1} data-shop-product={item.id} aria-label={item.name} className="shop-card resource-card">
     <div className={`goods-display goods-${grant.id}`}><ShopGoodsArt id={grant.id} large={grant.amount > 1} /></div>
     <h3>{item.name}</h3>
-    {item.perDay
-      ? <p>{remaining ? `오늘 ${remaining}번 더 살 수 있습니다.` : '자정에 다시 채워집니다.'}</p>
-      : <>{grant.amount === 10 && <p>10장 묶음 10% 할인</p>}<button className="shop-link" onClick={onOdds}>보급 확률 보기</button></>}
-    <button className="btn shop-price" disabled={!!item.perDay && remaining === 0} onClick={onBuy}>
+    <p>{remaining ? `오늘 ${remaining}번 더 살 수 있습니다.` : '자정에 다시 채워집니다.'}</p>
+    <button className="btn shop-price" disabled={remaining === 0} onClick={onBuy}>
       <Glyph name="token" size={15} />{num(item.price)} 기금
     </button>
   </article>;

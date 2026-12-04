@@ -21,6 +21,7 @@ import {
 } from './data';
 import { addShards, charFamily, charName, grantChar, grantGear, label } from './grant';
 import { nextInt } from './rng';
+import { advancedFundKey, advancedPrep, defenseFundKey, defenseStageFund, designStageFund } from './clearFunds';
 import { awardPlayerXp, defenseXp, designXp } from './player';
 import { add, clone, fail } from './state';
 import { gradeName } from './text';
@@ -31,7 +32,7 @@ import type { CharId, Cmd, CurrencyId, DefenseResult, DestroyResult, GradeIndex,
  *
  * 살아남기(방어선)가 가장 넉넉하다. 보상은 장(章)이 뒤로 갈수록 커진다.
  *  - 이길 때마다: 연구비 · 설계도 (별이 많을수록, 어려움일수록 많이)
- *  - 난이도를 통틀어 레벨 첫 승리에 기금을 준다. 별과 장 상자에서는 보급권·강화 재료를 받는다.
+ *  - 보통과 어려움에서 각각 레벨 첫 승리에 기금을 준다. 별과 장 상자에서는 보급권·강화 재료를 받는다.
  *  - 장마다 한 번: 별 상자 셋 (별 1/3 · 2/3 · 전부) — 인물 조각으로 원하는 과학자를 노력으로 얻는다
  * 멸망 설계: 판 보상(등급·준비도 비례) + 스테이지 첫 클리어 + 스테이지 × 준비도 × 등급(C·B·A·S·S′) 한 번씩
  * 도감: 드러낸 취약점 가짓수의 문턱마다 한 번.
@@ -151,7 +152,7 @@ export function mergeSpecs(specs: Spec[]): Spec[] {
 
 /**
  * 레벨의 별 보상 (k = 1 이 첫 클리어).
- *  ★1: 보급권 및 장 중간·마지막 추가 보상. 첫 승리 기금은 난이도 공통 기록으로 따로 계산한다.
+ *  ★1: 보급권 및 장 중간·마지막 추가 보상. 기금은 같은 난이도의 첫 승리 장부에서 계산한다.
  *  ★2: 연구비 · 설계도 (어려움 ×1.6)
  *  ★3: 장에 따라 늘어나는 연구비와 설계도
  */
@@ -186,16 +187,9 @@ export function defenseStarSpecs(levelId: string, c: number, i: number, k: numbe
   return [{ t: 'cur', id: 'funds', n: third.funds }, { t: 'cur', id: 'plans', n: third.plans }];
 }
 
-function firstDefensePremium(s: MetaState, levelId: string): Spec[] {
-  const stage = /^c([1-4])-(0[1-9]|10)$/.exec(levelId);
-  if (!stage) return [];
-  for (const mode of ['n', 'h']) {
-    const key = `${mode}:${levelId}`;
-    if (s.stars[key]?.s > 0 || s.claimed[`def:${key}:s1`]) return [];
-  }
-  const chapter = Number(stage[1]);
-  const boss = stage[2] === '10';
-  return [{ t: 'cur', id: 'premium', n: DEF_STAR.first.premium + chapter * (DEF_STAR.first.perChapter + (boss ? DEF_STAR.bossPremium : 0)) }];
+function firstDefensePremium(s: MetaState, levelId: string, hard: boolean): Spec[] {
+  const n = defenseStageFund(levelId);
+  return n && !s.claimed[defenseFundKey(levelId, hard)] ? [{ t: 'cur', id: 'premium', n }] : [];
 }
 
 /** 장의 별 상자 (t = 1, 2, 3). 어려움은 특별 보급권과 더 많은 인물 조각을 준다 */
@@ -256,7 +250,10 @@ export function grantDefenseResult(state: MetaState, r: DefenseResult): Cmd<Defe
   const prog = typeof r.progress === 'number' && Number.isFinite(r.progress) ? Math.min(1, Math.max(0, r.progress)) : 0;
   if (win) {
     for (const sp of defenseWinSpecs(c, i, stars, hard)) realize(s, sp, '승리 보상', false, out);
-    for (const sp of firstDefensePremium(s, r.levelId)) realize(s, sp, '첫 클리어', true, out);
+    for (const sp of firstDefensePremium(s, r.levelId, hard)) {
+      s.claimed[defenseFundKey(r.levelId, hard)] = 1;
+      realize(s, sp, hard ? '어려움 첫 클리어' : '첫 클리어', true, out);
+    }
   } else {
     const full = DEF_REWARD.funds * chapterMult(c) * (1 + DEF_REWARD.idx * (i - 1)) * (hard ? DEF_REWARD.hard : 1);
     realize(s, { t: 'cur', id: 'funds', n: Math.max(DEF_REWARD.lossMin, round10(full * DEF_REWARD.loss * prog)) }, '참가 보상', false, out);
@@ -322,7 +319,7 @@ export function defenseRewardPreview(
       return {
         k,
         claimed: !!s.claimed[`def:${key}:s${k}`],
-        rewards: [...(k === 1 ? firstDefensePremium(s, q.levelId) : []),
+        rewards: [...(k === 1 ? firstDefensePremium(s, q.levelId, q.hard) : []),
           ...defenseStarSpecs(q.levelId, q.chapter, q.index, k, q.hard, lv)].map((sp) => specLine(sp, reason, true)),
       };
     }),
@@ -383,13 +380,17 @@ export function grantDestroyResult(state: MetaState, r: DestroyResult): Cmd<{ re
 
   let firstClear = false;
   const fk = `des:${r.stageId}:first`;
+  const stageFund = designStageFund(r.stageId);
   if (r.cleared && !s.claimed[fk]) {
     s.claimed[fk] = 1;
     firstClear = true;
     realize(s, { t: 'cur', id: 'ticket', n: 2 }, '첫 클리어', true, out);
-    if (/^(bio|ai|war)-[1-6]$/.test(r.stageId)) {
-      realize(s, { t: 'cur', id: 'premium', n: 20 + 10 * stageOrder(r.stageId) }, '첫 클리어', true, out);
-    }
+    if (stageFund) realize(s, { t: 'cur', id: 'premium', n: stageFund }, '첫 클리어', true, out);
+  }
+  const advancedKey = advancedFundKey(r.stageId);
+  if (r.cleared && stageFund && advancedPrep(r.prep) && !s.claimed[advancedKey]) {
+    s.claimed[advancedKey] = 1;
+    realize(s, { t: 'cur', id: 'premium', n: stageFund }, `${PREP_NAME[r.prep]} 첫 클리어`, true, out);
   }
   const clearKey = `des:${r.stageId}:${r.prep}:clear`;
   const days = clampInt(r.elapsedDays, 0, 1800, 0);

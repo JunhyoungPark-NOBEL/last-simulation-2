@@ -142,7 +142,7 @@ describe('시험 스토어의 승인과 재시도', () => {
 
   it('같은 잔액을 동시에 두 번 쓰거나 다른 탭이 바꾼 보급 비용을 초과 승인하지 않는다', async () => {
     await purchaseProduct('premium_120');
-    const buys = await Promise.all([buyWithPremium('ticket_1'), buyWithPremium('ticket_1')]);
+    const buys = await Promise.all([buyWithPremium('plans_20'), buyWithPremium('plans_20')]);
     expect(buys.filter((r) => r.ok)).toHaveLength(1);
     const newer = createMeta(1);
     newer.shop.premium.test = 1000;

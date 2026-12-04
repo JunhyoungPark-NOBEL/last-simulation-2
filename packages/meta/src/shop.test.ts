@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  buyWithPremium, CASH_PRODUCTS, clearTestPurchases, createMeta, grantPurchase, loadMeta, markUnlocks,
+  BOX, buyWithPremium, CASH_PRODUCTS, clearTestPurchases, createMeta, grantPurchase, loadMeta, markUnlocks, META_VERSION,
   packValue, PREMIUM_ITEMS, premiumOf, premiumPullQuote, pull, pullWithPremium, seenShop, shopView, UNIT_PRICE,
 } from './index';
 import type { Cmd, MetaState, PaidRecord } from './index';
@@ -38,7 +38,9 @@ describe('상점 상품과 패키지', () => {
       expect(ratio).toBeGreaterThanOrEqual(p.claim!);
       expect(ratio).toBeLessThan(p.claim! + 0.05);
       for (const line of lines) {
-        const costs = PREMIUM_ITEMS.filter(i => i.grants[0].id === line.id).map(i => i.price / i.grants[0].amount);
+        const costs = line.id === 'ticket' ? [BOX.gear.alt10.amount / 10, BOX.people.alt10.amount / 10]
+          : line.id === 'special' ? [BOX.special.alt10.amount / 10]
+          : PREMIUM_ITEMS.filter(i => i.grants[0].id === line.id).map(i => i.price / i.grants[0].amount);
         expect(line.value).toBe(line.amount * Math.min(...costs));
       }
     }
@@ -73,12 +75,35 @@ describe('상점 상품과 패키지', () => {
     expect(s.shop.premium).toEqual({ test: 0, bonus: 30, paid: 590 });
     s.shop.premium.test = 60;
     const before = structuredClone(s);
-    const bought = success(buyWithPremium(s, 'ticket_1', day, 12));
+    const bought = success(buyWithPremium(s, 'plans_20', day, 12));
     expect(bought.state.shop.premium).toEqual({ test: 0, bonus: 0, paid: 580 });
-    expect(bought.state.wallet.ticket).toBe(s.wallet.ticket + 1);
+    expect(bought.state.wallet.plans).toBe(s.wallet.plans + 20);
     expect(s).toEqual(before);
     s.wallet.ticket = 0;
     expect(pull(s, 'gear', 1)).toMatchObject({ ok: false, code: 'NO_FUNDS' });
+  });
+  it('판매가 끝난 보급권 네 상품은 장부에만 남고 재접속 후에도 실제 보유권을 쓸 수 있다', () => {
+    const s = createMeta(18);
+    s.wallet.ticket = 3;
+    s.wallet.special = 10;
+    s.shop.premium.bonus = 900;
+    const history = [
+      ['ticket_1', 'ticket', 3, 300], ['ticket_10', 'ticket', 10, 900],
+      ['special_1', 'special', 1, 300], ['special_10', 'special', 10, 2700],
+    ] as const;
+    for (const [product, id, amount, cost] of history) {
+      s.shop.log.push({ product, kind: 'spend', mode: 'play', time: 1, no: '—', grants: [{ id, amount }], premium: -cost });
+    }
+    const saved = loadMeta(JSON.parse(JSON.stringify(s)));
+    expect(saved.shop.log).toEqual(s.shop.log);
+    expect(shopView(saved, day).items.map(i => i.id)).toEqual(['plans_20', 'notes_20', 'funds_4000']);
+    for (const [id] of history) expect(buyWithPremium(saved, id, day, 12)).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    const gear = success(pull(saved, 'gear', 1, 'ticket')).state;
+    const special = success(pull(gear, 'special', 10, 'ticket')).state;
+    expect(special.wallet).toEqual({ ...gear.wallet, special: 0 });
+    expect(gear.wallet.ticket).toBe(2);
+    expect(premiumOf(special).total).toBe(900);
+    expect(special.shop.log).toEqual(s.shop.log);
   });
   it('세 재료의 일일 한도는 독립이며 자정 뒤 새 몫을 준다', () => {
     let s = grant(createMeta(1), 'premium_1320', 'test-day').state;
@@ -102,7 +127,7 @@ describe('기금 직접 보급과 저장', () => {
     s = grant(s, 'premium_120', 't').state;
     const old = { ...s, v: 1, wallet: { ...s.wallet, medals: 375 } };
     const migrated = loadMeta(old);
-    expect(migrated.v).toBe(2);
+    expect(migrated.v).toBe(META_VERSION);
     expect(migrated.wallet).toEqual(s.wallet);
     expect(migrated.shop.premium).toEqual({ test: 120, bonus: 405, paid: 590 });
     expect(migrated.shop.owned).toEqual(s.shop.owned);

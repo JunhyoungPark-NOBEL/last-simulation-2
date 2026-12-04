@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { FundGlyph } from './FundArt';
 
 /**
  * 보급·강화 화면의 물건 그림 (장비 · 과학자 · 지도자 · 재화).
@@ -7,7 +8,7 @@ import type { ReactNode } from 'react';
  * 모르는 이름은 'box' 로 그린다.
  */
 const G = {
-  token: <path fill="currentColor" stroke="none" fillRule="evenodd" d="M6 5h12l5 7-5 7H6l-5-7zM7 11v2h10v-2z" />,
+  token: <FundGlyph />,
   // 탐지
   sensor: (
     <>

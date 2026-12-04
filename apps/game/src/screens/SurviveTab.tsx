@@ -109,8 +109,7 @@ function LevelInfo({ level, hard }: { level: LevelDef; hard: boolean }) {
         {!hardOpen
           ? '이 장의 마지막 레벨을 깨면 어려움이 열립니다.'
           : hard
-            ? // 1·2장 어려움의 첫 클리어는 보급권이 없다 (DEF_STAR.first.hardTicket). 늘 더 큰 것은 승리 보상의 연구비 (DEF_REWARD.hard)
-              '위협이 더 많고 단단하며, 예산은 적습니다. 대신 이기면 연구비를 더 받습니다.'
+            ? '어려움에서는 위협이 더 강하고 예산이 적어요. 이기면 연구비를 더 받고, 첫 승리에는 기금도 받아요.'
             : '신뢰를 많이 지킬수록 별을 더 받습니다.'}
       </p>
       {reward && (

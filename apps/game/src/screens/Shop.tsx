@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import {
   BOX, BOX_IDS, CASH_PRODUCTS, CURRENCY, PREMIUM_ITEMS, boxOdds, num, shopView,
 } from '@lr/meta';
-import type { BoxId, CashProduct, PremiumItem, RewardLine } from '@lr/meta';
+import type { BoxId, CashProduct, PremiumItem, RewardLine, ShopLog } from '@lr/meta';
 import { Glyph } from '../components/Glyphs';
 import { FundArt } from '../components/FundArt';
 import { Icon } from '../components/Icons';
@@ -30,7 +30,16 @@ const defaultBox = (grants: Contents): BoxId => grants.some(g => g.id === 'speci
 function productName(id: string): string {
   const draw = /^draw_(gear|people|special)_(1|10)$/.exec(id);
   if (draw) return `${BOX[draw[1] as BoxId].name} · ${draw[2]}회 보급`;
-  return [...CASH_PRODUCTS, ...PREMIUM_ITEMS].find(p => p.id === id)?.name ?? '보급권 보충';
+  const ticket = /^(ticket|special)_(1|10)$/.exec(id);
+  if (ticket) return `${CURRENCY[ticket[1]].name} ${ticket[2]}장`;
+  return [...CASH_PRODUCTS, ...PREMIUM_ITEMS].find(p => p.id === id)?.name ?? id;
+}
+
+function historyTitle(entry: ShopLog) {
+  const voucher = entry.kind === 'spend' && entry.grants.find(g => g.id === 'ticket' || g.id === 'special');
+  if (!voucher) return productName(entry.product);
+  const count = num(voucher.amount);
+  return <><span>{CURRENCY[voucher.id].name}</span> <span>{getLocale() === 'ko' ? `${count}장` : `×${count}`}</span></>;
 }
 
 function ContentsList({ grants }: { grants: Contents }) {
@@ -134,7 +143,7 @@ function MarketCatalogue({ active = true, target, onJump }: { active?: boolean; 
 
   const view = shopView(getMeta(), day);
   const packs = CASH_PRODUCTS.filter(p => p.kind === 'once');
-  const sections: ShopSection[] = view.unlocked.length ? ['packs', 'funds', 'tickets', 'materials'] : ['funds', 'tickets', 'materials', 'packs'];
+  const sections: ShopSection[] = view.unlocked.length ? ['packs', 'funds', 'materials'] : ['funds', 'materials', 'packs'];
   const closeOverlay = () => { if (!lock.current) setOverlay(null); };
   const perform = async (fn: () => Promise<void>) => {
     if (lock.current) return;
@@ -161,9 +170,9 @@ function MarketCatalogue({ active = true, target, onJump }: { active?: boolean; 
                   onOdds={() => setOdds(defaultBox(p.grants))} onBuy={() => setOverlay({ kind: 'cash', item: p })} />)}
               {section === 'funds' && CASH_PRODUCTS.filter(p => p.kind === 'consumable').map(p =>
                 <FundCard key={p.id} product={p} onBuy={() => setOverlay({ kind: 'cash', item: p })} />)}
-              {(section === 'tickets' || section === 'materials') && PREMIUM_ITEMS.filter(p => section === 'tickets' ? !p.perDay : !!p.perDay).map(p =>
+              {section === 'materials' && PREMIUM_ITEMS.map(p =>
                 <ResourceCard key={p.id} item={p} remaining={view.remaining[p.id]}
-                  onOdds={() => setOdds(defaultBox(p.grants))} onBuy={() => setOverlay({ kind: 'spend', item: p })} />)}
+                  onBuy={() => setOverlay({ kind: 'spend', item: p })} />)}
             </div>
           </section>)}
       <footer className="shop-foot">{oddsLink('gear')}<button onClick={() => setOverlay({ kind: 'history' })}>기록</button>
@@ -192,7 +201,6 @@ function MarketCatalogue({ active = true, target, onJump }: { active?: boolean; 
           <div className="goods-display"><ShopGoodsArt id={overlay.item.grants[0].id} large={overlay.item.grants[0].amount > 1} /></div>
           <p>{overlay.item.price > view.premium.total ? `기금이 ${num(overlay.item.price - view.premium.total)} 모자랍니다.`
             : `${num(overlay.item.price)} 기금을 씁니다. 사고 나면 ${num(view.premium.total - overlay.item.price)} 기금이 남습니다.`}</p>
-          {hasTickets(overlay.item.grants) && oddsLink(defaultBox(overlay.item.grants))}
           <div className="shop-actions"><button className="btn" disabled={busy} onClick={closeOverlay}>취소</button>
             {overlay.item.price > view.premium.total ? <button className="btn" onClick={() => { setOverlay(null); jump({ section: 'funds' }); }}>기금 사기</button> :
               <button className="btn" disabled={busy} onClick={() => void perform(async () => {
@@ -204,13 +212,13 @@ function MarketCatalogue({ active = true, target, onJump }: { active?: boolean; 
           <button className="btn" onClick={closeOverlay}>확인</button></>}
         {overlay.kind === 'notice' && <BillingNotice />}
         {overlay.kind === 'balance' && <><p>시험 {num(view.premium.test)} · 무상 {num(view.premium.bonus)} · 유상 {num(view.premium.paid)}</p>
-          <p>두 모드에서 스테이지를 처음 클리어하면 무상 기금을 받아요. 같은 곳은 난이도를 바꿔도 한 번만 받아요.</p>
+          <p>살아남기는 보통과 어려움에서 한 번씩 기금을 받아요. 멸망 설계는 첫 승리 때 받고, 각성한 세계나 요새 지구에서 처음 이기면 한 번 더 받아요.</p>
           <p>기금은 시험, 무상, 유상 순서로 씁니다. 기기나 사이트 데이터를 지우면 이 기기에 저장된 기금도 사라집니다.</p></>}
         {overlay.kind === 'history' && <>
           {!view.log.length && <p>아직 기록이 없습니다.</p>}
           <ol className="shop-history">{[...view.log].reverse().map((l, i) =>
             <li key={`${l.no}:${l.time}:${view.log.length - i}`}><small>{new Date(l.time).toLocaleString(getLocale())} · {l.kind === 'spend' ? '기금 사용' : '구매'}{l.no !== '—' && <> · {l.no}</>}</small>
-              <b>{l.kind === 'spend' && hasTickets(l.grants) ? `${CURRENCY[l.grants[0].id].name} ${num(l.grants[0].amount)}장` : productName(l.product)}</b>
+              <b>{historyTitle(l)}</b>
               <span>{l.priceKrw ? `${priceLabel(l.priceKrw)} · ` : ''}{l.premium > 0 ? '+' : ''}{num(l.premium)} 기금</span><ContentsList grants={l.grants} /></li>)}</ol>
           <button className="btn" disabled={busy} onClick={() => void perform(async () => {
             const ok = await restorePurchases();

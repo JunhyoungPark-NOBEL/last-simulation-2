@@ -5,6 +5,39 @@ const outline = '#29323d';
 const shade = '#52606f';
 const shine = '#edf2f5';
 
+function FundDie({ id }: { id: string }) {
+  return <>
+    <linearGradient id={`${id}-silver`} x1="0%" y1="0%" x2="90%" y2="95%">
+      <stop stopColor="#fbfcfd" /><stop offset=".28" stopColor="#cad2d9" />
+      <stop offset=".52" stopColor="#f1f4f6" /><stop offset="1" stopColor="#8e9ba8" />
+    </linearGradient>
+    <g id={`${id}-edge`}>
+      <path d="M-23 0 L-14 -8 H13 L23 0 V4 L14 13 H-13 L-23 4 Z" fill={shade} stroke={outline} strokeWidth="1.3" />
+      <path d="M-22 1 L-13 9 H14 L22 1 M-13 12 H14" fill="none" stroke="#a7b2bc" strokeWidth=".8" />
+      <path d="M-10 9 V12 M-7 9 V12 M6 9 V12 M9 9 V12" stroke={outline} strokeWidth=".9" />
+    </g>
+    <g id={`${id}-face`}>
+      <path d="M-23 0 L-14 -10 H13 L23 -1 L14 9 H-13 Z" fill={`url(#${id}-silver)`} stroke={outline} strokeWidth="1.4" />
+      <path d="M-19 0 L-12 -7.1 H12 L19 -.5 L12 6.2 H-11 Z" fill="none" stroke="#7f8d9a" strokeWidth=".75" />
+      <path d="M-20 -.7 L-13 -8.2 H11 M-10 7 H9" fill="none" stroke={shine} strokeWidth="1" />
+      <path d="M-10 -.8 L-8.6 -2.2 H10 L8.2 1.9 H-10 Z" fill={outline} />
+      <path d="M-10 2 H8.3 L10 0" fill="none" stroke="#f8fafb" strokeWidth="1.15" />
+      <path d="M-15 -1.5 L-13 -3.6 M13 2.7 L15 .6" stroke="#778490" strokeWidth="1" />
+    </g>
+  </>;
+}
+
+/** 지갑, 가격, 보상에서 상품 그림과 같은 은색 패를 쓴다. */
+export function FundGlyph() {
+  const id = 'token' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  return <g className="fund-token" stroke="none" strokeLinejoin="round">
+    <defs><FundDie id={id} /></defs>
+    <g transform="translate(12 11.5) scale(.48 .64)">
+      <use href={`#${id}-edge`} /><use href={`#${id}-face`} />
+    </g>
+  </g>;
+}
+
 /** 기금은 중앙에 가로 홈이 파인 육각 금속 패다. 옆면을 쌓고 맨 위에 한 번만 앞면을 찍는다. */
 export function FundArt({ amount }: { amount: number }) {
   const id = 'fund' + useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -103,10 +136,7 @@ export function FundArt({ amount }: { amount: number }) {
 
   return <svg className="shop-fund-art" viewBox="0 0 144 88" aria-hidden="true" focusable="false" strokeLinejoin="round">
     <defs>
-      <linearGradient id={`${id}-silver`} x1="0%" y1="0%" x2="90%" y2="95%">
-        <stop stopColor="#fbfcfd" /><stop offset=".28" stopColor="#cad2d9" />
-        <stop offset=".52" stopColor="#f1f4f6" /><stop offset="1" stopColor="#8e9ba8" />
-      </linearGradient>
+      <FundDie id={id} />
       <linearGradient id={`${id}-strap`} x2="80%" y2="100%">
         <stop stopColor="#dae0e4" /><stop offset=".38" stopColor="#8d9ba7" />
         <stop offset=".66" stopColor="#c3ccd3" /><stop offset="1" stopColor="#647280" />
@@ -117,19 +147,6 @@ export function FundArt({ amount }: { amount: number }) {
       <radialGradient id={`${id}-shadow`}>
         <stop stopColor="#101824" stopOpacity=".5" /><stop offset="1" stopColor="#101824" stopOpacity="0" />
       </radialGradient>
-      <g id={`${id}-edge`}>
-        <path d="M-23 0 L-14 -8 H13 L23 0 V4 L14 13 H-13 L-23 4 Z" fill={shade} stroke={outline} strokeWidth="1.3" />
-        <path d="M-22 1 L-13 9 H14 L22 1 M-13 12 H14" fill="none" stroke="#a7b2bc" strokeWidth=".8" />
-        <path d="M-10 9 V12 M-7 9 V12 M6 9 V12 M9 9 V12" stroke={outline} strokeWidth=".9" />
-      </g>
-      <g id={`${id}-face`}>
-        <path d="M-23 0 L-14 -10 H13 L23 -1 L14 9 H-13 Z" fill={paint('silver')} stroke={outline} strokeWidth="1.4" />
-        <path d="M-19 0 L-12 -7.1 H12 L19 -.5 L12 6.2 H-11 Z" fill="none" stroke="#7f8d9a" strokeWidth=".75" />
-        <path d="M-20 -.7 L-13 -8.2 H11 M-10 7 H9" fill="none" stroke={shine} strokeWidth="1" />
-        <path d="M-10 -.8 L-8.6 -2.2 H10 L8.2 1.9 H-10 Z" fill={outline} />
-        <path d="M-10 2 H8.3 L10 0" fill="none" stroke="#f8fafb" strokeWidth="1.15" />
-        <path d="M-15 -1.5 L-13 -3.6 M13 2.7 L15 .6" stroke="#778490" strokeWidth="1" />
-      </g>
     </defs>
     <ellipse cx="72" cy={amount < 620 ? 61 : amount < 7100 ? 70 : 78} rx={shadowWidth} ry="6.4" fill={paint('shadow')} />
     {art}

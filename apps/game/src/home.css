@@ -807,6 +807,7 @@
   color: var(--ink-70);
 }
 .sbar .prep-seg button:disabled { color: var(--ink-50); cursor: default; }
+.stage-fund { display: inline-flex; align-items: center; gap: 3px; margin-inline-start: 6px; vertical-align: middle; white-space: nowrap; }
 .sbar .prep-seg button:disabled .pips { opacity: .4; }
 .prep-seg button span:last-child { display: inline-flex; gap: 2px; align-items: center; justify-content: center; }
 .prep-rewards { color: var(--ink-70); font-size: 12px; }

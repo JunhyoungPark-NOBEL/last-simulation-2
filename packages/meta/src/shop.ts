@@ -63,11 +63,10 @@ export function grantPurchase(state: MetaState, rec: PaidRecord): Cmd<{ rewards:
 }
 
 function remainingToday(s: MetaState, item: PremiumItem, day: string) {
-  if (!item.perDay) return Infinity;
   return Math.max(0, item.perDay - (day === s.shop.day ? s.shop.today[item.id] ?? 0 : 0));
 }
 
-export function buyWithPremium(state: MetaState, id: PremiumItem['id'], day: string, now: number): Cmd<{ rewards: RewardLine[]; spent: number }> {
+export function buyWithPremium(state: MetaState, id: string, day: string, now: number): Cmd<{ rewards: RewardLine[]; spent: number }> {
   const item = PREMIUM_ITEMS.find(p => p.id === id);
   if (!item) return fail('NOT_FOUND', REASON.noProduct);
   if (!isShopDay(day) || !Number.isSafeInteger(now) || now < 0) return fail('BAD_INPUT', '기기 날짜를 확인해 주세요.');
@@ -82,7 +81,7 @@ export function buyWithPremium(state: MetaState, id: PremiumItem['id'], day: str
     s.shop.day = day;
     s.shop.today = {};
   }
-  if (item.perDay) s.shop.today[item.id] = (s.shop.today[item.id] ?? 0) + 1;
+  s.shop.today[item.id] = (s.shop.today[item.id] ?? 0) + 1;
   const grants = item.grants.map(({ id, amount }) => ({ id, amount }));
   for (const grant of grants) {
     if (grant.id !== 'premium') add(s, grant.id, grant.amount);

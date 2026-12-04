@@ -112,18 +112,28 @@ describe('applyMeta: 성공한 명령만 저장한다', () => {
 });
 
 describe('보상은 판마다 한 번', () => {
-  it('별도 보관하던 옛 클리어 기록에서도 같은 스테이지의 기금을 다시 지급하지 않는다', () => {
-    ls.setItem('ls2.codex', JSON.stringify({ v: 2, found: {}, stages: { 'bio-1|current': { cleared: true } } }));
-    ls.setItem('ls2.defense', JSON.stringify({ v: 1, levels: { 'c1-01': { stars: 2, hard: 0 } } }));
-    expect(store.getMeta().shop.premium.bonus).toBe(0);
-    const again = store.grantDestroy({ stageId: 'bio-1', prep: 'awakened', band: 'A', cleared: true });
+  it('분리 저장된 승리도 복원하고 이미 달성한 어려움 추가 기금을 한 번만 정산한다', () => {
+    ls.setItem('ls2.codex', JSON.stringify({ v: 2, found: {}, stages: {
+      'bio-1|current': { cleared: true }, 'bio-2|fortress': { cleared: true }, 'ai-1|fortress': { cleared: false },
+    } }));
+    ls.setItem('ls2.defense', JSON.stringify({ v: 1, levels: {
+      'c1-01': { stars: 2, hard: 0 }, 'c1-03': { stars: 2, hard: 1 },
+    } }));
+    ls.setItem('ls2.meta', JSON.stringify({ v: 2, claimed: { 'def:h:c1-03:s1': 1, 'des:bio-2:awakened:clear': 1 } }));
+    expect(store.getMeta().shop.premium.bonus).toBe(70);
+    const hardDesign = store.grantDestroy({ stageId: 'bio-1', prep: 'awakened', band: 'A', cleared: true });
+    expect(hardDesign?.find(r => r.id === 'premium')?.amount).toBe(30);
+    const again = store.grantDestroy({ stageId: 'bio-1', prep: 'fortress', band: 'A', cleared: true });
     expect(again?.some(r => r.id === 'premium')).toBe(false);
     store.reloadMeta();
+    expect(store.getMeta().shop.premium.bonus).toBe(100);
     const defense = { levelId: 'c1-01', chapter: 1, index: 1, stars: 3, win: true, hard: true };
+    expect(store.grantDefense(defense)?.find(r => r.id === 'premium')?.amount).toBe(30);
     expect(store.grantDefense(defense)?.some(r => r.id === 'premium')).toBe(false);
     const first = store.grantDefense({ ...defense, levelId: 'c1-02', index: 2, hard: false });
     expect(first?.some(r => r.id === 'premium' && r.amount > 0)).toBe(true);
-    expect(store.grantDefense({ ...defense, levelId: 'c1-02', index: 2 })?.some(r => r.id === 'premium')).toBe(false);
+    expect(store.grantDefense({ ...defense, levelId: 'c1-02', index: 2 })?.find(r => r.id === 'premium')?.amount).toBe(30);
+    expect(store.getMeta().shop.premium.bonus).toBe(190);
   });
 
   it('같은 runId 의 멸망 설계 보상은 두 번 주지 않는다', () => {

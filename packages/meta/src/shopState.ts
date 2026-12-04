@@ -48,7 +48,8 @@ function readLog(raw: unknown): ShopLog | undefined {
       (raw.mode !== 'test' && raw.mode !== 'play') || (raw.kind !== 'buy' && raw.kind !== 'spend')) return;
   const product = (raw.kind === 'buy' ? CASH_PRODUCTS : PREMIUM_ITEMS).find(p => p.id === raw.product);
   const isDraw = raw.kind === 'spend' && /^draw_(gear|people|special)_(1|10)$/.test(raw.product);
-  if ((!product && !isDraw) || !Array.isArray(raw.grants)) return;
+  const isRetiredTicket = raw.kind === 'spend' && /^(ticket|special)_(1|10)$/.test(raw.product);
+  if ((!product && !isDraw && !isRetiredTicket) || !Array.isArray(raw.grants)) return;
   const grants = raw.grants.filter(isObject).flatMap(g => {
     const id = g.id as GrantId;
     return grantIds.has(id) && integer(g.amount) > 0 ? [{ id, amount: integer(g.amount) }] : [];
@@ -72,7 +73,7 @@ export function readShop(raw: unknown): ShopState {
     if (isObject(raw.today)) {
       for (const item of PREMIUM_ITEMS) {
         const count = integer(raw.today[item.id], 0, item.perDay);
-        if (item.perDay && count > 0) shop.today[item.id] = count;
+        if (count > 0) shop.today[item.id] = count;
       }
     }
   }

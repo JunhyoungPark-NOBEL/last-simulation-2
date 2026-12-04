@@ -772,6 +772,8 @@
   color: inherit;
   opacity: 0.55;
 }
+.sup-cost.c-premium, .btn.primary .sup-cost.c-premium.short { opacity: 1; }
+.sup-cost.c-premium:not(.short) > span { opacity: .85; }
 .sup-foot {
   display: flex;
   align-items: center;

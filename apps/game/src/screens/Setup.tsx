@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from 'react';
-import { PREP_RESEARCH, premiumOf, num } from '@lr/meta';
+import { PREP_RESEARCH, pendingDesignFund, premiumOf, num } from '@lr/meta';
 import { OpenShop } from '../shopNavigation';
 import { getMeta } from '../metaStore';
 import { shopEnabled } from '../pay';
@@ -67,7 +67,7 @@ function LobbyHeader({ page, tab, settings }: { page: LobbyPage; tab: Tab; setti
       {getMeta().shop.fresh.length > 0 && <i aria-label="새 패키지"/>}
     </button>}
     {page !== 'home' && !shopEnabled && <Purse id="premium" glyph="token" name="기금" amount={balance.total}
-      hint="기금은 각 스테이지를 처음 클리어하면 받을 수 있어요."/>}
+      hint="첫 클리어와 고난도 클리어로 기금을 모으세요."/>}
     {page === 'stages' && tab === 'destroy' && <ModeGuideButton mode="destroy" family={S.cfg.family ?? 'bio'}/>}
     {page === 'stages' && tab === 'survive' && <ModeGuideButton mode="survive"/>}
     <button className="icon-btn" onClick={settings} aria-label="설정" title="설정" data-sfx="open"><Icon name="settings"/></button>
@@ -160,6 +160,7 @@ function StageInfo({ stage }: { stage: StageDef }) {
   const [more, setMore] = useState(false);
   const cfg = S.cfg;
   const prep = content.preps[cfg.prep];
+  const fund = pendingDesignFund(getMeta(), stage.id, cfg.prep);
   return (
     <section className={`sbar f-${stage.family}`} aria-live="polite">
       <header className="sbar-head">
@@ -210,11 +211,14 @@ function StageInfo({ stage }: { stage: StageDef }) {
       <p className="sbar-note">
         {prep.blurb} <span className="dim">되감기 {prep.tokens}회</span>
       </p>
-      <p className="sbar-note"><Icon name="shield" size={15} /> 클리어 보상 · {STAGE_CARDS[stage.id].title} {PREP_RESEARCH[cfg.prep].knowledgeLevel}등급</p>
+      <p className="sbar-note">
+        <Icon name="shield" size={15} /> 클리어 보상 · {STAGE_CARDS[stage.id].title} {PREP_RESEARCH[cfg.prep].knowledgeLevel}등급
+        {fund > 0 && <span className="stage-fund"><Glyph name="token" size={15}/><span>기금</span> <b>+{num(fund)}</b></span>}
+      </p>
       <details className="prep-rewards">
         <summary>난이도 해금과 연구 보상</summary>
         <p>이 스테이지에서 처음 이기면 카드 한 장을 얻어요. 다음 난이도에서 이기면 같은 카드의 살아남기 효과가 강해져요.</p>
-          <p>두 모드에서 스테이지를 처음 클리어하면 무상 기금을 받아요. 같은 곳은 난이도를 바꿔도 한 번만 받아요.</p>
+        <p>살아남기는 보통과 어려움에서 한 번씩 기금을 받아요. 멸망 설계는 첫 승리 때 받고, 각성한 세계나 요새 지구에서 처음 이기면 한 번 더 받아요.</p>
         <table>
           <thead><tr><th scope="col">난이도</th><th scope="col">판 노트</th><th scope="col">첫 승리</th><th scope="col">카드 등급</th></tr></thead>
           <tbody>{PREP_ORDER.map((id) => {

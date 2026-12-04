@@ -44,7 +44,7 @@ function CostTag({ c }: { c: CostLine<'premium'> }) {
   return (
     <span className={`sup-cost c-${c.currency}${c.have < c.need ? ' short' : ''}`}>
       <CurrencyIcon id={c.currency} glyph={c.icon} size={15} />
-      {c.name} {num(c.need)}
+      <span>{c.name} {num(c.need)}</span>
     </span>
   );
 }
@@ -211,7 +211,7 @@ function Supply() {
   const n: 1 | 10 = res.length >= 10 ? 10 : 1;
   const sp = box.spark;
   const again = n === 1 ? pay1 : pay10;
-  const fundHint = '기금은 각 스테이지를 처음 클리어하면 받을 수 있어요.';
+  const fundHint = '첫 클리어와 고난도 클리어로 기금을 모으세요.';
   const closeOffer = () => { if (!paying.current) setOffer(null); };
 
   return (
