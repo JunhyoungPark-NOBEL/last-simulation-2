@@ -15,7 +15,7 @@ import {
 import type { RegionRef } from './commands';
 import { CARDS, ENEMIES, FACILITIES, FACILITY_IDS, GUARDIAN_DEFS, GUARDIAN_FX, NORM_FX, TICK, TRAIT_BIT, TUNE, traitList } from './data';
 import { LEADER } from './leaders';
-import { checkpointDistance, checkpointKey, footprintDot, regionCheckpoints } from './checkpoint';
+import { availableCheckpoint, checkpointDistance, checkpointForSite, checkpointKey, checkpointSite, facilityKey, regionCheckpoints } from './checkpoint';
 import { FACILITY_MODELS, facilityModel, modelLevel } from './facilityModels';
 import { CHAPTERS, LEVEL } from './levels';
 import { MAP_REGIONS, cosDeg, dot, latLonOf, levelGeo, slerpInto } from './map';
@@ -341,6 +341,7 @@ export interface SiteView {
   region: string;
   ri: number;
   site: number;
+  road?: number;
   lat: number;
   lon: number;
   facility: null | {
@@ -363,14 +364,14 @@ function rangeAt(w: DefWorld, ri: number, si: number, kind: FacilityId, level: 1
   const st = modelLevel(w.cfg.bonus, kind, level, kind === 'recover' ? 0 : nm.modelRanks[kind]);
   if (!(st.range > 0)) return 0;
   const geo = levelGeo(w.cfg.level);
-  const at = geo.sites[ri]?.[si]?.v;
-  const gates = kind === 'block' ? regionCheckpoints(geo, nm.modelRanks.block, ri) : undefined;
+  const checkpoint = kind === 'block' ? checkpointForSite(w, ri, si, nm.modelRanks.block) ?? availableCheckpoint(w, ri, nm.modelRanks.block) : undefined;
+  const at = checkpoint?.v ?? geo.sites[ri]?.[si]?.v;
   let rangeK = 1;
   if (at) {
     const cosAura = cosDeg(TUNE.aura);
     const p: Vec = [0, 0, 0];
     for (const g of w.guardians) {
-      if (g.id !== 'earth' || g.away > 0 || footprintDot(guardianVec(w, g, p), at, gates) < cosAura) continue;
+      if (g.id !== 'earth' || g.away > 0 || dot(guardianVec(w, g, p), at) < cosAura) continue;
       const k = gBonus(w, g.id).power * (w.fx.aura.t > 0 ? 1 + w.fx.aura.k : 1);
       rangeK *= 1 + GUARDIAN_FX.earthRange * k;
     }
@@ -386,21 +387,26 @@ export function siteViews(w: DefWorld): SiteView[] {
   const ctx = ctxOf(w);
   const fxRange = w.fx.range.t > 0 ? 1 + w.fx.range.k : 1;
   const out: SiteView[] = [];
-  w.regions.forEach((reg, ri) =>
-    reg.sites.forEach((f, si) => {
-      const s = geo.sites[ri][si];
-      const ref = ctx.byKey.get(ri * 4 + si);
+  w.regions.forEach((reg, ri) => {
+    const count = geo.sites[ri].length + regionCheckpoints(geo, 0, ri).length;
+    for (let si = 0; si < count; si++) {
+      const f = reg.sites[si];
+      const line = checkpointForSite(w, ri, si, ctx.nm.modelRanks.block);
+      if (line && checkpointSite(w, ri, line.key) !== si) continue;
+      const s = line?.at ?? geo.sites[ri][si];
+      const ref = ctx.byKey.get(facilityKey(ri, si));
       const range = f && ref ? Math.round((ref.range / fxRange) * 10) / 10 : f ? rangeAt(w, ri, si, f.kind, f.level, ctx.nm) : 0;
       out.push({
         region: reg.id,
         ri,
         site: si,
+        road: line?.key,
         lat: s.lat,
         lon: s.lon,
         facility: f ? { kind: f.kind, name: facilityCopy(w, f.kind).name, level: f.level, range, stunned: f.stun > 0, kills: f.kills } : null,
       });
-    }),
-  );
+    }
+  });
   return out;
 }
 
@@ -431,14 +437,14 @@ export interface SiteOptions {
 /** 자리를 눌렀을 때 보여 줄 것 (빈 자리면 짓기, 지은 자리면 올리기 · 팔기) */
 export function siteOptions(w: DefWorld, region: RegionRef, site: number): SiteOptions | null {
   const ri = regionIndex(w, region);
-  if (ri < 0 || !Number.isInteger(site) || site < 0 || site >= w.regions[ri].sites.length) return null;
+  if (ri < 0 || !Number.isInteger(site) || site < 0 || (site >= w.regions[ri].sites.length && !checkpointForSite(w, ri, site))) return null;
   const f = w.regions[ri].sites[site];
   const nm = normMods(w);
   const base = { region: w.regions[ri].id, site };
   if (!f)
     return {
       ...base,
-      build: FACILITY_IDS.map((kind) => {
+      build: (site < levelGeo(w.cfg.level).sites[ri].length ? FACILITY_IDS : ['block'] as FacilityId[]).map((kind) => {
         const reason = buildBlock(w, ri, site, kind);
         return {
           kind,

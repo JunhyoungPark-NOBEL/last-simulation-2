@@ -57,7 +57,7 @@ export function defenseGuidePages(level: LevelDef) {
     label: '첫 시설', picture: figures + '-build', caption,
     alt: `${caption}. 빈자리를 누르면 열리는 시설 선택 메뉴`,
     title: `처음 오는 적 · ${lesson.firstName}`, text: lesson.firstDetail,
-    detail: { label: '시설은 어떻게 고르나요?', text: '길가의 빈자리를 눌러 대응팀이나 감시소를 지어요. 대응팀은 적을 공격하고 감시소는 숨은 적을 찾아요. 적을 멈추려면 길 위 차단기의 +를 눌러 검문소를 지으세요.' },
+    detail: { label: '시설은 어떻게 고르나요?', text: '길가에는 대응팀과 감시소를 지어요. 대응팀은 적을 공격하고 감시소는 숨은 적을 찾아요. 검문소는 길 위의 +를 누른 곳에만 생겨요. 적이 두 길로 오면 먼저 막을 쪽을 고르세요.' },
   }];
   if (mixed) pages.push({
     label: '다음 무리', picture: 'survive-c4-forecast', caption: '예시 · 4-07 세 갈래의 세 번째 웨이브',

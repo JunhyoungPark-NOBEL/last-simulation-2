@@ -1,6 +1,6 @@
 import { t as localize, useLocale } from '../i18n/locale';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
-import { geoCircle, geoGraticule10, geoOrthographic, geoPath } from 'd3-geo';
+import { geoCircle, geoGraticule10, geoInterpolate, geoOrthographic, geoPath } from 'd3-geo';
 import { feature } from 'topojson-client';
 import landTopo from 'world-atlas/land-110m.json';
 import { COMBAT_UPGRADES, ENEMIES, FACILITY_IDS, HUD_TEXT, LEVEL, RADAR_RANGE_PER_CARD, TUNE, alphaOf, ctxOf, domeMaxOf, enemiesInView, forecast, guardianViews, levelMapView, stepCost } from '@lr/defense';
@@ -41,7 +41,7 @@ import type { DomeStyle, FxColor, FxStyle, ShotStyle, Skin } from './battleFx';
 import { FACILITY_UPGRADE, FIELD_INSTALL_MS, drawFieldInstall, drawFieldRank, fieldTint } from './fieldUpgradeFx';
 import { Icon } from './Icons';
 import { drawFieldStructure, nozzleLength, stationSignalY, vehiclePivot } from './fieldStructures';
-import { checkpointLines, levelGeo } from '@lr/defense';
+import { MAP_REGIONS, angleDeg, checkpointDistance, checkpointForSite, checkpointLines, checkpointSite, facilityKey, levelGeo } from '@lr/defense';
 import type { CheckpointLine } from '@lr/defense';
 import { checkpointShoulder, drawCheckpointDrag, drawCheckpointLine } from './checkpointFx';
 import { clearRoad, type RoadEdge } from './roadsideLayout';
@@ -402,6 +402,7 @@ interface Beam {
   link: boolean;
   support: boolean;
   power: number;
+  rank: number;
   targetBonus: CombatUpgradeId | null;
 }
 
@@ -602,7 +603,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     let minCost = Infinity;
 
     // 효과
-    const beams: Beam[] = Array.from({ length: BEAM_N }, () => ({ t0: -1e9, x0: 0, y0: 0, x1: 0, y1: 0, col: 'teal' as FxColor, splash: 0, lat: 0, lon: 0, link: false, support: false, power: 0, targetBonus: null }));
+    const beams: Beam[] = Array.from({ length: BEAM_N }, () => ({ t0: -1e9, x0: 0, y0: 0, x1: 0, y1: 0, col: 'teal' as FxColor, splash: 0, lat: 0, lon: 0, link: false, support: false, power: 0, rank: 0, targetBonus: null }));
     const rings: Ring[] = Array.from({ length: RING_N }, () => ({ t0: -1e9, life: 1, x: 0, y: 0, r0: 0, r1: 0, kind: 0 as const }));
     const floats: Floater[] = Array.from({ length: FLOAT_N }, () => ({ t0: -1e9, x: 0, y: 0, xp: 0 }));
     let bi = 0;
@@ -613,8 +614,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     let gateLines: CheckpointLine[] = [];
     let lineLevel = '';
     let roadScreenCam = -1;
-    type RoadPad = CheckpointLine & Pt & { angle: number; dx: number; dy: number; side: number };
+    type RoadPad = CheckpointLine & Pt & { angle: number; dx: number; dy: number; side: number; markerOffset: number };
     let roadScreen: RoadPad[] = [];
+    const roadFootprints = new Map<string, { path: Path2D; box: MapBox }>();
     const currentGateLines = (w: DefWorld): CheckpointLine[] => {
       const rank = fieldUpgrades.get('checkpoint') ?? 0;
       if (lineRank !== rank || lineLevel !== w.cfg.level) {
@@ -623,6 +625,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         gateLines = checkpointLines(levelGeo(w.cfg.level), rank);
         gates.clear();
         roadScreenCam = -1;
+        rk.cam = nk.cam = -1;
       }
       return gateLines;
     };
@@ -630,17 +633,60 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       const lines = currentGateLines(w);
       if (roadScreenCam !== camVer) {
         roadScreen = [];
+        roadFootprints.clear();
         for (const line of lines) {
           if (!project(line.at.lat, line.at.lon)) continue;
           const x = P.x, y = P.y;
           if (!project(line.toward.lat, line.toward.lon)) continue;
           const angle = Math.atan2(P.y - y, P.x - x);
           const dx = Math.cos(angle), dy = Math.sin(angle);
-          roadScreen.push({ ...line, x, y, angle, dx, dy, side: dx >= 0 ? -1 : 1 });
+          roadScreen.push({ ...line, x, y, angle, dx, dy, side: dx >= 0 ? -1 : 1, markerOffset: 8 });
+        }
+        // A fork can be only a finger-width across in portrait. Put each sign and booth on
+        // the shoulder facing away from its neighbours while the barrier stays on its own lane.
+        for (const pad of roadScreen) {
+          const neighbours = roadScreen.filter(other => other !== pad && Math.hypot(other.x - pad.x, other.y - pad.y) < 52);
+          if (!neighbours.length) continue;
+          const clearance = (side: number) => {
+            const x = pad.x - pad.dy * side * 20, y = pad.y + pad.dx * side * 20 - 5;
+            return Math.min(...neighbours.map(q => Math.hypot(q.x - x, q.y - y)));
+          };
+          if (clearance(-pad.side) > clearance(pad.side) + 2) pad.side *= -1;
+          pad.markerOffset = 14;
         }
         roadScreenCam = camVer;
       }
       return roadScreen;
+    };
+    // A checkpoint can only slow enemies travelling along this directed stretch of road.
+    const roadFootprint = (key: number, range: number) => {
+      if (!world || range <= 0) return null;
+      const line = roadSites(world).find(pad => pad.key === key);
+      if (!line) return null;
+      const id = key + '/' + range;
+      const cached = roadFootprints.get(id);
+      if (cached) return cached;
+      const from = MAP_REGIONS[line.from], to = MAP_REGIONS[line.to];
+      const point = geoInterpolate([from.lon, from.lat], [to.lon, to.lat]);
+      const length = angleDeg(from.v, to.v);
+      if (length <= 0) return null;
+      const stop = checkpointDistance(length, lineRank);
+      const first = Math.max(0, stop - range), last = Math.min(length, stop + range);
+      const steps = Math.max(1, Math.ceil((last - first) / 2));
+      const path = new Path2D();
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, penDown = false;
+      for (let i = 0; i <= steps; i++) {
+        const [lon, lat] = point((first + (last - first) * i / steps) / length);
+        if (!project(lat, lon)) { penDown = false; continue; }
+        if (penDown) path.lineTo(P.x, P.y); else path.moveTo(P.x, P.y);
+        penDown = true;
+        x0 = Math.min(x0, P.x); y0 = Math.min(y0, P.y);
+        x1 = Math.max(x1, P.x); y1 = Math.max(y1, P.y);
+      }
+      if (!Number.isFinite(x0)) return null;
+      const result = { path, box: { x: x0 - 5, y: y0 - 5, w: x1 - x0 + 10, h: y1 - y0 + 10 } };
+      roadFootprints.set(id, result);
+      return result;
     };
     const selectedCenter = (s: MapSel) => s.road !== undefined && world
       ? currentGateLines(world).find(line => line.key === s.road)?.at : geo?.regions[s.ri]?.sites[s.si];
@@ -1298,7 +1344,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       facRange.clear();
       for (const ref of context.fac) {
         if (!ref.ok || (ref.f.kind !== 'block' && ref.f.kind !== 'detect')) continue;
-        const key = ref.ri * 4 + ref.si;
+        const key = facilityKey(ref.ri, ref.si);
         facRange.set(key, ref.range);
         if (ref.f.kind === 'detect' && watchRanges.get(key) !== ref.range) {
           watchRanges.set(key, ref.range);
@@ -1372,24 +1418,17 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       o.life = life;
       o.kind = kind;
     };
-    const sitePt = (region: string, site: number): Pt | null => {
+    const sitePt = (region: string, site: number, road?: number): Pt | null => {
       const k = geo?.regionIndex[region];
-      if (k !== undefined && world?.regions[k]?.sites[site]?.kind === 'block') {
-        return roadSites(world).find(line => line.ri === k) ?? null;
+      if (k !== undefined && world && (road !== undefined || world.regions[k]?.sites[site]?.kind === 'block')) {
+        const key = road ?? checkpointForSite(world, k, site)?.key;
+        return roadSites(world).find(line => line.key === key) ?? null;
       }
       return k === undefined ? null : (siteXY[k]?.[site] ?? null);
     };
     /** 방어막의 화면 반지름 (px): 막에 닿는 거리(TUNE.domeR 도)를 투영한 크기, 좁은 화면에서는 DOME_MIN */
     const domePx = (): number => Math.max(DOME_MIN, cam.R * Math.sin(TUNE.domeR * RAD));
     const regionK = (region: string): number => geo?.regionIndex[region] ?? -1;
-    const facilityPoints = (region: string, site: number, kind?: FacilityId): Pt[] => {
-      const k = regionK(region);
-      if (world && (kind ?? world.regions[k]?.sites[site]?.kind) === 'block') {
-        return roadSites(world).filter(line => line.ri === k);
-      }
-      const point = sitePt(region, site);
-      return point ? [point] : [];
-    };
     /** 지도자 능력의 색 (가장자리 빛) */
     const LEADER_COLOR: Record<LeaderEffectId, FxColor> = {
       emergencyOrder: 'gold',
@@ -1430,16 +1469,14 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       const anchors: FieldAnchor[] = [];
       const kind = COMBAT_UPGRADES[id].facility;
       if (kind || id === 'insulation' || id === 'procurement') {
-        const gateRegions = new Set<number>();
         world.regions.forEach((r, k) => r.sites.forEach((f, j) => {
           const affected = kind ? f?.kind === kind : id === 'insulation' ? !!f : !f || f.level < 3;
           if (!affected) return;
-          if (f?.kind === 'block') gateRegions.add(k);
-          else anchors.push({ at: 'site', index: k, site: j });
+          if (f?.kind === 'block') {
+            const line = checkpointForSite(world!, k, j);
+            if (line) anchors.push({ at: 'gate', index: line.key });
+          } else if (j < siteXY[k].length) anchors.push({ at: 'site', index: k, site: j });
         }));
-        for (const line of currentGateLines(world)) {
-          if (gateRegions.has(line.ri)) anchors.push({ at: 'gate', index: line.key });
-        }
       } else if (id === 'recharge' || id === 'repair') {
         geo.regions.forEach((r, k) => { if (r.target) anchors.push({ at: 'city', index: k }); });
       } else if (id === 'coordination') {
@@ -1484,6 +1521,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             y0 = P.y;
           }
           if (!project(e.lat, e.lon)) break;
+          const fireRank = fieldUpgrades.get('firepower') ?? 0;
           if (!e.from) {
             const key = geo.regionIndex[e.region] * 4 + e.site;
             const px = x0 + vehiclePivot.x, py = y0 + vehiclePivot.y;
@@ -1493,7 +1531,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
               turret.follow = angle;
               turret.followAt = now + 90;
             } else mounts.set(key, { aim: angle, fired: now, follow: angle, followAt: Infinity });
-            const reach = nozzleLength(skin.respond?.id);
+            const reach = nozzleLength(skin.respond?.id, fireRank);
             x0 = px + Math.cos(angle) * reach;
             y0 = py + Math.sin(angle) * reach;
           }
@@ -1514,7 +1552,8 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           // 맞는 순간(탄이 닿을 때): 하얗게 번쩍 + 불티. 등급이 높으면 불티가 늘고 고리가 하나 더
           const fly = still || shot === 'beam' ? 0 : SHOT_FLY;
           const m = byUid.get(e.uid);
-          b.power = effectPower(skin.respond, fieldUpgrades.get('firepower') ?? 0);
+          b.rank = fireRank;
+          b.power = effectPower(skin.respond, fireRank);
           // Preserve a watch assist even when the marked enemy dies before the next map snapshot.
           const focusApplies = skin.detect?.id !== 'thermalCam' || e.thermalFocus;
           if (e.watchSource !== undefined && e.watchSource >= 0 && focusApplies && fieldUpgrades.has('radar') &&
@@ -1633,7 +1672,8 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           break;
         }
         case 'jam': {
-          for (const s of facilityPoints(e.region, e.site)) {
+          const s = sitePt(e.region, e.site);
+          if (s) {
             ring(s.x, s.y, 8, 26, 600, 3);
             parts.burst(now, P_SQUARE, 'ai', s.x, s.y, 5, 60, 420, 1.4, 0.5);
             if (fieldUpgrades.has('insulation')) parts.spawn(now + 120, P_RING, 'purple', s.x, s.y, 0, 0, 380, 18, 8);
@@ -1642,7 +1682,8 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         }
         case 'build':
         case 'upgrade': {
-          for (const s of facilityPoints(e.region, e.site, e.kind)) {
+          const s = sitePt(e.region, e.site, e.road);
+          if (s) {
             ring(s.x, s.y, 10, 34, 520, 1);
             parts.burst(now, P_STAR, e.type === 'upgrade' ? 'gold' : 'teal', s.x, s.y, e.type === 'upgrade' ? 8 : 5, 62, 620, 3.2, 0.8, 0, Math.PI * 2, 3);
             if (fieldUpgrades.has('procurement')) parts.spawn(now, P_COIN, 'gold', s.x + 11, s.y + 5, 0, -24, 520, 3.5, 2);
@@ -1654,7 +1695,8 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           break;
         }
         case 'sell': {
-          for (const s of facilityPoints(e.region, e.site, e.kind)) ring(s.x, s.y, 16, 6, 360, 1);
+          const s = sitePt(e.region, e.site, e.road);
+          if (s) ring(s.x, s.y, 16, 6, 360, 1);
           break;
         }
         case 'skill': {
@@ -2049,6 +2091,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       const c = ctx;
       const det = skin.detect?.id ?? '';
       const rec = skin.recover?.id ?? '';
+      const headY = stationSignalY(fieldUpgrades.get('radar') ?? 0);
       c.lineCap = 'round';
       for (let k = 0; k < siteXY.length; k++) {
         const reg = w.regions[k];
@@ -2085,14 +2128,14 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
                 const a = ph * 2.2;
                 c.fillStyle = FX.a('orange', 0.12);
                 c.beginPath();
-                c.moveTo(ic.x, ic.y + stationSignalY);
+                c.moveTo(ic.x, ic.y + headY);
                 c.arc(tru.x, tru.y, R, a - 0.55, a);
                 c.closePath();
                 c.fill();
                 if ((skin.detect?.tier ?? 0) >= 1) {
                   c.fillStyle = FX.a('purple', 0.07);
                   c.beginPath();
-                  c.moveTo(ic.x, ic.y + stationSignalY);
+                  c.moveTo(ic.x, ic.y + headY);
                   c.arc(tru.x, tru.y, R, a - 1.1, a - 0.55);
                   c.closePath();
                   c.fill();
@@ -2100,7 +2143,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
                 c.strokeStyle = FX.a('yellow', 0.6);
                 c.lineWidth = 1.2;
                 c.beginPath();
-                c.moveTo(ic.x, ic.y + stationSignalY);
+                c.moveTo(ic.x, ic.y + headY);
                 c.lineTo(tru.x + Math.cos(a) * R, tru.y + Math.sin(a) * R);
                 c.stroke();
                 break;
@@ -2147,7 +2190,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
                   if (u < 0) continue;
                   c.globalAlpha = (1 - u) * 0.38;
                   c.save();
-                  c.translate((ic.x - tru.x) * (1 - u), (ic.y + stationSignalY - tru.y) * (1 - u));
+                  c.translate((ic.x - tru.x) * (1 - u), (ic.y + headY - tru.y) * (1 - u));
                   if (deg > 0 && auraPath(c, site.lat, site.lon, deg * (.15 + u * .85))) c.stroke();
                   c.restore();
                 }
@@ -2301,7 +2344,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           c.lineWidth = 1.3;
           c.beginPath();
           for (const gate of roadSites(w)) {
-            if (!w.regions[gate.ri].sites.some(f => f?.kind === 'block') || Math.hypot(gate.x - x, gate.y - y) > rr) continue;
+            if (!w.regions[gate.ri].sites[checkpointSite(w, gate.ri, gate.key)] || Math.hypot(gate.x - x, gate.y - y) > rr) continue;
             c.moveTo(x, y); c.lineTo(gate.x, gate.y);
           }
           for (let k = 0; k < siteTru.length; k++)
@@ -2343,7 +2386,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         if (age < fly) {
           const u = age / fly;
           if (b.support) drawSupportShot(c, FX, b.x0, b.y0, b.x1, b.y1, u, 0, still);
-          else drawFacilityShot(c, FX, shot, b.x0, b.y0, b.x1, b.y1, u, b.power);
+          else drawFacilityShot(c, FX, shot, b.x0, b.y0, b.x1, b.y1, u, b.power, b.rank);
           // 쏘는 자리의 섬광
           if (age < 70) {
             c.globalAlpha = 1 - age / 70;
@@ -2353,6 +2396,8 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           const k = (age - fly) / (BEAM_LIFE - fly);
           if (b.support) {
             drawSupportShot(c, FX, b.x0, b.y0, b.x1, b.y1, 1, k, still);
+          } else if (still && b.rank > 0) {
+            drawShotTrace(c, FX, shot, b.x0, b.y0, b.x1, b.y1, b.power, 1 - k, b.rank);
           } else if ((still || shot === 'beam') && age < 150) {
             // 기본: 곧은 빛줄기가 잠깐 남는다
             c.globalAlpha = 1 - age / 150;
@@ -2364,7 +2409,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             c.stroke();
             c.globalAlpha = 1;
           } else if (!still) {
-            drawShotTrace(c, FX, shot, b.x0, b.y0, b.x1, b.y1, b.power, 1 - k);
+            drawShotTrace(c, FX, shot, b.x0, b.y0, b.x1, b.y1, b.power, 1 - k, b.rank);
           }
           if (b.splash && auraPath(c, b.lat, b.lon, b.splash * (still ? 1 : Math.min(1, .2 + k * 2.2)))) {
             c.globalAlpha = (1 - k) * .16;
@@ -2601,6 +2646,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
 
     /** 건설 자리의 참 위치를 중심으로 한 사거리 원 (도) */
     const ringPath = (s: MapSel, range: number): Path2D | null => {
+      if (s.road !== undefined) return roadFootprint(s.road, range)?.path ?? null;
       const at = selectedCenter(s);
       const d = at ? geoPath(d3proj())(geoCircle().center([at.lon, at.lat]).radius(range).precision(3)()) : null;
       return d ? new Path2D(d) : null;
@@ -2756,10 +2802,10 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           rangePath = ringPath(sel, props.range);
         }
         if (rangePath) {
-          c.fillStyle = S.hum06;
-          c.fill(rangePath);
-          c.setLineDash([5, 5]);
-          c.lineWidth = 1.5;
+          if (sel.road === undefined) {
+            c.fillStyle = S.hum06; c.fill(rangePath); c.setLineDash([5, 5]);
+          }
+          c.lineWidth = sel.road === undefined ? 1.5 : 5;
           c.strokeStyle = S.hum70;
           c.stroke(rangePath);
           c.setLineDash([]);
@@ -2944,19 +2990,44 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
 
       const blockRank = fieldUpgrades.get('checkpoint') ?? 0;
       const visibleRoads = roadSites(w);
+      for (const line of visibleRoads) {
+        const si = checkpointSite(w, line.ri, line.key);
+        const f = w.regions[line.ri].sites[si];
+        if (f?.kind !== 'block') continue;
+        const level = f.level, active = f.stun <= 0;
+        const radius = active ? facRange.get(facilityKey(line.ri, si)) ?? 0 : 0;
+        if (skin.block?.id === 'airFilter' && radius) {
+          const area = roadFootprint(line.key, radius);
+          if (area) {
+            c.strokeStyle = FX.a('purple', .19); c.lineWidth = 9; c.stroke(area.path);
+            c.strokeStyle = FX.a('purple', .65); c.lineWidth = 1.5;
+            c.setLineDash([2, 5]); c.stroke(area.path); c.setLineDash([]);
+          }
+        }
+        const held = gateCounts.get(line.key) ?? 0;
+        const to = held > 0 ? 1 : 0;
+        let swing = gates.get(line.key);
+        if (!swing) {
+          swing = { change: now - 170, was: to, to };
+          gates.set(line.key, swing);
+        }
+        const elapsed = still ? 1 : Math.min(1, (now - swing.change) / (swing.to ? 105 : 165));
+        const closure = swing.was + (swing.to - swing.was) * elapsed;
+        if (swing.to !== to) { swing.was = closure; swing.to = to; swing.change = now; }
+        drawCheckpointLine(c, line.x, line.y, line.angle, blockRank, still ? to : closure, held, skin.block?.id ?? 'suit', FX, level, active, line.side);
+      }
       for (const pad of visibleRoads) {
         if (sel?.road === pad.key) {
           c.beginPath(); c.arc(pad.x, pad.y, 21, 0, Math.PI * 2);
           c.lineWidth = 2; c.strokeStyle = S.gold; c.stroke();
         }
-        const sites = w.regions[pad.ri].sites;
-        if (sites.some(f => f?.kind === 'block') || !sites.includes(null) || props.moving !== null) continue;
+        if (w.regions[pad.ri].sites[checkpointSite(w, pad.ri, pad.key)] || props.moving !== null) continue;
         // Keep the lane open. A raised arm and a build mark stand on its shoulder.
         c.save();
         c.translate(pad.x, pad.y);
         c.rotate(pad.angle);
         const side = pad.side;
-        c.translate(0, side * 8);
+        c.translate(0, side * pad.markerOffset);
         c.fillStyle = S.base90;
         c.strokeStyle = S.gold;
         c.lineCap = 'round';
@@ -2979,35 +3050,6 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         c.beginPath(); c.moveTo(-3, 0); c.lineTo(3, 0); c.moveTo(0, -3); c.lineTo(0, 3); c.stroke();
         c.restore();
       }
-      for (const line of visibleRoads) {
-        let level = 0, active = false, radius = 0;
-        const sites = w.regions[line.ri].sites;
-        for (let si = 0; si < sites.length; si++) {
-          const f = sites[si];
-          if (f?.kind !== 'block') continue;
-          level = Math.max(level, f.level);
-          if (f.stun > 0) continue;
-          active = true;
-          radius = Math.max(radius, facRange.get(line.ri * 4 + si) ?? 0);
-        }
-        if (!level) continue;
-        if (skin.block?.id === 'airFilter' && radius && auraPath(c, line.at.lat, line.at.lon, radius)) {
-          c.fillStyle = FX.a('purple', .055); c.fill();
-          c.strokeStyle = FX.a('purple', .35); c.lineWidth = 1;
-          c.setLineDash([2, 5]); c.stroke(); c.setLineDash([]);
-        }
-        const held = gateCounts.get(line.key) ?? 0;
-        const to = held > 0 ? 1 : 0;
-        let swing = gates.get(line.key);
-        if (!swing) {
-          swing = { change: now - 170, was: to, to };
-          gates.set(line.key, swing);
-        }
-        const elapsed = still ? 1 : Math.min(1, (now - swing.change) / (swing.to ? 105 : 165));
-        const closure = swing.was + (swing.to - swing.was) * elapsed;
-        if (swing.to !== to) { swing.was = closure; swing.to = to; swing.change = now; }
-        drawCheckpointLine(c, line.x, line.y, line.angle, blockRank, still ? to : closure, held, skin.block?.id ?? 'suit', FX, level, active);
-      }
       for (let i = signals.length - 1; i >= 0; i--) {
         const pulse = signals[i], age = now - pulse.at;
         if (age >= 760 || !watchRanges.has(pulse.key)) { signals.splice(i, 1); continue; }
@@ -3023,8 +3065,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           if (!project(pulse.lat, pulse.lon)) continue;
           x = P.x; y = P.y;
         }
-        drawWatchSignal(c, { x: from.x, y: from.y + stationSignalY }, x, y, age, watchTint(skin.detect?.id, FX), still, pulse.assisted,
-          skin.detect?.id, fieldUpgrades.get('radar') ?? 0);
+        const sensorRank = fieldUpgrades.get('radar') ?? 0;
+        drawWatchSignal(c, { x: from.x, y: from.y + stationSignalY(sensorRank) }, x, y, age, watchTint(skin.detect?.id, FX), still, pulse.assisted,
+          skin.detect?.id, sensorRank);
       }
 
       // 건설 자리
@@ -3036,7 +3079,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         for (let j = 0; j < sites.length; j++) {
           const { x, y } = sites[j];
           const f = reg?.sites[j] ?? null;
-          if (f?.kind === 'block') continue; // The shared approach is drawn and selected at the road barrier.
+          if (f?.kind === 'block') continue; // A legacy roadside slot may still own a gate.
           const isSel = !!sel && sel.road === undefined && sel.ri === k && sel.si === j;
           if (!f) {
             c.beginPath();
@@ -3076,7 +3119,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
               const aim = mount ? (follow ? mount.follow : mount.aim) : Math.atan2(regXY[k].y - y, regXY[k].x - x);
               const since = mount ? now - (follow ? mount.followAt : mount.fired) : Infinity;
               const lit = f.kind === 'detect' && signals.some(pulse => pulse.key === key && now >= pulse.at && now - pulse.at < 500);
-              drawFieldStructure(c, skin[f.kind]?.id, f.kind === 'detect', x, y, aim, since, t * 1.4 + key, lit, stun, still);
+              drawFieldStructure(c, skin[f.kind]?.id, f.kind === 'detect', x, y, aim, since, t * 1.4 + key, lit, stun, still, fieldUpgrades.get(FACILITY_UPGRADE[f.kind]) ?? 0);
             } else {
               c.beginPath(); c.arc(x, y, 13, 0, Math.PI * 2);
               c.fillStyle = S.base90; c.fill();
@@ -3085,7 +3128,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
               glyph(p.fac[f.kind], x, y, 15, stun ? S.ink45 : S.ink, 2);
             }
             const field = FACILITY_UPGRADE[f.kind];
-            if (fieldUpgrades.has(field)) drawFieldRank(c, roadside ? x + 5 : x, y, fieldTint(field, FX), fieldUpgrades.get(field));
+            if (fieldUpgrades.has(field)) drawFieldRank(c, roadside ? x + 7 : x, roadside ? y + 20 : y, fieldTint(field, FX), fieldUpgrades.get(field));
             else if (stun && fieldUpgrades.has('insulation')) drawFieldRank(c, x, y, fieldTint('insulation', FX));
             // 단계 점
             c.fillStyle = stun ? S.ink30 : S.hum;
@@ -3441,11 +3484,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       let road: RoadPad | undefined;
       let roadDistance = 24;
       if (world) for (const pad of roadSites(world)) {
-        const sites = world.regions[pad.ri].sites;
-        const built = sites.some(f => f?.kind === 'block');
-        if (!built && !sites.includes(null)) continue;
+        const built = !!world.regions[pad.ri].sites[checkpointSite(world, pad.ri, pad.key)];
         // The centre of the lane and the visible booth (or empty +) both respond.
-        const lateral = pad.side * (built ? checkpointShoulder(lineRank, skin.block?.id ?? 'suit') + 2 : 8);
+        const lateral = pad.side * (built ? checkpointShoulder(lineRank, skin.block?.id ?? 'suit') + 2 : pad.markerOffset);
         const ahead = built ? 0 : -6;
         const iconX = pad.x - pad.dy * lateral + pad.dx * ahead;
         const iconY = pad.y + pad.dx * lateral + pad.dy * ahead - (built ? 7 : 0);
@@ -3585,7 +3626,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           if (w.regions[ri].sites[si]?.kind !== 'block') hard.push(sq(s, HIT_SITE));
         });
         for (const pad of roadSites(w)) {
-          if (w.regions[pad.ri].sites.some(f => !f || f.kind === 'block')) hard.push(sq(pad, 22));
+          hard.push(sq(pad, 22));
         }
         for (const r of regXY) hard.push(sq(r, HIT_GUARD));
         for (const s of srcXY) soft.push(sq(s, 27));
@@ -3597,6 +3638,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         return { hard, soft };
       },
       rangeBox: (ri, si, deg, road) => {
+        if (road !== undefined) return roadFootprint(road, deg)?.box ?? null;
         const g = geo;
         const at = selectedCenter({ ri, si, road });
         if (!g || !at || !(deg > 0)) return null;

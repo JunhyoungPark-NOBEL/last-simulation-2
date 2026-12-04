@@ -329,6 +329,8 @@ export interface GuardianDef {
 
 export interface Facility {
   kind: FacilityId;
+  /** Incoming road staffed by this checkpoint. Older snapshots can omit this field. */
+  road?: number;
   level: 1 | 2 | 3;
   /** 들인 예산 (판매 환급의 기준) */
   spent: number;
@@ -370,7 +372,7 @@ export interface Enemy {
   stun: number;
   /** 검문소에 붙잡힌 남은 시간 */
   hold: number;
-  /** 붙잡은 검문소: 권역 번호 × 4 + 자리 (없으면 -1) */
+  /** 붙잡은 검문소의 facilityKey (없으면 -1) */
   holdBy: number;
   /** 이 구간 끝의 검문을 마쳤는가 */
   nodeDone: boolean;
@@ -603,7 +605,7 @@ export type DefEventBody =
   | { type: 'away'; guardian: GuardianId; time: number }
   | { type: 'back'; guardian: GuardianId }
   | { type: 'leader'; effect: LeaderEffectId }
-  | { type: 'build' | 'upgrade' | 'sell'; region: string; site: number; kind: FacilityId; level: number }
+  | { type: 'build' | 'upgrade' | 'sell'; region: string; site: number; kind: FacilityId; level: number; road?: number }
   | { type: 'end'; win: boolean; reason: DefEnd['reason']; stars: number };
 
 export type DefEvent = DefEventBody & { seq: number; t: number };

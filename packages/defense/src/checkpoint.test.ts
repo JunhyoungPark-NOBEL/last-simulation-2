@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { build, checkpointDistance, checkpointLines, createDefense, ctxOf, defTick, enemyViews, levelGeo, sell, spawnEnemy, upgrade } from './index';
+import {
+  LEVELS, build, checkpointDistance, checkpointForSite, checkpointKey, checkpointLines, checkpointSite, createDefense,
+  ctxOf, defTick, enemyViews, facilityKey, levelGeo, sell, siteOptions, spawnEnemy, upgrade,
+} from './index';
 
 function setup(rank: number, model = 'suit') {
   const w = createDefense({ level: 'c1-01', seed: 17, noWaves: true, bonus: { models: { block: model } } });
@@ -67,33 +70,97 @@ describe('전진 검문선', () => {
     expect(enemyViews(w).map(e => e.checkpointSlow)).toEqual(c.slow);
   });
 
-  it('합류하는 두 길의 차단기가 한 검문소의 정원을 공유하며 증설·판매가 모두에 적용된다', () => {
-    const w = createDefense({ level: 'c1-04', seed: 23, noWaves: true });
+  it('합류하는 길마다 따로 지어야 멈춘다. 빈터가 꽉 차도 두 길의 건설·정원·강화·판매는 독립적이다', () => {
+    const w = createDefense({ level: 'c1-04', seed: 23, noWaves: true, bonus: {
+      models: { block: 'airFilter' }, range: { block: 3, detect: 1, respond: 1, recover: 1 },
+    } });
     const geo = levelGeo(w.cfg.level);
     const region = geo.routes[0].wr[2];
-    const lineKeys = checkpointLines(geo, 0).filter(l => l.ri === region).map(l => l.key);
-    expect(lineKeys).toHaveLength(2);
-    w.budget = 800;
+    const roads = geo.routes.slice(0, 2).map(r => {
+      const dest = r.wr.indexOf(region);
+      return checkpointKey(r.nodes[dest - 1], r.nodes[dest]);
+    });
+    const [a, b] = roads.map(road => checkpointSite(w, region, road));
+    expect(a).not.toBe(b);
+    expect(checkpointSite(w, region, -1)).toBe(-1);
+    w.budget = 1000;
     w.guardians = [];
     w.dome.fill(0);
-    expect(build(w, region, 0, 'block').ok).toBe(true);
+    for (let i = 0; i < geo.sites[region].length; i++) expect(build(w, region, i, 'recover').ok).toBe(true);
+    const quote = siteOptions(w, region, a)!.build!;
+    expect(quote.map(option => option.kind)).toEqual(['block']);
+    const budget = w.budget;
+    expect(build(w, region, a, 'respond').ok).toBe(false);
+    expect(build(w, region, a, 'block').ok).toBe(true);
+    expect(build(w, region, a, 'block').ok).toBe(false);
+    expect(w.budget).toBe(budget - quote[0].cost);
+    expect(w.events.at(-1)).toMatchObject({ type: 'build', site: a, road: roads[0] });
     const approach = (i: number) => {
       const route = geo.routes[i], leg = route.wr.indexOf(region) - 1;
       return spawnEnemy(w, 'swarm', i, { leg, d: checkpointDistance(route.legs[leg].len, 0) - .01 });
     };
-    const group = [approach(0), approach(1), approach(0), approach(1)];
+    const first = approach(0), pass = approach(1);
+    const slow = ctxOf(w).checkpointSlow;
+    expect(slow[0]).toBeGreaterThan(0);
+    expect(slow[1]).toBe(0);
     defTick(w);
-    expect(group.map(e => e.hold > 0)).toEqual([true, true, true, false]);
-    const seen = new Set(enemyViews(w).filter(e => e.held).map(e => e.gateLine));
-    expect(seen).toEqual(new Set(lineKeys));
-    expect(upgrade(w, region, 0).ok).toBe(true);
-    const next = approach(1);
+    expect(first.hold).toBeGreaterThan(0);
+    expect(pass.hold).toBe(0);
+    const secondBudget = w.budget;
+    expect(build(w, region, b, 'block').ok).toBe(true);
+    expect(w.budget).toBe(secondBudget - quote[0].cost);
+    expect(upgrade(w, region, b).ok).toBe(true);
+    expect(w.regions[region].sites[a]!.level).toBe(1);
+    expect(w.regions[region].sites[b]!.level).toBe(2);
+    const cap = ctxOf(w).byKey.get(facilityKey(region, a))!.st.cap!;
+    const queue = Array.from({ length: cap }, () => approach(0));
+    const second = approach(1);
     defTick(w);
-    expect(next.hold).toBeGreaterThan(0);
-    expect(sell(w, region, 0).ok).toBe(true);
-    expect(enemyViews(w).every(e => !e.held && e.gateLine === -1)).toBe(true);
-    const last = approach(0);
+    expect(queue.filter(e => e.hold > 0)).toHaveLength(cap - 1);
+    expect(second.hold).toBeGreaterThan(0);
+    expect(second.holdBy).not.toBe(first.holdBy);
+    expect(pass.hold).toBe(0);
+    expect(sell(w, region, a).ok).toBe(true);
+    expect(w.events.at(-1)).toMatchObject({ type: 'sell', site: a, road: roads[0] });
+    expect(first.hold).toBe(0);
+    expect(second.hold).toBeGreaterThan(0);
+    const last = approach(0), next = approach(1);
     defTick(w);
     expect(last.hold).toBe(0);
+    expect(next.hold).toBeGreaterThan(0);
+    expect(enemyViews(w).filter(e => e.held).every(e => e.gateLine === roads[1])).toBe(true);
+  });
+
+  it('옛 판의 검문소는 유입로 한 곳에 남고 나머지 길에는 새로 지을 수 있다', () => {
+    const w = createDefense({ level: 'c1-04', seed: 31, noWaves: true });
+    const geo = levelGeo(w.cfg.level), ri = geo.routes[0].wr[2];
+    w.budget = 1000;
+    // Before road pads existed, every region contained only the roadside slots.
+    w.regions.forEach((r, i) => r.sites.length = geo.sites[i].length);
+    expect(build(w, ri, 0, 'block').ok).toBe(true);
+    delete w.regions[ri].sites[0]!.road;
+    const saved = JSON.parse(JSON.stringify(w)) as typeof w;
+    const [a, b] = checkpointLines(geo, 0).filter(line => line.ri === ri);
+    expect(checkpointSite(saved, ri, a.key)).toBe(0);
+    const other = checkpointSite(saved, ri, b.key);
+    expect(build(saved, ri, other, 'block').ok).toBe(true);
+    expect(checkpointForSite(saved, ri, other, 2)?.key).toBe(b.key);
+    expect(sell(saved, ri, 0).ok).toBe(true);
+    expect(saved.regions[ri].sites[other]?.kind).toBe('block');
+    expect(checkpointSite(saved, ri, a.key)).toBe(geo.sites[ri].length);
+  });
+
+  it('모든 판에서 시설 주소가 겹치지 않고 모든 길목에 독립 부지가 있다', () => {
+    for (const level of LEVELS) {
+      const w = createDefense({ level: level.id, seed: 23 });
+      const geo = levelGeo(level.id);
+      const keys = w.regions.flatMap((r, ri) => r.sites.map((_, si) => facilityKey(ri, si)));
+      expect(new Set(keys).size).toBe(keys.length);
+      for (const line of checkpointLines(geo, 0)) {
+        const si = checkpointSite(w, line.ri, line.key);
+        expect(si).toBeGreaterThanOrEqual(geo.sites[line.ri].length);
+        expect(checkpointForSite(w, line.ri, si, 3)?.key).toBe(line.key);
+      }
+    }
   });
 });

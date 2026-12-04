@@ -1169,7 +1169,7 @@ export function drawSupportShot(c: CanvasRenderingContext2D, fx: FxStyle, sx: nu
 
 /** Motion is drawn in the shot's local coordinate system, including the relay's real second segment. */
 export function drawFacilityShot(c: CanvasRenderingContext2D, fx: FxStyle, style: ShotStyle,
-  sx: number, sy: number, ex: number, ey: number, u: number, power: number) {
+  sx: number, sy: number, ex: number, ey: number, u: number, power: number, rank: number) {
   const dx = ex - sx, dy = ey - sy;
   const length = Math.hypot(dx, dy);
   const head = length * u;
@@ -1226,16 +1226,46 @@ export function drawFacilityShot(c: CanvasRenderingContext2D, fx: FxStyle, style
       c.beginPath(); c.moveTo(head - len * .7, 0); c.lineTo(head - 1, 0); c.stroke();
     }
   }
+  if (rank > 0) drawPacketWake(c, fx, style, head, rank, 1);
   c.restore();
+}
+
+/** A firing signature rides the one real projectile. It never spawns another contact. */
+function drawPacketWake(c: CanvasRenderingContext2D, fx: FxStyle, style: ShotStyle, head: number, rank: number, fade: number): void {
+  const layers = Math.min(rank, 3);
+  c.strokeStyle = fx.solid[colorIndex(shotColor(style))];
+  c.lineCap = 'round';
+  for (let i = 0; i < layers; i++) {
+    const x = head - 5 - i * 7;
+    if (x < 3) break;
+    const wing = 3.8 + layers + i * .6;
+    c.globalAlpha = fade * (.92 - i * .17);
+    c.lineWidth = i === 0 ? 1.9 : 1.35;
+    c.beginPath();
+    if (style === 'relay') {
+      // Alternating induction coils around the same signal conductor.
+      c.ellipse(x, 0, 2.3, wing, i % 2 ? .38 : -.38, 0, TAU);
+    } else if (style === 'heavy' || style === 'wave') {
+      // Heavy rounds push a short wake. The pressure gun leaves a longer curved wavefront.
+      const side = style === 'wave' ? 1 : -1;
+      c.moveTo(x - side * 3.5, -wing);
+      c.quadraticCurveTo(x + side * 3, 0, x - side * 3.5, wing);
+    } else {
+      c.moveTo(x - 4, -wing); c.lineTo(x, -1.7);
+      c.moveTo(x - 4, wing); c.lineTo(x, 1.7);
+    }
+    c.stroke();
+  }
 }
 
 /** An afterglow along the one shot that actually landed. It clears before the next salvo. */
 export function drawShotTrace(c: CanvasRenderingContext2D, fx: FxStyle, style: ShotStyle,
-  sx: number, sy: number, ex: number, ey: number, power: number, fade: number) {
+  sx: number, sy: number, ex: number, ey: number, power: number, fade: number, rank: number) {
   c.save();
   c.translate(sx, sy);
   c.rotate(Math.atan2(ey - sy, ex - sx));
   const length = Math.hypot(ex - sx, ey - sy);
+  if (rank > 0) drawPacketWake(c, fx, style, length * .78, rank, fade * .78);
   if (style === 'relay') {
     // Retain the bent conductor from the emitter after its head reaches the first contact.
     const hops = Math.max(2, Math.min(12, Math.ceil(length / 7)));

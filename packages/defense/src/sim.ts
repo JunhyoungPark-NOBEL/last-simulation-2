@@ -24,8 +24,7 @@ import {
   TUNE,
 } from './data';
 import { LEADER } from './leaders';
-import { checkpointDistance, checkpointKey, footprintDot, regionCheckpoints } from './checkpoint';
-import type { CheckpointLine } from './checkpoint';
+import { checkpointDistance, checkpointForSite, checkpointKey, facilityKey, regionCheckpoints } from './checkpoint';
 import { CHAPTERS, LEVEL } from './levels';
 import { MAP_REGIONS, angleDeg, cosDeg, dot, levelGeo, slerpInto } from './map';
 import type { LevelGeo, Vec } from './map';
@@ -444,7 +443,7 @@ export function createDefense(cfg: DefConfig): DefWorld {
     budget: Math.max(0, Math.round(level.budget0 * mods.budget + bonus.budget0)),
     trust: trustMax,
     trustMax,
-    regions: geo.wr.map((m, i) => ({ id: MAP_REGIONS[m].id, sites: geo.sites[i].map(() => null) })),
+    regions: geo.wr.map((m, i) => ({ id: MAP_REGIONS[m].id, sites: Array(geo.sites[i].length + regionCheckpoints(geo, 0, i).length).fill(null) })),
     enemies: [],
     uid: 0,
     waves: {
@@ -710,7 +709,7 @@ export interface FacRef {
   f: Facility;
   st: FacLevel;
   v: Vec;
-  checkpoints?: CheckpointLine[];
+  road?: number;
   range: number;
   cosR: number;
   power: number;
@@ -792,14 +791,14 @@ function baseCtx(w: DefWorld, geo: LevelGeo): Ctx {
       const f = reg.sites[si];
       if (!f) continue;
       const st = modelLevel(b, f.kind, f.level, f.kind === 'recover' ? 0 : nm.modelRanks[f.kind]);
-      const checkpoints = f.kind === 'block' ? regionCheckpoints(geo, nm.modelRanks.block, ri) : undefined;
-      const v = checkpoints?.[0]?.v ?? geo.sites[ri][si].v;
+      const checkpoint = f.kind === 'block' ? checkpointForSite(w, ri, si, nm.modelRanks.block) : undefined;
+      const v = checkpoint?.v ?? geo.sites[ri][si].v;
       let rangeK = fxRange;
       let rateK = fxRate;
       let jamK = 1;
       w.guardians.forEach((g, gi) => {
         const p = gpos[gi];
-        if (!p || footprintDot(p, v, checkpoints) < cosAura) return;
+        if (!p || dot(p, v) < cosAura) return;
         const k = auraPower(w, g.id);
         if (g.id === 'comm') rateK *= 1 + GUARDIAN_FX.commRate * k;
         else if (g.id === 'earth') rangeK *= 1 + GUARDIAN_FX.earthRange * k;
@@ -810,15 +809,15 @@ function baseCtx(w: DefWorld, geo: LevelGeo): Ctx {
       if (f.kind === 'block') power *= nm.hold;
       let range = st.range * b.range[f.kind] * rangeK;
       if (f.kind === 'detect') range *= nm.detectRange;
-      const ref: FacRef = { ri, si, f, st, v, checkpoints, range, cosR: cosDeg(range), power, rate: b.rate * rateK, ok: f.stun <= 0, guarded: false, jamK };
+      const ref: FacRef = { ri, si, f, st, v, road: checkpoint?.key, range, cosR: cosDeg(range), power, rate: b.rate * rateK, ok: f.stun <= 0, guarded: false, jamK };
       ctx.fac.push(ref);
-      ctx.byKey.set(ri * 4 + si, ref);
+      ctx.byKey.set(facilityKey(ri, si), ref);
     }
   }
   // 탐지 3단계: 범위 안 시설을 오작동에서 지킨다
   for (const d of ctx.fac) {
     if (d.f.kind !== 'detect' || !d.st.guard || !d.ok) continue;
-    for (const ref of ctx.fac) if (footprintDot(d.v, ref.v, ref.checkpoints) >= d.cosR) ref.guarded = true;
+    for (const ref of ctx.fac) if (dot(d.v, ref.v) >= d.cosR) ref.guarded = true;
   }
   return ctx;
 }
@@ -852,13 +851,15 @@ function prepare(w: DefWorld, geo: LevelGeo, pooled: boolean): Ctx {
     const p = pos[i];
     const tr = traitsOf(e);
     const fam = ENEMIES[e.kind].family;
+    const nodes = geo.routes[e.route].nodes;
+    const road = checkpointKey(nodes[e.leg], nodes[e.leg + 1]);
     let vis =
       !(tr & TRAIT_BIT.camo) || w.fx.reveal > 0 || e.reveal > 0 || (e.tracked ?? 0) > 0 || (nm.report && w.reported.includes(e.kind)) || (nm.aiReveal && fam === 'ai');
     let mark = 0;
     let keep = 1;
     let slowLimit = .75;
     for (const ref of ctx.fac) {
-      if (!ref.ok || footprintDot(p, ref.v, ref.checkpoints) < ref.cosR) continue;
+      if (!ref.ok || dot(p, ref.v) < ref.cosR) continue;
       if (ref.f.kind === 'detect') {
         vis = true;
         const modelMark = (ref.st.extraMark ?? 0) + (tr & TRAIT_BIT.camo ? ref.st.camoMark ?? 0 : 0);
@@ -868,7 +869,7 @@ function prepare(w: DefWorld, geo: LevelGeo, pooled: boolean): Ctx {
           ctx.watchSource[i] = ref.ri * 4 + ref.si;
         }
         if (pooled && ref.st.trace && (tr & TRAIT_BIT.camo)) e.tracked = Math.max(e.tracked ?? 0, ref.st.trace);
-      } else if (ref.f.kind === 'block' && ref.st.slow) {
+      } else if (ref.road === road && ref.st.slow) {
         if (!(tr & TRAIT_BIT.gate) || ref.st.catchAll) {
           keep *= 1 - ref.st.slow;
           // A high-rank slowing field can earn more than the usual stacking cap.
@@ -974,7 +975,7 @@ function moveEnemies(w: DefWorld, geo: LevelGeo, ctx: Ctx, dt: number): void {
       if (d0 <= line && e.d >= line) {
         if (e.leg === route.legs.length - 1 && leg.len - TUNE.domeR < line && domeBlock(w, ctx, e, dest, leg.len, d0)) continue;
         e.nodeDone = true;
-        if (tryHold(w, ctx, e, dest, ctx.nm.modelRanks.block > 0)) {
+        if (tryHold(w, ctx, e, dest, checkpointKey(route.nodes[e.leg], route.nodes[e.leg + 1]), ctx.nm.modelRanks.block > 0)) {
           e.d = line;
           continue;
         }
@@ -998,16 +999,16 @@ function moveEnemies(w: DefWorld, geo: LevelGeo, ctx: Ctx, dt: number): void {
 }
 
 /** 검문: 붙잡으면 true */
-function tryHold(w: DefWorld, ctx: Ctx, e: Enemy, ri: number, forward = false): boolean {
+function tryHold(w: DefWorld, ctx: Ctx, e: Enemy, ri: number, road: number, forward: boolean): boolean {
   const tr = traitsOf(e);
   const def = ENEMIES[e.kind];
   const reg = w.regions[ri];
   for (let si = 0; si < reg.sites.length; si++) {
     const f = reg.sites[si];
     if (!f || f.kind !== 'block') continue;
-    const key = ri * 4 + si;
+    const key = facilityKey(ri, si);
     const ref = ctx.byKey.get(key);
-    if (!ref || !ref.ok) continue;
+    if (!ref?.ok || ref.road !== road) continue;
     const held = ctx.held.get(key) ?? 0;
     if (held >= (ref.st.cap ?? 0)) continue;
     let hold: number;
@@ -1020,8 +1021,7 @@ function tryHold(w: DefWorld, ctx: Ctx, e: Enemy, ri: number, forward = false): 
     e.holdBy = key;
     e.v = 0;
     ctx.held.set(key, held + 1);
-    const route = geoOf(w).routes[e.route];
-    emit(w, { type: 'held', uid: e.uid, region: reg.id, site: si, forward, line: checkpointKey(route.nodes[e.leg], route.nodes[e.leg + 1]) });
+    emit(w, { type: 'held', uid: e.uid, region: reg.id, site: si, forward, line: road });
     return true;
   }
   return false;
@@ -1033,8 +1033,8 @@ export function jamPulse(w: DefWorld, ctx: Ctx | null, at: Vec, range: number, s
   const c = ctx ?? baseCtx(w, geoOf(w));
   const cosR = cosDeg(range);
   const list = c.fac
-    .filter((ref) => ref.ok && ref.f.kind !== 'recover' && !ref.guarded && footprintDot(at, ref.v, ref.checkpoints) >= cosR)
-    .sort((a, b) => footprintDot(at, b.v, b.checkpoints) - footprintDot(at, a.v, a.checkpoints) || a.ri - b.ri || a.si - b.si)
+    .filter((ref) => ref.ok && ref.f.kind !== 'recover' && !ref.guarded && dot(at, ref.v) >= cosR)
+    .sort((a, b) => dot(at, b.v) - dot(at, a.v) || a.ri - b.ri || a.si - b.si)
     .slice(0, max);
   let n = 0;
   for (const ref of list) {

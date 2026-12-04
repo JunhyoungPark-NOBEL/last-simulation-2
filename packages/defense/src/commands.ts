@@ -1,5 +1,6 @@
 import { CARDS, CARD_FX, ENEMIES, FACILITIES, GUARDIAN_DEFS, GUARDIAN_FX, NORM_FX, TRAIT_BIT, TUNE } from './data';
 import { cardFacilityLevel, combatPaused, COMBAT_XP } from './combat';
+import { availableCheckpoint, checkpointForSite, checkpointSite, facilityKey } from './checkpoint';
 import { LEADER, LEADER_FX } from './leaders';
 import { angleDeg, cosDeg, dot } from './map';
 import type { Vec } from './map';
@@ -64,8 +65,8 @@ function siteAt(w: DefWorld, region: RegionRef, site: number): { ri: number; f: 
   const ri = regionIndex(w, region);
   if (ri < 0) return 'region';
   const reg = w.regions[ri];
-  if (!Number.isInteger(site) || site < 0 || site >= reg.sites.length) return 'site';
-  return { ri, f: reg.sites[site] };
+  if (!Number.isInteger(site) || site < 0 || (site >= reg.sites.length && !checkpointForSite(w, ri, site))) return 'site';
+  return { ri, f: reg.sites[site] ?? null };
 }
 
 function pay(w: DefWorld, cost: number): void {
@@ -81,6 +82,11 @@ export function buildBlock(w: DefWorld, region: RegionRef, site: number, kind: F
   if (typeof at === 'string') return at;
   if (at.f) return 'occupied';
   if (!Object.prototype.hasOwnProperty.call(FACILITIES, kind)) return 'kind';
+  const line = checkpointForSite(w, at.ri, site);
+  if (line) {
+    if (kind !== 'block') return 'kind';
+    if (checkpointSite(w, at.ri, line.key) !== site) return 'occupied';
+  } else if (kind === 'block' && !availableCheckpoint(w, at.ri)) return 'occupied';
   if (w.budget < stepCost(w, kind, 1)) return 'budget';
   return null;
 }
@@ -91,9 +97,13 @@ export function build(w: DefWorld, region: RegionRef, site: number, kind: Facili
   if (why) return no(why);
   const ri = regionIndex(w, region);
   const cost = stepCost(w, kind, 1);
+  const line = kind === 'block' ? checkpointForSite(w, ri, site) ?? availableCheckpoint(w, ri) : undefined;
+  const location = line ? { road: line.key } : {};
   pay(w, cost);
-  w.regions[ri].sites[site] = { kind, level: 1, spent: cost, cd: 0, stun: 0, kills: 0 };
-  emit(w, { type: 'build', region: w.regions[ri].id, site, kind, level: 1 });
+  const sites = w.regions[ri].sites;
+  while (sites.length < site) sites.push(null);
+  sites[site] = { kind, level: 1, spent: cost, cd: 0, stun: 0, kills: 0, ...location };
+  emit(w, { type: 'build', region: w.regions[ri].id, site, kind, level: 1, ...location });
   return OK();
 }
 
@@ -118,7 +128,7 @@ export function upgrade(w: DefWorld, region: RegionRef, site: number): CmdResult
   pay(w, cost);
   f.level = next;
   f.spent += cost;
-  emit(w, { type: 'upgrade', region: w.regions[ri].id, site, kind: f.kind, level: next });
+  emit(w, { type: 'upgrade', region: w.regions[ri].id, site, kind: f.kind, level: next, road: checkpointForSite(w, ri, site)?.key });
   return OK();
 }
 
@@ -133,15 +143,16 @@ export function sell(w: DefWorld, region: RegionRef, site: number): CmdResult {
   if (typeof at === 'string') return no(at);
   if (!at.f) return no('empty');
   const { ri, f } = at;
+  const road = checkpointForSite(w, ri, site)?.key;
   w.budget += sellValue(f);
   w.regions[ri].sites[site] = null;
-  const key = ri * 4 + site;
+  const key = facilityKey(ri, site);
   for (const e of w.enemies)
     if (e.holdBy === key) {
       e.hold = 0;
       e.holdBy = -1;
     }
-  emit(w, { type: 'sell', region: w.regions[ri].id, site, kind: f.kind, level: f.level });
+  emit(w, { type: 'sell', region: w.regions[ri].id, site, kind: f.kind, level: f.level, road });
   return OK();
 }
 

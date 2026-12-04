@@ -1,20 +1,20 @@
 import type { FxStyle } from './battleFx';
 
 export function checkpointShoulder(rank: number, model: string): number {
-  return (model === 'gate' ? 21 : 17) + Math.min(rank, 3);
+  return (model === 'gate' ? 21 : 17) + 2.5 * Math.min(rank, 3) + .9 * Math.max(0, Math.min(rank, 5) - 3);
 }
 
 /** The cabin stays upright while its booms follow the local direction of the road. */
 export function drawCheckpointLine(c: CanvasRenderingContext2D, x: number, y: number, angle: number,
-  rank: number, closure: number, held: number, model: string, fx: FxStyle, level: number, active: boolean) {
+  rank: number, closure: number, held: number, model: string, fx: FxStyle, level: number, active: boolean,
+  cabinSide = Math.cos(angle) >= 0 ? -1 : 1) {
   const wide = model === 'gate';
   const tint = model === 'airFilter' ? 'purple' : model === 'netSwitch' ? 'teal' : 'amber';
   const accent = active ? fx.a(tint, 1) : '#868a89';
   const steel = '#273643', light = '#e4e5d9';
   const shoulder = checkpointShoulder(rank, model);
+  const kit = Math.min(rank, 3);
   const dx = Math.cos(angle), dy = Math.sin(angle);
-  // Keep the cabin on the upper shoulder so its roof never covers the center of the gate.
-  const cabinSide = dx >= 0 ? -1 : 1;
   const cabinX = x - dy * cabinSide * (shoulder + 2);
   const cabinY = y + dx * cabinSide * (shoulder + 2);
 
@@ -31,15 +31,36 @@ export function drawCheckpointLine(c: CanvasRenderingContext2D, x: number, y: nu
   for (const side of [-1, 1]) {
     const py = side * shoulder, length = shoulder - 1;
     const tipX = Math.cos(a) * length, tipY = py - side * Math.sin(a) * length;
+    if (kit > 0) {
+      // Concrete islands stay on their own road shoulder, even when both arms are open.
+      c.strokeStyle = steel; c.lineWidth = 1.35; c.fillStyle = active ? '#818f94' : '#707778';
+      c.beginPath(); c.moveTo(-9, py - 3.8); c.lineTo(-6, py - 5.8);
+      c.lineTo(7, py - 5.8); c.lineTo(9, py - 2.8); c.lineTo(8, py + 4.6);
+      c.lineTo(-8, py + 4.6); c.closePath(); c.fill(); c.stroke();
+      c.fillStyle = light; c.fillRect(-7, py - 4.2, 13, 1.4);
+      if (kit >= 2) {
+        c.strokeStyle = steel; c.lineWidth = 3; c.beginPath();
+        c.moveTo(-6, py); c.lineTo(-10, py + side * 3); c.lineTo(-10, py + side * 6); c.stroke();
+        c.fillStyle = active ? '#ffbe60' : '#9aa4a2'; c.fillRect(-12, py + side * 6 - 1.5, 4, 3);
+      }
+    }
     c.fillStyle = steel;
     c.fillRect(-5, py - 3.5, 10, 7);
     c.fillStyle = active ? light : '#999e9d';
     c.fillRect(-4, py - 3.5, 8, 2);
     c.beginPath(); c.moveTo(0, py); c.lineTo(tipX, tipY);
-    c.strokeStyle = steel; c.lineWidth = 5.6; c.stroke();
-    c.strokeStyle = light; c.lineWidth = 3.5; c.stroke();
-    c.strokeStyle = active ? '#b94731' : '#758189'; c.setLineDash([3.8, 3.3]); c.stroke();
+    c.strokeStyle = steel; c.lineWidth = 5.6 + kit; c.stroke();
+    c.strokeStyle = light; c.lineWidth = 3.5 + kit; c.stroke();
+    c.strokeStyle = active ? '#b94731' : '#758189'; c.setLineDash([3.8 + kit * .65, 3.3 + kit * .45]); c.stroke();
     c.setLineDash([]);
+    if (kit >= 2) {
+      // Hinged truss: the brace rotates with the actual arm, clear of the open lane.
+      const perpX = side * Math.sin(a), perpY = Math.cos(a);
+      c.strokeStyle = steel; c.lineWidth = kit === 3 ? 2.3 : 1.6;
+      c.beginPath(); c.moveTo(0, py);
+      c.lineTo(.25 * tipX + 4.3 * perpX, py + .25 * (tipY - py) + 4.3 * perpY);
+      c.lineTo(.82 * tipX, py + .82 * (tipY - py)); c.stroke();
+    }
     c.fillStyle = !active ? '#606c72' : held ? '#ffe49a' : '#8fcdad';
     c.fillRect(-3, py + side * 2 - .9, 6, 1.8);
   }
@@ -47,6 +68,7 @@ export function drawCheckpointLine(c: CanvasRenderingContext2D, x: number, y: nu
 
   c.save();
   c.translate(cabinX, cabinY);
+  c.scale(1 + .07 * kit, 1 + .07 * kit);
   c.lineJoin = 'round';
   // Cast shadow, an angled roof, a recessed window and a concrete plinth read as a building at phone size.
   c.fillStyle = 'rgba(10,19,27,.48)'; c.beginPath();
@@ -74,6 +96,27 @@ export function drawCheckpointLine(c: CanvasRenderingContext2D, x: number, y: nu
   } else if (wide) {
     c.fillStyle = steel; c.fillRect(-4, -16, 10, 3);
     c.fillStyle = active ? '#ffdf86' : '#8e989d'; c.fillRect(-3, -15.6, 3, 1.5); c.fillRect(2, -15.6, 3, 1.5);
+  }
+  if (kit > 0) {
+    // The roof grows from a single warning lamp into a two-aspect signals mast.
+    c.fillStyle = steel;
+    c.fillRect(-7, -17 - kit * 1.4, 3, kit * 1.4 + 3);
+    c.fillRect(-9.2, -20 - kit * 1.4, kit >= 2 ? 10.6 : 6.4, 5);
+    c.fillStyle = active ? '#ffe29a' : '#8b9292';
+    c.fillRect(-8, -19 - kit * 1.4, 3.4, 2.8);
+    if (kit >= 2) {
+      c.fillStyle = active ? (held ? '#fa906b' : '#95e4b8') : '#8b9292';
+      c.fillRect(-3.4, -19 - kit * 1.4, 3.3, 2.8);
+    }
+    if (kit === 3) {
+      c.strokeStyle = steel; c.lineWidth = 3.8; c.beginPath();
+      c.moveTo(-10, -9); c.lineTo(-10, 2); c.moveTo(8, -10); c.lineTo(8, 1); c.stroke();
+      c.strokeStyle = accent; c.lineWidth = 1.5; c.stroke();
+      for (let i = 0; i < Math.min(2, rank - 3); i++) {
+        c.fillStyle = steel; c.fillRect(2 + i * 3.8, -16, 3.4, 4.1);
+        c.fillStyle = active ? '#dfd8bb' : '#8b9292'; c.fillRect(2.6 + i * 3.8, -15.4, 2.2, 2.3);
+      }
+    }
   }
   c.fillStyle = steel; c.fillRect(-8, .3, 12.5, 2.1);
   c.fillStyle = light;

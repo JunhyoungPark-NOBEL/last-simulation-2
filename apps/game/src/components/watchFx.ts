@@ -36,10 +36,10 @@ export function drawWatchedRoads(c: CanvasRenderingContext2D, lanes: Path2D, cov
 export function drawWatchSignal(c: CanvasRenderingContext2D, start: Point, x: number, y: number,
   age: number, tint: string, still: boolean, assisted: boolean, model: string | undefined, rank: number): void {
   const dx = x - start.x, dy = y - start.y, distance = Math.hypot(dx, dy);
-  if (distance < 20) return;
+  if (distance < 6) return;
   const ux = dx / distance, uy = dy / distance;
   const first = Math.min(15, distance * .3), last = distance - 6;
-  const progress = still ? 1 : Math.min(1, age / 230);
+  const progress = still || distance < 20 ? 1 : Math.min(1, age / 230);
   const tip = first + (last - first) * progress;
   c.save();
   c.strokeStyle = c.fillStyle = tint;
@@ -51,12 +51,28 @@ export function drawWatchSignal(c: CanvasRenderingContext2D, start: Point, x: nu
   c.beginPath(); c.moveTo(start.x + first * ux, start.y + first * uy);
   c.lineTo(start.x + tip * ux, start.y + tip * uy); c.stroke();
   c.setLineDash([]);
+  if (rank > 0 && distance >= 20) {
+    // A real acquisition sends a fan of wavefronts from the antenna. At rest the
+    // front stays beside the marked enemy so reducing motion preserves its meaning.
+    c.save(); c.translate(start.x, start.y); c.rotate(Math.atan2(dy, dx));
+    const kit = Math.min(rank, 3);
+    const front = Math.min(tip, distance - 10);
+    c.lineWidth = 1.5;
+    for (let i = 0; i < kit; i++) {
+      const offset = front - i * 5;
+      if (offset < 3) break;
+      const spread = Math.min(3 + .10 * offset, 6 + kit * .8);
+      c.beginPath(); c.moveTo(offset - 2.8, -spread);
+      c.quadraticCurveTo(offset + 3.5, 0, offset - 2.8, spread); c.stroke();
+    }
+    c.restore();
+  }
   if (!still && progress < 1) {
     c.translate(start.x + ux * tip, start.y + uy * tip);
     c.rotate(Math.atan2(dy, dx));
     c.beginPath(); c.moveTo(3, 0); c.lineTo(-2.5, -2.5); c.lineTo(-2.5, 2.5); c.closePath(); c.fill();
   } else {
-    const radius = assisted ? 8 + Math.min(rank, 3) : 6;
+    const radius = (assisted ? 8 : 6) + Math.min(rank, 3) * 1.4;
     c.beginPath();
     if (assisted && model === 'thermalCam') {
       // Hot target: two camera rails close around the enemy, with exposure ticks on either side.
@@ -69,6 +85,13 @@ export function drawWatchSignal(c: CanvasRenderingContext2D, start: Point, x: nu
       // The aerial tag points down towards the spotted enemy.
       c.moveTo(x - 5, y - radius - 3); c.lineTo(x, y - radius + 1); c.lineTo(x + 5, y - radius - 3);
       c.moveTo(x - 3.5, y - radius - 6); c.lineTo(x, y - radius - 3.5); c.lineTo(x + 3.5, y - radius - 6);
+    } else if (rank > 0 && (model === 'diagKit' || model === 'sewageKit')) {
+      const inner = radius - 3.5;
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+        c.moveTo(x + sx * inner, y + sy * radius);
+        c.lineTo(x + sx * radius, y + sy * radius);
+        c.lineTo(x + sx * radius, y + sy * inner);
+      }
     } else {
       for (let i = 0; i < 3; i++) {
         const angle = i * TAU / 3;

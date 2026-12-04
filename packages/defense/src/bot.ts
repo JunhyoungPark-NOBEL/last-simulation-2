@@ -1,5 +1,6 @@
 import { NO_BONUS } from './bonus';
 import { combatPaused } from './combat';
+import { checkpointKey, regionCheckpoints } from './checkpoint';
 import type { DefenseBonus, GuardianBonus } from './bonus';
 import {
   build,
@@ -215,14 +216,15 @@ interface Plan {
   R: number;
   S: number;
   sRoute: Int16Array;
+  sRoad: Int16Array;
   sDs: Float32Array;
   K: number;
-  site: Array<{ ri: number; si: number }>;
+  site: Array<{ ri: number; si: number; road?: number }>;
   /** 자리 k ↔ 표본 p 의 거리 (도): ang[k * S + p] */
   ang: Float32Array;
   N: number;
   nRoute: Int16Array;
-  nRegion: Int16Array;
+  nRoad: Int16Array;
   nAng: Float32Array;
   traffic: Float64Array;
   spd: Float64Array;
@@ -248,35 +250,42 @@ function planOf(w: DefWorld): Plan {
   const mods = levelMods(level, w.cfg.hard);
   const R = geo.routes.length;
   const sR: number[] = [];
+  const sRoad: number[] = [];
   const sD: number[] = [];
   const sV: Vec[] = [];
   const nR: number[] = [];
-  const nG: number[] = [];
+  const nRoad: number[] = [];
   const nV: Vec[] = [];
   geo.routes.forEach((r, ri) => {
     r.legs.forEach((leg, j) => {
+      const road = checkpointKey(r.nodes[j], r.nodes[j + 1]);
       const n = Math.max(1, Math.ceil(leg.len / STEP));
       for (let q = 0; q < n; q++) {
         sR.push(ri);
+        sRoad.push(road);
         sD.push(leg.len / n);
         sV.push(slerpInto(leg.A, leg.B, leg.om, leg.so, (q + 0.5) / n, [0, 0, 0]));
       }
       const reg = r.wr[j + 1];
       if (reg >= 0) {
         nR.push(ri);
-        nG.push(reg);
-        nV.push(leg.B);
+        nRoad.push(road);
+        nV.push(regionCheckpoints(geo, 0, reg).find(line => line.key === road)!.v);
       }
     });
   });
-  const site: Array<{ ri: number; si: number }> = [];
+  const site: Plan['site'] = [];
   const siteV: Vec[] = [];
-  geo.sites.forEach((list, ri) =>
+  geo.sites.forEach((list, ri) => {
     list.forEach((s, si) => {
       site.push({ ri, si });
       siteV.push(s.v);
-    }),
-  );
+    });
+    regionCheckpoints(geo, 0, ri).forEach((line, index) => {
+      site.push({ ri, si: list.length + index, road: line.key });
+      siteV.push(line.v);
+    });
+  });
   const S = sR.length;
   const N = nR.length;
   const K = site.length;
@@ -336,13 +345,14 @@ function planOf(w: DefWorld): Plan {
     R,
     S,
     sRoute: Int16Array.from(sR),
+    sRoad: Int16Array.from(sRoad),
     sDs: Float32Array.from(sD),
     K,
     site,
     ang,
     N,
     nRoute: Int16Array.from(nR),
-    nRegion: Int16Array.from(nG),
+    nRoad: Int16Array.from(nRoad),
     nAng,
     traffic,
     spd,
@@ -445,11 +455,11 @@ function boardOf(w: DefWorld, pl: Plan, nm: NormMods): Board {
       else if (f.kind === 'detect') {
         bd.mark[p] = Math.max(bd.mark[p], pr.mark);
         bd.vis[p] = 1;
-      } else bd.keep[p] *= 1 - pr.slow;
+      } else if (pl.site[k].road === pl.sRoad[p]) bd.keep[p] *= 1 - pr.slow;
     }
     for (let n = 0; n < N; n++) {
       if (f.kind === 'block') {
-        if (pl.nRegion[n] === ri) {
+        if (pl.nRoad[n] === pl.site[k].road) {
           bd.nHold[n] = Math.max(bd.nHold[n], pr.hold);
           if (pr.all) bd.nAll[n] = 1;
         }
@@ -475,10 +485,10 @@ function gainOf(w: DefWorld, pl: Plan, bd: Board, nm: NormMods, k: number, kind:
   const dD = new Float64Array(pl.R);
   const nw = params(w, nm, kind, to);
   const old = from ? params(w, nm, kind, from) : null;
-  const ri = pl.site[k].ri;
+  const road = pl.site[k].road;
   for (let p = 0; p < S; p++) {
     const a = pl.ang[k * S + p];
-    if (a > nw.R) continue;
+    if (a > nw.R || (kind === 'block' && pl.sRoad[p] !== road)) continue;
     const inOld = !!old && a <= old.R;
     const vis = kind === 'respond' ? Math.max(bd.vis[p], CAMO_HOPE) : bd.vis[p];
     const before = sampleTerm(pl, p, bd.dps[p], bd.mark[p], vis, bd.keep[p]);
@@ -495,7 +505,7 @@ function gainOf(w: DefWorld, pl: Plan, bd: Board, nm: NormMods, k: number, kind:
     const before = nodeTerm(pl, n, bd.nDps[n], bd.nMark[n], bd.nVis[n], bd.nHold[n], bd.nAll[n]);
     let after = before;
     if (kind === 'block') {
-      if (pl.nRegion[n] !== ri) continue;
+      if (pl.nRoad[n] !== road) continue;
       after = nodeTerm(pl, n, bd.nDps[n], bd.nMark[n], bd.nVis[n], Math.max(bd.nHold[n], nw.hold), bd.nAll[n] || (nw.all ? 1 : 0));
     } else {
       const a = pl.nAng[k * N + n];
@@ -556,11 +566,12 @@ function shop(w: DefWorld, m: Mind): void {
     const steady = last >= 0 && w.waves.leaks[last] === 0;
     let recovers = 0;
     let empty = 0;
-    for (const r of w.regions)
-      for (const f of r.sites) {
-        if (!f) empty++;
-        else if (f.kind === 'recover') recovers++;
-      }
+    for (const { ri, si, road } of pl.site) {
+      if (road !== undefined) continue;
+      const f = w.regions[ri].sites[si];
+      if (!f) empty++;
+      else if (f.kind === 'recover') recovers++;
+    }
     const recCost = stepCost(w, 'recover', 1, nm);
     const payout = (FACILITIES.recover.levels[0].payout ?? 0) * w.cfg.bonus.power.recover * w.cfg.bonus.income;
     const wantRec = steady && empty >= 3 && recovers < (left >= 8 ? 2 : 1) && left >= 5 && payout * left >= 1.8 * recCost;
@@ -569,10 +580,11 @@ function shop(w: DefWorld, m: Mind): void {
     let worstK = -1;
     let worstGain = Infinity;
     for (let k = 0; k < pl.K; k++) {
-      const { ri, si } = pl.site[k];
+      const { ri, si, road } = pl.site[k];
       const f = w.regions[ri].sites[si];
       if (!f) {
-        for (const kind of ['respond', 'detect', 'block'] as FacilityId[]) {
+        const kinds: FacilityId[] = road === undefined ? ['respond', 'detect'] : ['block'];
+        for (const kind of kinds) {
           const cost = stepCost(w, kind, 1, nm);
           const g = gainOf(w, pl, bd, nm, k, kind, 0, 1);
           if (kind === 'respond' && g < worstGain) {
