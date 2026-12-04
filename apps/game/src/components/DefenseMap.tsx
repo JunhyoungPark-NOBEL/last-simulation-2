@@ -43,9 +43,9 @@ import { Icon } from './Icons';
 import { drawFieldDevice, drawFieldStructure, drawReliefStructure, nozzleLength, stationSignalY, vehiclePivot } from './fieldStructures';
 import { MAP_REGIONS, angleDeg, checkpointDistance, checkpointForSite, checkpointLines, checkpointSite, facilityKey, levelGeo } from '@lr/defense';
 import type { CheckpointLine } from '@lr/defense';
-import { checkpointShoulder, drawCheckpointDrag, drawCheckpointLine } from './checkpointFx';
+import { checkpointHitDistance, drawCheckpointDrag, drawCheckpointLine } from './checkpointFx';
 import { clearRoad, type RoadEdge } from './roadsideLayout';
-import { drawTraceClock, drawWatchSignal, drawWatchedRoads, watchTint } from './watchFx';
+import { WATCH_LOCK_MS, drawTraceClock, drawWatchSignal, drawWatchedRoads, watchTint } from './watchFx';
 import { sfx } from '../audio';
 
 /*
@@ -67,7 +67,7 @@ const FONT_CHIP = `700 11.5px ${FONT_STACK}`;
 
 /** 건설 자리 · 수호자를 누르는 반경 (px). 지름 44px */
 const HIT_SITE = 22;
-const enemyRadius = (m: Mob, zoom: number): number => (m.boss ? 14 : m.big ? 9.2 : 6.5) * zoom;
+const enemyRadius = (m: Mob, zoom: number): number => (m.boss ? 12.6 : m.big ? 8.28 : 5.85) * zoom;
 const HIT_GUARD = 22;
 const HIT_REGION = 40;
 /**
@@ -716,13 +716,15 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     const signals: { at: number; key: number; uid: number; lat: number; lon: number; assisted: boolean }[] = [];
     // One contact per station at a time, at most two on the entire map.
     const signalContact = (key: number, uid: number, lat: number, lon: number, at: number, assisted: boolean): boolean => {
-      const old = signals.find(s => s.key === key && at - s.at < 780);
+      for (let i = signals.length - 1; i >= 0; i--) {
+        if (nowMs - signals[i].at >= WATCH_LOCK_MS) signals.splice(i, 1);
+      }
+      const old = signals.find(s => s.key === key);
       if (old) {
         if (assisted && !old.assisted) {
-          if (old.uid !== uid) {
-            old.uid = uid;
-            old.at = at;
-          }
+          // The round just landed, even when this was already the station's ambient contact.
+          old.uid = uid;
+          old.at = at;
           old.assisted = true;
           old.lat = lat; old.lon = lon;
         }
@@ -1540,7 +1542,8 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
               turret.follow = angle;
               turret.followAt = now + 90;
             } else mounts.set(key, { aim: angle, fired: now, follow: angle, followAt: Infinity });
-            const reach = nozzleLength(skin.respond?.id, fireRank);
+            // At point blank the turret overlaps its target; keep the impact facing downrange.
+            const reach = Math.min(nozzleLength(skin.respond?.id, fireRank), Math.max(0, Math.hypot(P.x - px, P.y - py) - 1));
             x0 = px + Math.cos(angle) * reach;
             y0 = py + Math.sin(angle) * reach;
           }
@@ -1565,7 +1568,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           b.power = effectPower(skin.respond, fireRank);
           // Preserve a watch assist even when the marked enemy dies before the next map snapshot.
           const focusApplies = skin.detect?.id !== 'thermalCam' || e.thermalFocus;
-          if (e.watchSource !== undefined && e.watchSource >= 0 && focusApplies && fieldUpgrades.has('radar') &&
+          if (e.watchSource !== undefined && e.watchSource >= 0 && focusApplies && (e.thermalFocus || fieldUpgrades.has('radar')) &&
               P.x >= 0 && P.x <= W && P.y >= 0 && P.y <= H) {
             signalContact(e.watchSource, e.uid, e.lat, e.lon, b.t0 + fly, true);
           }
@@ -1859,16 +1862,12 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           return;
         }
         case 'gate': {
+          // The barrier itself closes across the road. Keep the waiting enemy visible.
           c.strokeStyle = FX.solid[colorIndex('amber')];
+          c.lineWidth = 1.35;
           c.beginPath();
-          c.moveTo(x - r, y - r);
-          c.lineTo(x + r, y - r);
-          c.moveTo(x - r, y + r);
-          c.lineTo(x + r, y + r);
-          for (let q = -1; q <= 1; q++) {
-            c.moveTo(x + q * r * 0.7, y - r);
-            c.lineTo(x + q * r * 0.7, y + r);
-          }
+          c.moveTo(x - r, y + r * .45); c.lineTo(x - r, y + r * .83); c.lineTo(x - r + 3, y + r * .83);
+          c.moveTo(x + r, y + r * .45); c.lineTo(x + r, y + r * .83); c.lineTo(x + r - 3, y + r * .83);
           c.stroke();
           return;
         }
@@ -2264,7 +2263,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         if (b.link) {
           const u = still ? 1 : Math.min(1, age / SHOT_FLY);
           const opacity = 1 - Math.max(0, age - SHOT_FLY) / (life - SHOT_FLY);
-          drawRelayLink(c, FX, b.x0, b.y0, b.x1, b.y1, u, opacity, b.power);
+          drawRelayLink(c, FX, b.x0, b.y0, b.x1, b.y1, u, opacity, b.power, b.rank);
           continue;
         }
         const ci = colorIndex(b.col);
@@ -2824,7 +2823,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         const elapsed = still ? 1 : Math.min(1, (now - swing.change) / (swing.to ? 105 : 165));
         const closure = swing.was + (swing.to - swing.was) * elapsed;
         if (swing.to !== to) { swing.was = closure; swing.to = to; swing.change = now; }
-        drawCheckpointLine(c, line.x, line.y, line.angle, blockRank, still ? to : closure, held, skin.block?.id ?? 'suit', FX, level, active, line.side, gateCapacity.get(line.key));
+        drawCheckpointLine(c, line.x, line.y, line.angle, blockRank, still ? to : closure, held, skin.block?.id ?? 'suit', FX, level, active, gateCapacity.get(line.key));
       }
       for (const pad of visibleRoads) {
         if (sel?.road === pad.key) {
@@ -3069,7 +3068,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       c.globalAlpha = 1;
       for (let i = signals.length - 1; i >= 0; i--) {
         const pulse = signals[i], age = now - pulse.at;
-        if (age >= 760 || !watchRanges.has(pulse.key)) { signals.splice(i, 1); continue; }
+        if (age >= WATCH_LOCK_MS || !watchRanges.has(pulse.key)) { signals.splice(i, 1); continue; }
         if (age < 0) continue;
         const from = siteXY[Math.floor(pulse.key / 4)]?.[pulse.key % 4];
         if (!from) continue;
@@ -3296,14 +3295,18 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       let road: RoadPad | undefined;
       let roadDistance = 24;
       if (world) for (const pad of roadSites(world)) {
-        const built = !!world.regions[pad.ri].sites[checkpointSite(world, pad.ri, pad.key)];
-        if (!props.construction && !built) continue;
-        // The centre of the lane and the visible booth (or empty +) both respond.
-        const lateral = pad.side * (built ? checkpointShoulder(lineRank, skin.block?.id ?? 'suit') + 2 : pad.markerOffset);
-        const ahead = built ? 0 : -6;
-        const iconX = pad.x - pad.dy * lateral + pad.dx * ahead;
-        const iconY = pad.y + pad.dx * lateral + pad.dy * ahead - (built ? 7 : 0);
-        const d = Math.min(Math.hypot(pad.x - x, pad.y - y), Math.hypot(iconX - x, iconY - y));
+        const facility = world.regions[pad.ri].sites[checkpointSite(world, pad.ri, pad.key)];
+        if (!props.construction && !facility) continue;
+        let d: number;
+        if (facility) {
+          d = checkpointHitDistance(x - pad.x, y - pad.y, pad.angle, facility.level, lineRank,
+            skin.block?.id ?? 'suit', !!gateCounts.get(pad.key));
+        } else {
+          const lateral = pad.side * pad.markerOffset;
+          const iconX = pad.x - pad.dy * lateral - 6 * pad.dx;
+          const iconY = pad.y + pad.dx * lateral - 6 * pad.dy;
+          d = Math.min(Math.hypot(pad.x - x, pad.y - y), Math.hypot(iconX - x, iconY - y));
+        }
         if (d < roadDistance) { road = pad; roadDistance = d; }
       }
       if (road && (sk < 0 || roadDistance <= sd) && (gBest < 0 || roadDistance < gd)) {

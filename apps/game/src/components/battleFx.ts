@@ -1334,19 +1334,34 @@ export function drawShotContact(c: CanvasRenderingContext2D, fx: FxStyle, style:
   } else if (style === 'relay') {
     const r = radius * (.6 + open * .35);
     c.strokeRect(-r * .68, -r * .68, r * 1.36, r * 1.36);
+  } else if (style === 'heavy' && rank > 0) {
+    // A reinforced hit splits a single impact face along either side of the bore.
+    // The light faces and dark cut edges remain readable across a dome or a city label.
+    const kit = Math.min(rank, 3);
+    const travel = Math.min(1, phase / .72);
+    const nose = 5 + travel * 9, spread = 5 + travel * (7 + kit);
+    c.globalAlpha = Math.min(1, fade * 2);
+    for (const side of [-1, 1]) {
+      c.beginPath();
+      c.moveTo(nose - 3, side * (spread - 3));
+      c.lineTo(nose + 4 + kit, side * (spread - 1));
+      c.lineTo(nose + 1, side * (spread + 4));
+      c.lineTo(nose - 6 - kit, side * (spread + 6));
+      c.closePath();
+      c.fillStyle = '#ed9b57'; c.fill();
+      c.strokeStyle = '#45332e'; c.lineWidth = 2; c.stroke();
+      c.beginPath(); c.moveTo(nose - 5, side * (spread + 4.2));
+      c.lineTo(nose + .5, side * (spread + 2.5)); c.lineTo(nose + 3, side * spread);
+      c.strokeStyle = '#ffedbd'; c.lineWidth = 1.8; c.stroke();
+    }
   } else if (style === 'heavy') {
     // A single blunt hit with two broad wedges thrown forwards. Keep the centre of the enemy clear.
-    const size = 6 + power * 1.45 + Math.min(3, rank) * 1.1;
+    const size = 6 + power * 1.45;
     const push = 2 + open * 5;
     for (const side of [-1, 1]) {
       c.beginPath(); c.moveTo(push + size, side * size * .82);
       c.lineTo(push + size * .30, side * size * .31); c.lineTo(push + size * .11, side * 1.6);
       c.lineTo(push + size * .52, side * size * .24); c.closePath(); c.fill();
-    }
-    if (rank > 0) {
-      c.lineWidth = 2.5;
-      c.beginPath(); c.moveTo(push + 1, -size * .57); c.lineTo(push + 4, -size * .30);
-      c.lineTo(push + 4, size * .30); c.lineTo(push + 1, size * .57); c.stroke();
     }
   } else {
     const n = 3;
@@ -1367,7 +1382,7 @@ export function drawShotContact(c: CanvasRenderingContext2D, fx: FxStyle, style:
 }
 
 /** A curved afterimage connects both actual contacts, even when they occupy nearly the same pixel. */
-export function drawRelayLink(c: CanvasRenderingContext2D, fx: FxStyle, sx: number, sy: number, ex: number, ey: number, progress: number, opacity: number, power: number) {
+export function drawRelayLink(c: CanvasRenderingContext2D, fx: FxStyle, sx: number, sy: number, ex: number, ey: number, progress: number, opacity: number, power: number, rank: number) {
   const dx = ex - sx, dy = ey - sy;
   const length = Math.hypot(dx, dy);
   const bend = Math.max(11, Math.min(22, length * .38));
@@ -1385,6 +1400,26 @@ export function drawRelayLink(c: CanvasRenderingContext2D, fx: FxStyle, sx: numb
     c.strokeStyle = fx.theme === 'dark' ? '#eafffe' : '#073f47';
     c.lineWidth = .85 + power * .22; c.stroke();
   }
+  if (rank > 0) {
+    // The card amplifies this second hop. Crimp the actual conductor into coils even
+    // on a short jump between stacked enemies; keep its endpoints on the real hits.
+    const coils = Math.min(rank, 3);
+    c.beginPath();
+    for (let i = 0; i < coils; i++) {
+      const t = .5 + (i - (coils - 1) / 2) * .21;
+      if (progress < t) break;
+      const v = 1 - t;
+      const x = v * v * sx + 2 * v * t * cx + t * t * ex;
+      const y = v * v * sy + 2 * v * t * cy + t * t * ey;
+      const angle = Math.atan2(v * (cy - sy) + t * (ey - cy), v * (cx - sx) + t * (ex - cx));
+      c.moveTo(x + 2.7 * Math.cos(angle), y + 2.7 * Math.sin(angle));
+      c.ellipse(x, y, 2.7, 5.3, angle, 0, TAU);
+    }
+    c.strokeStyle = '#203e4c'; c.lineWidth = 3.5; c.stroke();
+    c.strokeStyle = '#adffdf'; c.lineWidth = 1.6; c.stroke();
+  }
+  c.lineWidth = 1.6 + power * .6;
+  c.strokeStyle = fx.solid[colorIndex('teal')];
   c.beginPath(); c.arc(sx, sy, 4.3, 0, TAU); c.stroke();
   if (progress >= 1) {
     c.strokeStyle = fx.solid[colorIndex('water')];
@@ -1392,6 +1427,19 @@ export function drawRelayLink(c: CanvasRenderingContext2D, fx: FxStyle, sx: numb
     c.lineWidth = 1.7 + power * .35;
     c.beginPath(); c.moveTo(ex, ey - r); c.lineTo(ex + r, ey); c.lineTo(ex, ey + r); c.lineTo(ex - r, ey); c.closePath(); c.stroke();
     if (power > .65) { c.fillStyle = fx.theme === 'dark' ? '#e3fff3' : '#123f50'; c.fillRect(ex - 2, ey - 2, 4, 4); }
+    if (rank >= 2) {
+      // Stacked enemies can collapse the connecting arc to a few pixels. The two
+      // receiver jaws bracket this second hit, outside its diamond, at any distance.
+      const tip = r + 6 + Math.min(rank - 2, 3);
+      c.globalAlpha = Math.min(1, opacity * 1.75);
+      c.beginPath();
+      for (const side of [-1, 1]) {
+        c.moveTo(ex + side * (tip - 4), ey - 5);
+        c.lineTo(ex + side * tip, ey); c.lineTo(ex + side * (tip - 4), ey + 5);
+      }
+      c.strokeStyle = '#233e4d'; c.lineWidth = 4.4; c.stroke();
+      c.strokeStyle = '#b7ffeb'; c.lineWidth = 2.2; c.stroke();
+    }
   } else {
     c.fillStyle = fx.solid[colorIndex('frost')];
     c.beginPath(); c.arc(hx, hy, 2.1, 0, TAU); c.fill();

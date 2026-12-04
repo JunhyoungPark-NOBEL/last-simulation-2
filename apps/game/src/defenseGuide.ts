@@ -57,7 +57,7 @@ export function defenseGuidePages(level: LevelDef) {
     label: '첫 시설', picture: figures + '-build', caption: '짓기 → 길가의 + → 시설 선택',
     alt: `${caption}. 짓기를 누른 뒤 길가의 +에서 연 시설 메뉴`,
     title: `처음 오는 적 · ${lesson.firstName}`, text: lesson.firstDetail,
-    detail: { label: '시설은 어떻게 고르나요?', text: '길가에는 적을 공격하는 대응팀과 숨은 적을 찾는 감시소를 지어요. 길 위의 +를 누르면 그곳을 지나갈 적 수가 보여요. 검문소는 고른 길만 막아요.' },
+    detail: { label: '시설은 어떻게 고르나요?', text: '길가의 대응팀은 적을 공격하고, 감시소는 숨은 적을 찾아요. 길 위의 +를 누르면 그 길을 지날 적 수가 보여요. 검문소는 그 길만 막아요. 지은 검문소를 눌러 레벨을 올리거나 전투 중 검문 카드를 골라 보세요. 첫 강화 때 차단봉이 바리케이드로 바뀌고, 두 번째엔 콘크리트 문이 돼요.' },
   }];
   if (mixed) pages.push({
     label: '다음 무리', picture: 'survive-c4-forecast', caption: '예시 · 4-07 세 갈래의 세 번째 웨이브',

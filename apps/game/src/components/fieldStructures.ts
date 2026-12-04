@@ -345,7 +345,8 @@ function turret(c: Context, model: Model, aim: number, kick: number, rank: numbe
   c.translate(vehiclePivot.x, vehiclePivot.y);
   oval(c, 0, 1.6, 5.5, 3.5, '#364c56', ink);
   c.rotate(aim);
-  c.translate(-kick * 1.8, 0);
+  const recoil = model === 'vaccine' && rank > 0 ? 5 + Math.min(rank, 3) : 1.8;
+  c.translate(-kick * recoil, 0);
   switch (model) {
     case 'vaccine':
       paint(c, 'M-5 -3.5 -1 -5 5 -4 8 -2 15 -2 16 -1 16 2 6 2 3 4 -3 4 -6 1Z', '#b7b59b');

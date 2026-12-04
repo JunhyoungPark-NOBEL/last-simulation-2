@@ -3,6 +3,7 @@ import type { FxStyle } from './battleFx';
 
 type Point = { x: number; y: number };
 const TAU = Math.PI * 2;
+export const WATCH_LOCK_MS = 760;
 
 export function watchTint(model: string | undefined, fx: FxStyle): string {
   return fx.solid[colorIndex(model === 'thermalCam' ? 'orange' : model === 'sewageKit' ? 'water' : 'teal')];
@@ -36,20 +37,23 @@ export function drawWatchedRoads(c: CanvasRenderingContext2D, lanes: Path2D, cov
 export function drawWatchSignal(c: CanvasRenderingContext2D, start: Point, x: number, y: number,
   age: number, tint: string, still: boolean, assisted: boolean, model: string | undefined, rank: number): void {
   const dx = x - start.x, dy = y - start.y, distance = Math.hypot(dx, dy);
-  if (distance < 6) return;
-  const ux = dx / distance, uy = dy / distance;
-  const first = Math.min(15, distance * .3), last = distance - 6;
-  const progress = still || distance < 20 ? 1 : Math.min(1, age / 230);
+  if (distance < 6 && !assisted) return;
+  const ux = dx / Math.max(1, distance), uy = dy / Math.max(1, distance);
+  const first = Math.min(15, distance * .3), last = Math.max(first, distance - 6);
+  // An assist is reported at impact. Acquire the lock immediately on that target.
+  const progress = assisted || still || distance < 20 ? 1 : Math.min(1, age / 230);
   const tip = first + (last - first) * progress;
   c.save();
   c.strokeStyle = c.fillStyle = tint;
-  c.globalAlpha = (assisted ? .90 : .72) * Math.min(1, (760 - age) / 270);
+  c.globalAlpha = (assisted ? .90 : .72) * Math.min(1, (WATCH_LOCK_MS - age) / 270);
   c.lineWidth = assisted ? 1.65 : 1.3;
   c.setLineDash([1, 5]);
   c.lineCap = 'round';
   c.lineDashOffset = 0;
-  c.beginPath(); c.moveTo(start.x + first * ux, start.y + first * uy);
-  c.lineTo(start.x + tip * ux, start.y + tip * uy); c.stroke();
+  if (last > first) {
+    c.beginPath(); c.moveTo(start.x + first * ux, start.y + first * uy);
+    c.lineTo(start.x + tip * ux, start.y + tip * uy); c.stroke();
+  }
   c.setLineDash([]);
   if (rank > 0 && distance >= 20) {
     c.save(); c.translate(start.x, start.y); c.rotate(Math.atan2(dy, dx));
@@ -86,15 +90,19 @@ export function drawWatchSignal(c: CanvasRenderingContext2D, start: Point, x: nu
     const radius = (assisted ? 8 : 6) + Math.min(rank, 3) * 1.4;
     c.beginPath();
     if (assisted && model === 'thermalCam') {
-      // Hot target: two camera rails close around the enemy, with exposure ticks on either side.
+      // The unmodified camera brackets a camouflaged contact. Focusing installs
+      // a four-blade iris; it also closes on ordinary enemies when shots are assisted.
+      const aperture = rank && !still ? 4 * Math.max(0, 1 - age / 170) : 0;
       for (const side of [-1, 1]) {
-        const edge = x + side * radius;
-        c.moveTo(edge - side * 3, y - 5); c.lineTo(edge, y - 5); c.lineTo(edge, y + 5); c.lineTo(edge - side * 3, y + 5);
-        c.moveTo(edge, y); c.lineTo(edge + side * 2.5, y);
-      }
-      for (let i = 0; i < Math.min(rank, 3); i++) {
-        const bar = x + (i - (Math.min(rank, 3) - 1) / 2) * 3.6;
-        c.moveTo(bar, y + radius - 1.5); c.lineTo(bar, y + radius + 1.5);
+        const edge = x + side * (radius + aperture);
+        for (const up of [-1, 1]) {
+          c.moveTo(edge, y + up * 2);
+          c.lineTo(edge, y + up * 5);
+          if (rank > 0) {
+            c.lineTo(edge - side * 4, y + up * (radius + aperture));
+            c.lineTo(edge - side * 7, y + up * (radius + aperture));
+          } else c.lineTo(edge - side * 3, y + up * 5);
+        }
       }
     } else if (assisted && model === 'drone') {
       // The overhead designator pins a single real target, also in reduced motion.
