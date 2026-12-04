@@ -95,7 +95,7 @@ function GuideSheet({ guide, close }: { guide: Guide; close: () => void }) {
         {pages.map((p, index) => <button key={p.label} aria-pressed={index === i} onClick={() => setIndex(index)}>{p.label}</button>)}
       </div>
       <div className="mode-guide-body" key={page.label} aria-live="polite">
-        <figure><img className={'guide-picture' + (page.picture.endsWith('-effect') ? ' effect-picture' : '')} src={source} alt={page.alt} width="390" height="178" />
+        <figure><img className={'guide-picture' + (page.picture.endsWith('-effect') || page.picture === 'survive-field' ? ' effect-picture' : '')} src={source} alt={page.alt} width="390" height="178" />
           {page.caption && <figcaption>{page.caption}</figcaption>}
         </figure>
         <h3>{page.title}</h3><p>{page.text}</p>

@@ -69,8 +69,6 @@ export const TUNE = {
   /**
    * 마지막 장 어려움의 체력. 4장 보통은 실제 성장 곡선(40시간)으로 맞춰져 있어 다른 장과 같은 배율을 쓴다 (예전 ×1 에서는
    * 40시간 강화로 4장 어려움 27/30). 이제 40시간 강화로는 앞 여섯 레벨쯤에 그치고(20/30), 다 키운 상태에서 끝난다 (balance.ts --hard --only c4).
-   * 주의: sim.ts 의 levelMods 는 레벨마다 결과를 기억해 두므로, 어려움 배율을 실행 중에 바꾸면 이미 한 번 계산한 레벨에는
-   * 반영되지 않는다. 배율을 견줄 때는 프로세스를 따로 띄운다.
    */
   hardHpLast: 1.3,
   /**
@@ -197,7 +195,7 @@ export const FACILITIES: Record<FacilityId, FacilityDef> = {
 
 export const FACILITY_IDS: FacilityId[] = ['detect', 'block', 'respond', 'recover'];
 
-// ───────── 규범 (물결 사이에 셋 중 하나) ─────────
+// ───────── 지도자의 긴급 입법 (셋 중 하나) ─────────
 
 export const NORMS: Record<NormId, NormDef> = {
   reserve: { id: 'reserve', family: null },

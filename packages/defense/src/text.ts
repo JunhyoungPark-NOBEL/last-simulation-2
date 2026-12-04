@@ -461,6 +461,7 @@ export const REASON_TEXT: Record<Reason, string> = {
   maxLevel: '이미 3단계입니다.',
   norm: '지금 고를 수 없는 규범입니다.',
   noOffer: '지금은 고를 규범이 없습니다.',
+  combatUpgrade: '지금 고를 수 없는 전투 강화입니다.',
   card: '가져온 카드가 아닙니다.',
   passive: '늘 켜져 있는 카드입니다.',
   cardCd: '아직 다시 쓸 수 없습니다.',

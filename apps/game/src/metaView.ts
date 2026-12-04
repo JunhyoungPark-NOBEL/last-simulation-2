@@ -233,8 +233,8 @@ export interface MetaPort {
   purses(tab: Tab): WalletLine[];
   boxes(): BoxCard[];
   odds(boxId: BoxId): BoxOdds;
-  /** 보급을 연다. 버튼에 보인 재화(보급권, 모자라면 훈장)로 낸다 */
-  pull(boxId: BoxId, n: 1 | 10): Done<PullOk>;
+  /** 화면에 표시된 재화로 열며, 지정하지 않으면 보급권을 먼저 쓴다. */
+  pull(boxId: BoxId, n: 1 | 10, payWith?: 'ticket' | 'medals'): Done<PullOk>;
   sparkPicks(boxId: BoxId): SparkPick[];
   /** 마일리지로 하나를 골라 받는다 */
   spark(boxId: BoxId, defId: string): Done<{ result: PullResult }>;
@@ -270,7 +270,7 @@ export interface MetaPort {
 
 const PURSES: Record<Tab, CurrencyId[]> = {
   destroy: ['notes', 'ticket', 'special'],
-  survive: ['medals', 'funds', 'plans'],
+  survive: ['funds', 'plans', 'medals'],
   supply: ['ticket', 'medals', 'special'],
   shop: ['ticket', 'special'],
   armory: ['funds', 'plans', 'notes'],
@@ -295,12 +295,7 @@ const port: MetaPort = {
       })),
     ),
   odds: (boxId) => boxOdds(boxId),
-  pull(boxId, n) {
-    const b = this.boxes().find((x) => x.id === boxId);
-    if (!b) return { ok: false, reason: '없는 보급입니다.' };
-    const payWith = (n === 1 ? b.pay1 : b.pay10).currency === 'medals' ? 'medals' : 'ticket';
-    return run((s) => pull(s, boxId, n, payWith));
-  },
+  pull: (boxId, n, payWith) => run((s) => pull(s, boxId, n, payWith)),
   sparkPicks: (boxId) =>
     cached(`spark:${boxId}`, (s) =>
       sparkOptions(boxId).map((o) => ({

@@ -3,7 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { geoCircle, geoGraticule10, geoOrthographic, geoPath } from 'd3-geo';
 import { feature } from 'topojson-client';
 import landTopo from 'world-atlas/land-110m.json';
-import { ENEMIES, FACILITY_IDS, HUD_TEXT, LEVEL, TUNE, alphaOf, domeMaxOf, enemyViews, forecast, guardianViews, levelMapView, siteViews, stepCost } from '@lr/defense';
+import { COMBAT_UPGRADES, ENEMIES, FACILITY_IDS, HUD_TEXT, LEVEL, TUNE, alphaOf, domeMaxOf, enemyViews, forecast, guardianViews, levelMapView, siteViews, stepCost } from '@lr/defense';
 import type { DefEvent, DefWorld, EnemyId, FacilityId, GuardianId, LeaderEffectId, ThreatFamily } from '@lr/defense';
 import { D, onDefEvent, setDefDraw } from '../defenseRun';
 import { Settings } from '../settings';
@@ -407,7 +407,7 @@ const DOME_UP_MS = 900;
 
 /** '+N' 글자를 한 번만 만든다 */
 const plusText: string[] = [];
-const plus = (n: number): string => (plusText[n] ??= `+${n}`);
+const xpText = (n: number): string => (plusText[n] ??= `+${n} XP`);
 
 // ───────── 컴포넌트 ─────────
 
@@ -1287,13 +1287,13 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             parts.burst(now, def.family === 'ai' ? P_SQUARE : P_SHARD, col, P.x, P.y, large ? 9 : 5, large ? 120 : 85, 560, large ? 2.6 : 1.9, 0.6, 0, Math.PI * 2, 3.2);
             parts.spawn(now, P_GLOW, col, P.x, P.y, 0, 0, 280, large ? 17 : 10, 3);
           }
-          if (e.bounty > 0) {
+          if (e.xp > 0 && !still) {
             const f = floats[fi];
             fi = (fi + 1) % FLOAT_N;
             f.t0 = now;
             f.x = P.x;
             f.y = P.y - 8;
-            f.text = plus(Math.round(e.bounty));
+            f.text = xpText(e.xp);
           }
           break;
         }
@@ -1374,6 +1374,19 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           if (s) {
             ring(s.x, s.y, 10, 34, 520, 1);
             parts.burst(now, P_STAR, e.type === 'upgrade' ? 'gold' : 'teal', s.x, s.y, e.type === 'upgrade' ? 8 : 5, 62, 620, 3.2, 0.8, 0, Math.PI * 2, 3);
+          }
+          rangeAt = -1e9;
+          break;
+        }
+        case 'combatUpgrade': {
+          const kind = COMBAT_UPGRADES[e.upgrade].facility;
+          if (!still && kind) {
+            world?.regions.forEach((region, k) => region.sites.forEach((facility, j) => {
+              const point = siteXY[k]?.[j];
+              if (point && facility?.kind === kind) ring(point.x, point.y, 12, 33, 540, 1);
+            }));
+          } else if (!still && (e.upgrade === 'recharge' || e.upgrade === 'repair')) {
+            for (const point of targetsXY()) ring(point.x, point.y, 13, 41, 600, 1);
           }
           rangeAt = -1e9;
           break;
@@ -2818,9 +2831,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         c.globalAlpha = k < 0.7 ? 1 : (1 - k) / 0.3;
         c.lineWidth = 3;
         c.strokeStyle = S.base90;
-        c.strokeText(localize(f.text), f.x, y);
-        c.fillStyle = S.gold;
-        c.fillText(localize(f.text), f.x, y);
+        c.strokeText(f.text, f.x, y);
+        c.fillStyle = S.hum;
+        c.fillText(f.text, f.x, y);
       }
       c.globalAlpha = 1;
 

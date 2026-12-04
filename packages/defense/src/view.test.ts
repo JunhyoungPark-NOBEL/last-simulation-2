@@ -13,6 +13,7 @@ import {
   callBlock,
   callWaveEarly,
   chooseNorm,
+  chooseCombatUpgrade,
   createDefense,
   defTick,
   drainEvents,
@@ -310,6 +311,7 @@ describe('결과 글: 신뢰를 모두 잃은 웨이브', () => {
       let doneBefore: boolean[] = [];
       for (let t = 0; t < 30000 && !w.ended; t++) {
         if (w.norms.offer) chooseNorm(w, w.norms.offer[0]);
+        if (w.combat.offer) chooseCombatUpgrade(w, w.combat.offer[0]);
         if (callBlock(w) === null) callWaveEarly(w);
         doneBefore = [...w.waves.done];
         defTick(w);

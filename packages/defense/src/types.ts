@@ -135,6 +135,21 @@ export interface NormDef {
   needs?: TraitId[];
 }
 
+export type CombatUpgradeId = 'firepower' | 'checkpoint' | 'radar' | 'relief' | 'supplies' | 'procurement'
+  | 'recharge' | 'coordination' | 'repair' | 'insulation' | 'interceptor' | 'heavy';
+
+export interface CombatState {
+  level: number;
+  xp: number;
+  /** 다음 레벨에 필요한 제압 수. 마지막 레벨에서는 0. */
+  next: number;
+  offer: CombatUpgradeId[] | null;
+  picked: CombatUpgradeId[];
+  /** 카드 추첨은 위협의 생성 난수와 별개다. */
+  rng: number;
+  readyAt: number;
+}
+
 // ───────── 취약점 카드 ─────────
 
 /** 공개 (위장을 벗김, 누름) · 약점 (한 성질에 추가 피해, 늘 켜짐) · 봉인 (하나를 묶음, 누름) · 할인 (한 갈래 시설이 쌈, 늘 켜짐) */
@@ -248,10 +263,10 @@ export interface LevelDef {
   budget0: number;
   /** 위협 체력 배율 */
   hp: number;
+  /** 어려움에서만 곱하는 배율. 없으면 장의 기본값을 쓴다. */
+  hardHp?: number;
   /** 출전 수호자 수 */
   guardians: 1 | 2;
-  /** 이 물결(1부터)을 넘기면 규범을 고른다 */
-  picks: number[];
 }
 
 export interface ChapterDef {
@@ -456,7 +471,7 @@ export interface LeaderState {
 }
 
 export interface DefStats {
-  earned: { time: number; kill: number; clear: number; early: number; facility: number; leader: number; norm: number };
+  earned: { time: number; kill: number; clear: number; early: number; facility: number; leader: number; norm: number; combat: number };
   spent: number;
   kills: number;
   leaks: number;
@@ -528,6 +543,7 @@ export interface DefWorld {
   uid: number;
   waves: WaveState;
   norms: NormState;
+  combat: CombatState;
   cards: CardState[];
   guardians: GuardianState[];
   leader: LeaderState;
@@ -551,7 +567,7 @@ export interface DefWorld {
 export type DefEventBody =
   | { type: 'fire'; region: string; site: number; uid: number; lat: number; lon: number; splash: number }
   | { type: 'held'; uid: number; region: string; site: number }
-  | { type: 'kill'; uid: number; enemy: EnemyId; lat: number; lon: number; bounty: number }
+  | { type: 'kill'; uid: number; enemy: EnemyId; lat: number; lon: number; bounty: number; xp: number }
   | { type: 'split'; uid: number; enemy: EnemyId; n: number }
   | { type: 'leak'; uid: number; enemy: EnemyId; region: string; loss: number }
   /** 도시 방어막이 막았다: 닿은 곳 (lat, lon), 남은 막기 (내림), 준 피해 (체력 비율), 그 피해로 쓰러졌는가 */
@@ -565,6 +581,8 @@ export type DefEventBody =
   | { type: 'bossPhase'; uid: number; enemy: EnemyId; phase: number; sealed: boolean }
   | { type: 'pick'; offer: NormId[] }
   | { type: 'norm'; norm: NormId }
+  | { type: 'combatOffer'; level: number; offer: CombatUpgradeId[] }
+  | { type: 'combatUpgrade'; level: number; upgrade: CombatUpgradeId }
   | { type: 'card'; card: CardId; uid: number }
   | { type: 'skill'; guardian: GuardianId; region: string }
   | { type: 'away'; guardian: GuardianId; time: number }
@@ -590,6 +608,7 @@ export type Reason =
   | 'maxLevel'
   | 'norm'
   | 'noOffer'
+  | 'combatUpgrade'
   | 'card'
   | 'passive'
   | 'cardCd'

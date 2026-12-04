@@ -3,6 +3,7 @@ import {
   ENEMY_NAME,
   LEVEL,
   cardViews,
+  combatPaused,
   createDefense,
   defHud,
   defStep,
@@ -272,7 +273,7 @@ export function setHold(bit: number, on: boolean): void {
 /** 판이 지금 흐르는가 */
 export function running(): boolean {
   const w = D.world;
-  return !!w && !w.ended && !w.norms.offer && !D.paused && D.hold === 0 && S.screen === 'defense';
+  return !!w && !w.ended && !combatPaused(w) && !D.paused && D.hold === 0 && S.screen === 'defense';
 }
 
 // ───────── 사건 → 소리 ─────────
@@ -289,6 +290,8 @@ const DISCRETE: Partial<Record<DefEvent['type'], true>> = {
   waveClear: true,
   bossPhase: true,
   pick: true,
+  combatOffer: true,
+  combatUpgrade: true,
   norm: true,
   card: true,
   skill: true,
@@ -305,7 +308,13 @@ function sound(e: DefEvent): void {
       break;
     case 'kill':
       sfx('hit', { gain: 0.5, pitch: 0.9 + Math.random() * 0.2 });
-      sfx('coin', { gain: 0.3 });
+      if (e.xp > 0) sfx('fieldXP', { gain: 0.46 });
+      break;
+    case 'combatOffer':
+      sfx('fieldReady');
+      break;
+    case 'combatUpgrade':
+      sfx('fieldPick');
       break;
     case 'leak':
       sfx('leak');
@@ -444,7 +453,7 @@ if (import.meta.env.DEV && typeof window !== 'undefined') {
       const w = D.world;
       if (!w) return;
       let left = sec;
-      while (left > 0 && !w.ended && !w.norms.offer) {
+      while (left > 0 && !w.ended && !combatPaused(w)) {
         defStep(w, Math.min(1, left), 20);
         left -= 1;
       }

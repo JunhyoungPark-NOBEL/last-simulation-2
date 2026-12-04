@@ -17,6 +17,7 @@ interface Spec {
   name: string;
   /** 위협 체력 배율. 봇으로 맞춘 값 (balance.ts --calibrate) */
   hp: number;
+  hardHp?: number;
   line: string;
   map: string;
   /** 지도의 길 가운데 쓰는 것 */
@@ -81,13 +82,13 @@ const CH: ChapterSpec[] = [
       { name: '가짜 뉴스', hp: 3.77, line: '작고 빠른 가짜 정보가 쏟아집니다. 진짜보다 그럴듯합니다.', map: 'eastasia', routes: [1], roster: ['deepfake'], waves: 6, p0: 8, fresh: ['deepfake'] },
       { name: '검문 우회', hp: 1.94, line: '자율 에이전트는 사람의 확인을 건너뜁니다. 검문소도 그냥 지나칩니다.', map: 'eastasia', routes: [0, 1], roster: ['deepfake', 'agent'], waves: 7, p0: 8, fresh: ['agent'] },
       { name: '복제', hp: 2.18, line: '봇넷이 연결된 기기를 하나씩 점령해 갑니다. 쓰러뜨려도 끝이 아닙니다.', map: 'eastasia', routes: [0, 1, 2], roster: ['deepfake', 'botnet'], waves: 7, p0: 8, fresh: ['botnet'] },
-      { name: '잠복', hp: 3, line: '시설이 까닭 없이 멈춘다면, 근처에 잠복 모델이 숨어 있습니다.', map: 'america', routes: [0, 1], roster: ['agent', 'sleeper'], waves: 8, p0: 8, fresh: ['sleeper'] },
+      { name: '잠복', hp: 3, hardHp: 1.285, line: '시설이 까닭 없이 멈춘다면, 근처에 잠복 모델이 숨어 있습니다.', map: 'america', routes: [0, 1], roster: ['agent', 'sleeper'], waves: 8, p0: 8, fresh: ['sleeper'] },
       { name: '새는 예산', hp: 1.3, line: '시작 예산이 적은데, 의존 유도 AI가 그 예산을 조금씩 빼 갑니다.', map: 'america', routes: [0, 1, 2], roster: ['deepfake', 'leech', 'agent'], waves: 8, p0: 9, fresh: ['leech'], mods: ['lean'] },
       { name: '빠른 침투', hp: 0.99, line: '사람들이 회의하는 사이 이미 들어와 있습니다. 이번에는 모두 빠릅니다.', map: 'eastasia', routes: [0, 1, 3], roster: ['deepfake', 'agent', 'botnet'], waves: 8, p0: 9, mods: ['fast'] },
       { name: '봇 떼', hp: 2.27, line: '점령된 기기들이 한꺼번에 깨어납니다. 하나하나는 약해도 수가 많습니다.', map: 'america', routes: [0, 1, 2, 3], roster: ['botnet', 'deepfake'], waves: 9, p0: 9, mods: ['swarm'] },
       { name: '깊은 잠복', hp: 3.73, line: '겉으로는 아무 일도 없어 보입니다. 무엇이든 숨어서 올 수 있습니다.', map: 'eastasia', routes: [1, 2, 3], roster: ['sleeper', 'agent', 'deepfake'], waves: 9, p0: 9, mods: ['camo'] },
       { name: '좁은 길', hp: 1.24, line: '길은 둘뿐이지만 위협 하나하나가 단단합니다.', map: 'america', routes: [1, 2], roster: ['leech', 'botnet', 'agent'], waves: 10, p0: 10, mods: ['closed', 'tough'] },
-      { name: '통제 상실', hp: 2.1, line: '모든 평가를 통과한 AI가 마지막 웨이브에 등을 돌립니다.', map: 'eastasia', routes: [0, 1, 2, 3], roster: ['agent', 'botnet', 'deepfake'], waves: 10, p0: 10, boss: ['bossAi'], mods: ['boss'] },
+      { name: '통제 상실', hp: 2.18, line: '모든 평가를 통과한 AI가 마지막 웨이브에 등을 돌립니다.', map: 'eastasia', routes: [0, 1, 2, 3], roster: ['agent', 'botnet', 'deepfake'], waves: 10, p0: 10, boss: ['bossAi'], mods: ['boss'] },
     ],
   },
   {
@@ -138,8 +139,6 @@ const CH: ChapterSpec[] = [
   },
 ];
 
-/** 물결 사이 규범 고르기: 이 물결(1부터)을 넘기면 */
-const PICK_AFTER = [2, 5, 8, 11];
 
 /** 물결 대본: 무게(pts)를 위협에게 나눠 준다. 정해진 규칙이라 같은 레벨은 늘 같은 물결이다 */
 export function genWaves(s: Spec, ramp: number): WaveDef[] {
@@ -249,8 +248,8 @@ function build(): { chapters: ChapterDef[]; levels: LevelDef[] } {
         boss: !!s.boss?.length,
         budget0: ch.budget,
         hp: s.hp,
+        hardHp: s.hardHp,
         guardians: ch.guardians,
-        picks: PICK_AFTER.filter((x) => x < s.waves),
       });
       ids.push(id);
     });

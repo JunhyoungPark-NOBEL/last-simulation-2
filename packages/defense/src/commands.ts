@@ -1,4 +1,5 @@
 import { CARDS, CARD_FX, ENEMIES, FACILITIES, GUARDIAN_DEFS, GUARDIAN_FX, NORM_FX, TRAIT_BIT, TUNE } from './data';
+import { combatPaused, COMBAT_XP } from './combat';
 import { LEADER, LEADER_FX } from './leaders';
 import { angleDeg, cosDeg, dot } from './map';
 import type { Vec } from './map';
@@ -22,13 +23,13 @@ import {
   stepCost,
   traitsOf,
 } from './sim';
-import type { CardId, CmdResult, DefWorld, Enemy, Facility, FacilityId, GuardianId, GuardianState, NormId, Reason } from './types';
+import type { CardId, CmdResult, CombatUpgradeId, DefWorld, Enemy, Facility, FacilityId, GuardianId, GuardianState, NormId, Reason } from './types';
 
 /**
  * 플레이어의 명령. 판을 바로 바꾸고 { ok: true } 또는 { ok: false, reason } 을 돌려준다.
  * 실패한 명령은 판을 바꾸지 않는다. 이유의 문장은 text.ts 의 REASON_TEXT.
  * 권역은 id('af_w')나 번호로, 수호자는 id('epi')나 출전 순번으로 가리킨다.
- * 규범을 고르는 동안에는 chooseNorm 만 받는다 (나머지는 'picking').
+ * 선택 중에는 해당 선택 명령만 받는다.
  * 버튼을 미리 흐리게 할 수 있도록 같은 검사를 …Block 함수로도 내놓는다 (null = 할 수 있음).
  */
 
@@ -41,7 +42,7 @@ const no = (reason: Reason): CmdResult => ({ ok: false, reason });
 /** 끝났거나 고르는 중이면 그 이유 */
 function busy(w: DefWorld): Reason | null {
   if (w.ended) return 'ended';
-  if (w.norms.offer) return 'picking';
+  if (combatPaused(w)) return 'picking';
   return null;
 }
 
@@ -154,9 +155,42 @@ export function chooseNorm(w: DefWorld, id: NormId): CmdResult {
   if (!offer.includes(id)) return no('norm');
   w.norms.picked.push(id);
   w.norms.offer = null;
+  w.combat.readyAt = Math.max(w.combat.readyAt, w.time + 6);
   if (id === 'reserve') gainBudget(w, NORM_FX.reserve, 'norm');
   emit(w, { type: 'norm', norm: id });
   while (w.norms.queued > 0 && !w.norms.offer) {
+    w.norms.queued--;
+    openPick(w);
+  }
+  return OK();
+}
+
+/** 한 번의 선택이 끝나면 초과 XP를 다음 레벨에 넘긴다. 한꺼번에 여러 창을 열지 않는다. */
+export function chooseCombatUpgrade(w: DefWorld, id: CombatUpgradeId): CmdResult {
+  if (w.ended) return no('ended');
+  const c = w.combat;
+  if (!c.offer?.includes(id)) return no('combatUpgrade');
+  c.offer = null;
+  c.picked.push(id);
+  c.xp -= c.next;
+  c.level++;
+  c.next = COMBAT_XP[c.level - 1] ?? 0;
+  if (!c.next) c.xp = 0;
+  c.readyAt = w.time + 6;
+  if (id === 'supplies') {
+    // 카드에 표시한 수량은 영구 장비의 수입 배율과 관계없이 같다.
+    w.budget += 35;
+    w.stats.earned.combat += 35;
+  } else if (id === 'repair') {
+    w.trustMax += 6;
+    w.trust += 6;
+  } else if (id === 'coordination') {
+    for (const g of w.guardians) g.cd *= 0.85;
+  } else if (id === 'insulation') {
+    for (const r of w.regions) for (const f of r.sites) if (f) f.stun *= 0.70;
+  }
+  emit(w, { type: 'combatUpgrade', level: c.level, upgrade: id });
+  if (w.norms.queued > 0) {
     w.norms.queued--;
     openPick(w);
   }

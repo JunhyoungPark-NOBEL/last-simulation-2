@@ -17,6 +17,7 @@ export * from './maps';
 export * from './levels';
 export * from './map';
 export * from './cards';
+export * from './combat';
 export * from './stageCards';
 export * from './sim';
 export * from './commands';

@@ -255,6 +255,52 @@
 .supply-page .sup-ten, .supply-page .sup-btn { min-width: 0; }
 .supply-page .sup-cost { white-space: normal; line-height: 1.2; }
 .supply-page .sup-btn { min-height: 48px; border-radius: 7px; }
+.sup-payment {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1.2fr) minmax(0, 1fr);
+  padding: 2px;
+  background: rgba(5, 14, 24, .66);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.sup-payment button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 42px;
+  padding: 3px 7px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--ink-70);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.15;
+  cursor: pointer;
+}
+.sup-payment button[aria-pressed=true] {
+  color: var(--ink);
+  background: linear-gradient(#344657, #233445);
+  border-color: #526578;
+}
+.sup-payment svg { flex: 0 0 auto; }
+.sup-payment b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rwd-medal-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: start;
+  min-height: 44px;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: var(--gold);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
 .supply-page .sup-odds-btn { min-height: 44px; }
 .supply-page .sup.ph-cards .sup-stage { padding-block: 12px; gap: 14px; }
 .market-page .shop-price { min-height: 44px; }

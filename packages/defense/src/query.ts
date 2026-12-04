@@ -35,6 +35,7 @@ import {
   traitsOf,
 } from './sim';
 import type { NormMods } from './sim';
+import { combatPaused } from './combat';
 import {
   CARD_NAME,
   ENEMY_NAME,
@@ -206,7 +207,7 @@ function facilityLine(kind: FacilityId, level: 1 | 2 | 3, k: FacilityK): string 
 function facilityK(w: DefWorld, kind: FacilityId, nm: NormMods): FacilityK {
   const b = w.cfg.bonus;
   const norm = kind === 'respond' ? nm.respond : kind === 'block' ? nm.hold : 1;
-  return { power: b.power[kind] * norm, rate: b.rate, income: b.income, trust: b.trust };
+  return { power: b.power[kind] * norm, rate: b.rate, income: b.income * (kind === 'recover' ? nm.recoverPay : 1), trust: b.trust };
 }
 
 function facilityText(w: DefWorld, kind: FacilityId, level: 1 | 2 | 3, nm: NormMods): string {
@@ -259,7 +260,7 @@ export function defHud(w: DefWorld): DefHud {
     countFrom: w.waves.countFrom,
     early: Math.floor(earlyBonus(w)),
     canCall: callBlock(w) === null,
-    picking: !!w.norms.offer,
+    picking: combatPaused(w),
     ended: w.ended,
     hard: w.cfg.hard,
     time: w.time,

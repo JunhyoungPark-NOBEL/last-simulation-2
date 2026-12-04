@@ -14,7 +14,10 @@ import {
   TUNE,
   build,
   callWaveEarly,
+  chooseCombatUpgrade,
   chooseNorm,
+  combatPaused,
+  COMBAT_UPGRADES,
   eventText,
   josa,
   leaderBlockText,
@@ -43,6 +46,8 @@ import { SettingsSheet } from '../components/Hud';
 import { Icon } from '../components/Icons';
 import { RewardList } from '../components/RewardList';
 import { PackUnlockLine } from './Shop';
+import { FieldPick, FieldPicks, FieldXP } from './DefenseGrowth';
+import { setTab } from '../session';
 import type { IconName } from '../components/Icons';
 import { backToSurvive } from '../defenseStore';
 import { isDefenseTutorial } from '../tutorial';
@@ -260,6 +265,10 @@ function DefenseRun() {
             jamAt.current = now;
             break;
           }
+          case 'combatUpgrade':
+            toast(COMBAT_UPGRADES[e.upgrade].name, 'good');
+            return;
+          case 'combatOffer':
           case 'pick':
           case 'end':
             setMenu(null);
@@ -311,7 +320,7 @@ function DefenseRun() {
         } else if (D.paused) setPaused(false);
         return;
       }
-      if (ww.ended || ww.norms.offer) return;
+      if (ww.ended || combatPaused(ww)) return;
       if (e.key === ' ' || e.code === 'Space') {
         e.preventDefault();
         setPaused(!D.paused);
@@ -511,6 +520,7 @@ function DefenseRun() {
           <Icon name="fast" size={16} />
           <b>{D.speed}×</b>
         </button>
+        <FieldXP level={w.combat.level} xp={w.combat.xp} next={w.combat.next} />
       </header>
 
       {/* 보스 */}
@@ -760,7 +770,9 @@ function DefenseRun() {
       )}
 
       {/* 규범 고르기 */}
-      {pickOpen && <NormPick onPick={(id) => act(chooseNorm(w, id))} />}
+      {pickOpen && (w.combat.offer
+        ? <FieldPick level={w.combat.level + 1} offer={w.combat.offer} practice={isDefenseTutorial(w)} onPick={(id) => act(chooseCombatUpgrade(w, id))} />
+        : <NormPick onPick={(id) => act(chooseNorm(w, id))} />)}
 
       {/* 멈춤 */}
       {pauseOpen && <PauseSheet />}
@@ -1182,6 +1194,7 @@ function PauseSheet() {
               </button>
             </div>
           )}
+          <FieldPicks picked={w.combat.picked} />
           {passive.length > 0 && (
             <>
               <h3 className="sheet-sub">{HUD_TEXT.cards}</h3>
@@ -1307,7 +1320,7 @@ function ResultPanel({ v, lost, rec, rewards }: { v: DefVerdict; lost: number | 
         )}
         {rewards && rewards.length > 0 && (
           <div className="def-rewards">
-            <RewardList lines={rewards} title="받은 보상" />
+            <RewardList lines={rewards} title="받은 보상" onSpendMedals={() => { quitDefense(); setTab('supply'); }} />
             <PackUnlockLine rewards={rewards} />
           </div>
         )}

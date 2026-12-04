@@ -2,6 +2,7 @@ import { nextFloat, seedState } from '@lr/sim-core';
 import { NO_BONUS } from './bonus';
 import type { DefenseBonus } from './bonus';
 import { cardOffers, cardSlots, resolveLoadout } from './cards';
+import { combatPaused, drawCombatOffer, newCombat } from './combat';
 import {
   CARDS,
   CARD_FX,
@@ -46,9 +47,8 @@ import type {
  *
  * 한 틱의 순서: ① 시간 효과 → ② 물결(카운트다운·생성) → ③ 시설 표·오라·탐지·둔화 계산
  *  → ④ 예산 → ⑤ 수호자 → ⑥ 위협 이동(검문·누출·재생·오작동·흡수) → ⑦ 대응 시설 공격
- *  → ⑧ 정리(물결 끝: 보너스·회복 시설·규범 고르기) → ⑨ 승패.
- * 규범을 고르는 동안(norms.offer)은 시간이 흐르지 않는다.
- * 난수는 w.rng 하나뿐이다. 같은 시드와 같은 명령은 같은 판을 만든다.
+ *  → ⑧ 물결 보너스·회복 → ⑨ 승패 → ⑩ 전투 레벨 선택.
+ * 전투 강화나 지도자 규범을 고르는 동안에는 시간이 흐르지 않는다.
  */
 
 const EV_CAP = 256;
@@ -136,7 +136,8 @@ const modCache = new Map<string, LevelMods>();
 
 /** 레벨의 변화 요소와 어려움을 합친 배율 */
 export function levelMods(level: LevelDef, hard: boolean): LevelMods {
-  const key = `${level.id}|${hard ? 1 : 0}|${level.hp}|${level.mods.join()}`;
+  const hardHp = level.hardHp ?? (level.chapter >= CHAPTERS.length ? TUNE.hardHpLast : TUNE.hardHp);
+  const key = `${level.id}|${hard ? hardHp : 0}|${level.hp}|${level.mods.join()}`;
   const hit = modCache.get(key);
   if (hit) return hit;
   const m: LevelMods = { speed: 1, count: 1, hp: level.hp, budget: 1, income: 1, gap: 1, camo: 0 };
@@ -151,7 +152,7 @@ export function levelMods(level: LevelDef, hard: boolean): LevelMods {
     if (f.camo) m.camo = Math.max(m.camo, f.camo);
   }
   if (hard) {
-    m.hp *= level.chapter >= CHAPTERS.length ? TUNE.hardHpLast : TUNE.hardHp;
+    m.hp *= hardHp;
     m.count *= TUNE.hardCount;
     m.budget *= TUNE.hardBudget;
   }
@@ -181,6 +182,10 @@ export interface NormMods {
   warSlow: number;
   cleanTrust: number;
   report: boolean;
+  recoverPay: number;
+  domeCharge: number;
+  splitDamage: number;
+  bigDamage: number;
 }
 
 export function normMods(w: DefWorld): NormMods {
@@ -202,6 +207,10 @@ export function normMods(w: DefWorld): NormMods {
     warSlow: 0,
     cleanTrust: 0,
     report: false,
+    recoverPay: 1,
+    domeCharge: 1,
+    splitDamage: 1,
+    bigDamage: 1,
   };
   for (const id of w.norms.picked) {
     switch (id) {
@@ -252,6 +261,20 @@ export function normMods(w: DefWorld): NormMods {
         break;
       case 'reserve':
         break;
+    }
+  }
+  for (const id of w.combat.picked) {
+    switch (id) {
+      case 'firepower': m.respond *= 1.10; break;
+      case 'checkpoint': m.hold *= 1.20; break;
+      case 'radar': m.detectRange *= 1.18; break;
+      case 'relief': m.recoverPay *= 1.25; break;
+      case 'procurement': m.cost *= 0.93; break;
+      case 'recharge': m.domeCharge *= 1.30; break;
+      case 'coordination': m.skillCd *= 0.85; break;
+      case 'insulation': m.jam *= 0.70; break;
+      case 'interceptor': m.splitDamage *= 1.18; break;
+      case 'heavy': m.bigDamage *= 1.18; break;
     }
   }
   m.income = Math.max(0.3, m.income);
@@ -413,6 +436,7 @@ export function createDefense(cfg: DefConfig): DefWorld {
       done: level.waves.map(() => false),
     },
     norms: { picked: [], offer: null, queued: 0 },
+    combat: newCombat(cfg.seed),
     cards: loadout.map((id) => ({ id, level: offers.find((o) => o.id === id)?.level ?? 1, cd: 0, usedWave: -1, used: 0 })),
     guardians: guardians.map((id, k) => ({ id, a: order[Math.min(k, order.length - 1)], b: -1, d: 0, next: -1, cd: 0, away: 0 })),
     leader: { id: bonus.leader && isLeader(bonus.leader) ? bonus.leader : null, cd: 0, used: 0, waveLoss: 0 },
@@ -428,7 +452,7 @@ export function createDefense(cfg: DefConfig): DefWorld {
     dome: geo.wr.map((_, i) => (geo.isTarget[i] ? domeCap(bonus) : 0)),
     reported: [],
     stats: {
-      earned: { time: 0, kill: 0, clear: 0, early: 0, facility: 0, leader: 0, norm: 0 },
+      earned: { time: 0, kill: 0, clear: 0, early: 0, facility: 0, leader: 0, norm: 0, combat: 0 },
       spent: 0,
       kills: 0,
       leaks: 0,
@@ -461,7 +485,7 @@ export function eligibleNorms(w: DefWorld): NormId[] {
 
 /** 셋 중 하나를 고르게 한다 (판이 멈춘다). 이미 고르는 중이면 다음으로 미룬다 */
 export function queuePick(w: DefWorld): void {
-  if (w.norms.offer) {
+  if (combatPaused(w)) {
     w.norms.queued++;
     return;
   }
@@ -469,6 +493,7 @@ export function queuePick(w: DefWorld): void {
 }
 
 export function openPick(w: DefWorld): boolean {
+  if (combatPaused(w) || w.ended) return false;
   const rest = eligibleNorms(w);
   if (!rest.length) return false;
   const offer: NormId[] = [];
@@ -566,17 +591,17 @@ export function startWave(w: DefWorld, early = 0): void {
 
 /** 실제 시간 dt(초)를 받아 고정 틱을 돌린다. 1·2·3배속은 dt 에 배속을 곱해 넘긴다. 돌린 틱 수를 돌려준다 */
 export function defStep(w: DefWorld, dt: number, maxTicks = 12): number {
-  if (w.ended || w.norms.offer || !(dt > 0)) return 0;
+  if (w.ended || combatPaused(w) || !(dt > 0)) return 0;
   w.acc += dt;
   let n = 0;
-  while (w.acc >= TICK - 1e-9 && n < maxTicks && !w.ended && !w.norms.offer) {
+  while (w.acc >= TICK - 1e-9 && n < maxTicks && !w.ended && !combatPaused(w)) {
     w.acc -= TICK;
     defTick(w);
     n++;
   }
   // 느린 기기에서 밀린 시간은 버린다 (따라잡느라 멈추지 않게)
   if (n >= maxTicks) w.acc = Math.min(w.acc, TICK);
-  if (w.ended || w.norms.offer) w.acc = 0;
+  if (w.ended || combatPaused(w)) w.acc = 0;
   return n;
 }
 
@@ -587,21 +612,27 @@ export function alphaOf(w: DefWorld): number {
 
 /** 고정 틱 하나 (규범을 고르는 중이면 아무것도 하지 않는다) */
 export function defTick(w: DefWorld): void {
-  if (w.ended || w.norms.offer) return;
+  if (w.ended || combatPaused(w)) return;
   const geo = geoOf(w);
   w.tick++;
   w.time = Math.round(w.tick * TICK * 1000) / 1000;
   const dt = TICK;
   timers(w, dt);
-  domeRegen(w, geo, dt);
   director(w, dt);
   const ctx = prepare(w, geo, true);
+  domeRegen(w, geo, dt * ctx.nm.domeCharge);
   gainBudget(w, TUNE.income * modsOf(w).income * ctx.nm.income * dt, 'time');
   moveGuardians(w, geo, dt);
   moveEnemies(w, geo, ctx, dt);
   actFacilities(w, ctx, dt);
   cleanup(w, ctx);
   checkEnd(w);
+  const c = w.combat;
+  if (!w.ended && c.next > 0 && c.xp >= c.next && w.time >= c.readyAt && !combatPaused(w)) {
+    c.offer = drawCombatOffer(w);
+    w.acc = 0;
+    emit(w, { type: 'combatOffer', level: c.level + 1, offer: [...c.offer] });
+  }
 }
 
 function timers(w: DefWorld, dt: number): void {
@@ -1054,6 +1085,8 @@ function takenK(w: DefWorld, e: Enemy, nm: NormMods): number {
     if (v && tr & TRAIT_BIT[t as TraitId]) k *= v;
   }
   if (ENEMIES[e.kind].family === 'ai') k *= nm.aiDmg;
+  if (tr & TRAIT_BIT.big) k *= nm.bigDamage;
+  if (tr & TRAIT_BIT.split || e.kind === 'bot' || e.kind === 'drone') k *= nm.splitDamage;
   return k;
 }
 
@@ -1077,7 +1110,9 @@ function kill(w: DefWorld, e: Enemy, by: Facility | null, nm: NormMods): void {
   const got = gainBudget(w, def.bounty, 'kill');
   w.stats.kills++;
   if (by) by.kills++;
-  emit(w, { type: 'kill', uid: e.uid, enemy: e.kind, lat, lon, bounty: Math.round(got) });
+  const xp = w.combat.next > 0 ? 1 : 0;
+  w.combat.xp += xp;
+  emit(w, { type: 'kill', uid: e.uid, enemy: e.kind, lat, lon, bounty: Math.round(got), xp });
   retire(w, e);
   // 분열: 조각은 같은 자리에서 이어 걷는다. 위장은 부모를 그대로 따른다 (보이던 것이 숨은 조각을 낳지 않게).
   // 조각은 이 구간 끝의 검문을 새로 받는다: 부모가 검문소에 붙잡힌 채 쓰러져도 조각이 그 검문소를 건너뛰지 않는다
@@ -1183,7 +1218,6 @@ function actFacilities(w: DefWorld, ctx: Ctx, dt: number): void {
 
 function cleanup(w: DefWorld, ctx: Ctx): void {
   if (w.enemies.some((e) => e.dead)) w.enemies = w.enemies.filter((e) => !e.dead);
-  const level = levelOf(w);
   const ws = w.waves;
   for (let i = 0; i < ws.started; i++) {
     if (ws.done[i] || ws.live[i] > 0) continue;
@@ -1197,7 +1231,7 @@ function cleanup(w: DefWorld, ctx: Ctx): void {
       for (const f of r.sites) {
         if (!f || f.kind !== 'recover') continue;
         const st = facStats(f);
-        if (st.payout) gainBudget(w, st.payout * p, 'facility');
+        if (st.payout) gainBudget(w, st.payout * p * ctx.nm.recoverPay, 'facility');
         if (st.mend) gainTrust(w, st.mend * p);
       }
     if (clean) {
@@ -1213,7 +1247,6 @@ function cleanup(w: DefWorld, ctx: Ctx): void {
       w.dome[ri] = cap;
       emit(w, { type: 'domeUp', region: w.regions[ri].id, n: cap });
     });
-    if (!w.cfg.noWaves && level.picks.includes(i + 1)) queuePick(w);
   }
 }
 
@@ -1233,6 +1266,7 @@ function finish(w: DefWorld, win: boolean, reason: 'clear' | 'trust'): void {
   w.ended = { win, reason, time: w.time };
   w.norms.offer = null;
   w.norms.queued = 0;
+  w.combat.offer = null;
   emit(w, { type: 'end', win, reason, stars: win ? starsFor(shownTrust(w.trust)) : 0 });
 }
 

@@ -21,6 +21,7 @@ describe('살아남기 그림 및 플레이 튜토리얼', () => {
       expect(pages[0].text).toContain(level.waves.length + '번째 웨이브');
       expect(pages[0].picture).toBe(level.chapter === 1 ? 'survive-goal' : `survive-c${level.chapter}-goal`);
       expect(pages.some(p => p.label === '다음 무리')).toBe(level.family === 'mixed');
+      expect(pages.at(-1)).toMatchObject({ label: '전투 레벨', picture: 'survive-field' });
     }
   });
 

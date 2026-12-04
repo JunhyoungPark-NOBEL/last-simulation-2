@@ -27,6 +27,9 @@ export type Sfx =
   | 'upgrade'
   | 'sell'
   | 'hit'
+  | 'fieldXP'
+  | 'fieldReady'
+  | 'fieldPick'
   | 'zap'
   | 'leak'
   | 'wave'
@@ -51,7 +54,7 @@ export type Sfx =
   | 'star';
 
 /** 같은 소리가 너무 촘촘히 겹치지 않게 (디펜스에서 명중음이 수십 번 날 때) */
-const GAP: Partial<Record<Sfx, number>> = { shield: 0.09, hit: 0.045, zap: 0.06, coin: 0.05, tap: 0.03, leak: 0.12, reveal: 0.1, flip: 0.035, rattle: 0.05 };
+const GAP: Partial<Record<Sfx, number>> = { shield: 0.09, hit: 0.075, fieldXP: 0.16, zap: 0.09, coin: 0.05, tap: 0.03, leak: 0.12, reveal: 0.1, flip: 0.035, rattle: 0.05 };
 const last: Partial<Record<Sfx, number>> = {};
 
 export interface SfxOpt {
@@ -169,10 +172,22 @@ const RECIPE: Record<Sfx, Recipe> = {
   sell: (b, d, t, k, p, pan) => {
     [784, 622, 494].forEach((f, i) => tone(b, d, { t: t + i * 0.05, f: f * p, dur: 0.11, gain: 0.07 * k, type: 'triangle', pan }));
   },
-  // 명중: 아주 작은 '틱' (수십 번 겹쳐도 시끄럽지 않게)
+  // 제압 순간은 짧은 저음, 경험치가 들어올 때는 한 박자 뒤의 맑은 신호.
   hit: (b, d, t, k, p, pan) => {
-    const f = (900 + Math.random() * 500) * p;
-    tone(b, d, { t, f, f2: f * 0.6, dur: 0.04, gain: 0.04 * k, type: 'triangle', pan });
+    tone(b, d, { t, f: 245 * p, f2: 108 * p, dur: 0.075, gain: 0.13 * k, type: 'triangle', pan });
+    noise(b, d, { t, dur: 0.022, f: 1450 * p, f2: 760 * p, q: 1.1, gain: 0.055 * k, pan });
+  },
+  fieldXP: (b, d, t, k, p, pan) => {
+    tone(b, d, { t: t + 0.035, f: 880 * p, f2: 1046.5 * p, dur: 0.075, gain: 0.075 * k, pan });
+  },
+  fieldReady: (b, d, t, k) => {
+    [523.25, 659.25, 880].forEach((f, i) =>
+      tone(b, d, { t: t + 0.072 * i, f, dur: i === 2 ? 0.24 : 0.11, gain: 0.105 * k, type: 'triangle', attack: 0.007 }));
+  },
+  fieldPick: (b, d, t, k) => {
+    noise(b, d, { t, dur: 0.027, f: 1200, q: 1.25, gain: 0.085 * k });
+    tone(b, d, { t, f: 196, f2: 140, dur: 0.085, gain: 0.14 * k, type: 'triangle' });
+    tone(b, d, { t: t + 0.04, f: 659.25, dur: 0.11, gain: 0.07 * k });
   },
   // 연구·감시 시설의 빔
   zap: (b, d, t, k, p, pan) => {

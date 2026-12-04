@@ -26,9 +26,10 @@ import { useSession } from '../session';
  * 뚜껑이 열리면 카드가 뒷면(등급 색)으로 나온다. 카드를 뒤집어야 무엇인지 보인다.
  * 규칙·확률·문장은 성장 체계(@lr/meta)의 것을 그대로 쓴다. 확률은 '확률 보기'에서 등급별·물건별로 모두 공개한다.
  * 천장 계수기와 마일리지는 늘 보이고, 10회 확정은 10회 버튼 바로 아래에만 적는다.
- * 버튼에는 실제로 낼 재화가 보인다 (보급권이 모자라면 훈장, 둘 다 모자라면 보급권). 낼 수 없는 10회는 강조하지 않는다.
+ * 자동 선택은 각 횟수에 보급권을 우선한다. 직접 고르면 표시된 재화만 쓴다.
  */
 type Phase = 'idle' | 'charge' | 'open' | 'cards';
+type Payment = 'auto' | 'ticket' | 'medals';
 
 const reduced = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -73,9 +74,11 @@ function Supply() {
   const [open, setOpen] = useState<boolean[]>([]);
   const [sheet, setSheet] = useState<'odds' | 'spark' | null>(null);
   const [note, setNote] = useState('');
+  const [payment, setPayment] = useState<Payment>('auto');
   const openShop = useContext(OpenShop);
   const [offer, setOffer] = useState<1 | 10 | null>(null);
   const paying = useRef(false);
+  const opened = useRef(false);
   // 펼친 카드가 어디서 왔나: 마일리지로 고른 것이면 '한 번 더'를 두지 않는다
   const [from, setFrom] = useState<'pull' | 'spark'>('pull');
   const resRef = useRef<PullResult[]>([]);
@@ -94,7 +97,8 @@ function Supply() {
   const quote = offer && premiumPullQuote(getMeta(), box.id, offer);
   const allOpen = open.length > 0 && open.every(Boolean);
   const busy = phase === 'charge' || phase === 'open';
-  const byMedals = box.pay1.currency === 'medals' || box.pay10.currency === 'medals';
+  const pay1 = payment === 'medals' ? box.alt1 : payment === 'ticket' ? box.cost1 : box.pay1;
+  const pay10 = payment === 'medals' ? box.alt10 : payment === 'ticket' ? box.cost10 : box.pay10;
 
   /** 카드 하나 뒤집기. 높은 등급은 뒤집힌 뒤 한 박자 늦게 화음이 울린다 */
   function flip(i: number): void {
@@ -159,19 +163,23 @@ function Supply() {
   }
 
   function run(n: 1 | 10): void {
-    if (!box || busy) return;
-    if (shopEnabled && premiumPullQuote(getMeta(), box.id, n).bought > 0) {
+    if (!box || busy || opened.current || paying.current) return;
+    const cost = n === 1 ? pay1 : pay10;
+    const source = cost.currency === 'medals' ? 'medals' : 'ticket';
+    if (source === 'ticket' && shopEnabled && cost.have < cost.need && premiumPullQuote(getMeta(), box.id, n).bought > 0) {
       setNote('');
       setOffer(n);
       return;
     }
     clear();
-    const r = port.pull(box.id, n);
+    const r = port.pull(box.id, n, source);
     if (!r.ok) {
-      setNote(r.reason);
+      const medals = n === 1 ? box.alt1 : box.alt10;
+      setNote(source === 'ticket' && medals.have >= medals.need ? `${localize(r.reason)} ${localize('훈장으로 열 수 있어요.')}` : r.reason);
       sfx('deny');
       return;
     }
+    opened.current = true;
     setNote('');
     setFrom('pull');
     reveal(r.results);
@@ -190,6 +198,7 @@ function Supply() {
 
   function done(): void {
     clear();
+    opened.current = false;
     setPhase('idle');
     setRes([]);
     setOpen([]);
@@ -203,8 +212,14 @@ function Supply() {
   const shards = res.reduce((a, r) => a + (r.converted?.currency === 'shard' ? r.converted.amount : 0), 0);
   const n: 1 | 10 = res.length >= 10 ? 10 : 1;
   const sp = box.spark;
-  const again = n === 1 ? box.pay1 : box.pay10;
-  const foot = byMedals ? `${withJosa(box.cost1.name, '이/가')} 모자라면 훈장으로 엽니다.` : !box.can1 ? (EARN[box.cost1.currency] ?? null) : null;
+  const again = n === 1 ? pay1 : pay10;
+  const foot = payment === 'medals'
+    ? pay1.have < pay1.need
+      ? `1회 보급까지 훈장 ${num(pay1.need - pay1.have)}개 더 필요해요.`
+      : '훈장은 살아남기 첫 승리와 별 보상에서 모아요.'
+    : payment === 'ticket' && pay1.have < pay1.need
+      ? EARN[box.cost1.currency]
+      : `훈장 가격 · 1회 ${num(box.alt1.need)}개 · 10회 ${num(box.alt10.need)}개`;
 
   return (
     <div className={`sup ph-${phase}`} data-back="supply" data-phase={phase}>
@@ -216,6 +231,7 @@ function Supply() {
               className={`sup-box t-${b.tint}${b.id === box.id ? ' on' : ''}`}
               onClick={() => {
                 if (phase === 'cards') done();
+                if (b.id !== box.id) setPayment('auto');
                 selectBox(b.id);
                 setNote('');
               }}
@@ -290,6 +306,7 @@ function Supply() {
                       <button
                         className={`btn sup-btn${again.have >= again.need ? ' primary' : ''}`}
                         onClick={() => {
+                          if (resRef.current !== res) return;
                           done();
                           run(n);
                         }}
@@ -323,15 +340,24 @@ function Supply() {
                     )}
                   </div>
                 </div>
+                <div className="sup-payment" role="group" aria-label="보급에 쓸 재화">
+                  {(['auto', 'ticket', 'medals'] as const).map(source => {
+                    const wallet = source === 'medals' ? box.alt1 : source === 'ticket' ? box.cost1 : null;
+                    return <button key={source} type="button" data-pay={source} aria-pressed={source === payment} disabled={busy}
+                      onClick={() => { setPayment(source); setNote(''); }}>
+                      {wallet ? <><CurrencyIcon id={wallet.currency} glyph={wallet.icon} size={15}/><span>{wallet.name} <b>{num(wallet.have)}</b></span></> : '자동 선택'}
+                    </button>;
+                  })}
+                </div>
                 <div className="sup-pull">
                   <button className="btn sup-btn" onClick={() => run(1)} disabled={busy} data-sfx="none">
                     <span>1회 보급</span>
-                    <CostTag c={box.pay1} />
+                    <CostTag c={pay1} />
                   </button>
                   <div className="sup-ten">
-                    <button className={`btn sup-btn${box.can10 ? ' primary' : ''}`} onClick={() => run(10)} disabled={busy} data-sfx="none">
+                    <button className={`btn sup-btn${pay10.have >= pay10.need ? ' primary' : ''}`} onClick={() => run(10)} disabled={busy} data-sfx="none">
                       <span>10회 보급</span>
-                      <CostTag c={box.pay10} />
+                      <CostTag c={pay10} />
                     </button>
                     <small className={`sup-g10 gr-${box.guarantee10.grade}`}>
                       <b>{box.guarantee10.gradeName} 이상</b> 1개 확정
@@ -339,7 +365,7 @@ function Supply() {
                   </div>
                 </div>
                 <p className="sup-foot">
-                  {note ? <span className="sup-note">{note}</span> : foot ? <span>{foot}</span> : null}
+                  <span role="status" className={note ? 'sup-note' : undefined}>{note || foot}</span>
                   <button className="sup-odds-btn" onClick={() => setSheet('odds')} data-sfx="open">
                     확률 보기
                   </button>
@@ -367,6 +393,7 @@ function Supply() {
                   const result = await pullWithPremium(box.id, offer, quote.spent);
                   setOffer(null);
                   if (!result.ok) { setNote(result.reason); return; }
+                  opened.current = true;
                   setFrom('pull');
                   reveal(result.results);
                 } catch { setOffer(null); setNote('보급을 저장할 수 없습니다. 다시 시도해 주세요.'); }

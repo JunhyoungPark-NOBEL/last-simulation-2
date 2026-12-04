@@ -6,7 +6,7 @@
  */
 
 .def {
-  --top-h: 56px;
+  --top-h: 72px;
   --free-t: calc(var(--top-h) + 8px);
   --free-b: calc(112px + var(--sab));
   --free-l: calc(10px + var(--sal));
@@ -78,12 +78,41 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 0 calc(10px + var(--sar)) 0 calc(4px + var(--sal));
+  padding: 0 calc(10px + var(--sar)) 16px calc(4px + var(--sal));
   background: linear-gradient(180deg, var(--bar-a) 0%, var(--bar-b) 62%, transparent 100%);
   pointer-events: none;
 }
 .def-top > * {
   pointer-events: auto;
+}
+.def-top .def-field-xp {
+  position: absolute;
+  bottom: 1px;
+  left: calc(12px + var(--sal));
+  right: calc(12px + var(--sar));
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--hum);
+  font-size: 10px;
+  line-height: 15px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.def-field-xp small { color: var(--ink-70); font: inherit; }
+.def-field-meter {
+  flex: 1;
+  height: 4px;
+  background: var(--track);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.def-field-meter i {
+  display: block;
+  height: 100%;
+  background: var(--hum);
+  transition: width .23s ease-out;
 }
 .def-pause {
   color: var(--ink);
@@ -1086,6 +1115,116 @@ html:is(:lang(en), :lang(es)) .def-opt-name {
   overflow: auto;
   animation: fade 0.2s ease;
 }
+.def-field-pick {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(470px, calc(100% - var(--sal) - var(--sar) - 24px));
+  max-height: calc(100dvh - var(--sat) - var(--sab) - 20px);
+  padding: clamp(13px, 4vw, 22px);
+  border-radius: 14px;
+  border: 1px solid var(--ink-30);
+  box-shadow: inset 0 2px 0 var(--ink-15), 0 8px 30px #0006;
+  background: var(--panel);
+  color: var(--ink);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.def-field-pick::backdrop { background: var(--scrim); }
+.def-field-heading, .def-field-heading h2, .def-field-paused {
+  display: flex;
+  align-items: center;
+}
+.def-field-heading { gap: 9px; justify-content: space-between; }
+.def-field-heading h2 {
+  gap: 6px;
+  font-size: clamp(18px, 4.4vw, 23px);
+  line-height: 1.18;
+  outline: none;
+}
+.def-field-heading h2 svg { color: var(--hum); flex: none; }
+.def-field-paused {
+  flex: none;
+  gap: 3px;
+  color: var(--ink-70);
+  font-size: 11px;
+}
+.def-field-pick > p {
+  margin: 6px 0 15px;
+  color: var(--ink-70);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.def-field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.def-field-choice {
+  --field-tint: #69dece;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 13px 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--field-tint) 45%, #273440);
+  border-bottom: 3px solid color-mix(in srgb, var(--field-tint) 22%, #0b1620);
+  border-radius: 8px;
+  background: linear-gradient(155deg, color-mix(in srgb, var(--field-tint) 16%, #1b2937), #172533 72%);
+  box-shadow: inset 0 1px 0 #ffffff18;
+  color: #f3f9fc;
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.def-field-choice[data-field="block"], .def-field-choice[data-field="recharge"] { --field-tint: #82b5ff; }
+.def-field-choice[data-field="respond"], .def-field-choice[data-field="heavy"], .def-field-choice[data-field="interceptor"] { --field-tint: #ffac77; }
+.def-field-choice[data-field="recover"], .def-field-choice[data-field="supplies"], .def-field-choice[data-field="procurement"] { --field-tint: #ecd585; }
+.def-field-choice[data-field="insulation"], .def-field-choice[data-field="coordination"] { --field-tint: #c2a6ff; }
+.def-field-emblem {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 39px;
+  margin-bottom: 2px;
+  border-radius: 7px;
+  color: var(--field-tint);
+  background: linear-gradient(150deg, #ffffff15, #0a121d50);
+  box-shadow: inset 0 0 0 1px #ffffff17;
+}
+.def-field-cost { position: absolute; right: -2px; bottom: 0; color: #ffd357; background: #25313b; border-radius: 50%; }
+.def-field-choice b { font-size: 15px; line-height: 1.2; }
+.def-field-detail { color: #ced9df; font-size: 12px; line-height: 1.42; overflow-wrap: anywhere; }
+:root[data-theme='light'] .def-field-choice {
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--field-tint) 36%, #445560);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--field-tint) 24%, #fffdf8), #fffdf8 75%);
+}
+:root[data-theme='light'] .def-field-detail { color: var(--ink-70); }
+:root[data-theme='light'] .def-field-emblem { color: color-mix(in srgb, var(--field-tint) 32%, #182637); }
+.def-field-choice:active { transform: translateY(2px); filter: brightness(1.13); }
+.def-field-choice:focus-visible { outline: 2px solid var(--hum); outline-offset: 2px; }
+@media (max-width: 370px) and (max-height: 680px), (max-width: 450px) and (max-height: 600px) {
+  .def-field-pick {
+    width: calc(100% - var(--sal) - var(--sar) - 16px);
+    max-width: none;
+    padding: 11px;
+  }
+  .def-field-grid { gap: 6px; }
+  .def-field-choice { padding: 8px; gap: 4px; }
+  .def-field-emblem { width: 35px; height: 32px; margin: 0; }
+  .def-field-emblem > svg { width: 32px; height: 32px; }
+  .def-field-pick > p { margin: 5px 0 9px; }
+}
+@media (min-width: 640px) and (max-height: 500px) {
+  .def-field-pick { width: min(800px, calc(100% - var(--sal) - var(--sar) - 26px)); padding: 13px; }
+  .def-field-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .def-field-choice { padding: 10px; }
+  .def-field-pick > p { margin: 5px 0 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .def-field-meter i { transition: none; }
+  .def-field-choice:active { transform: none; }
+}
 .def-norms {
   width: min(780px, 100%);
   margin: auto;
@@ -1397,7 +1536,7 @@ html:is(:lang(en), :lang(es)) .def-opt-name {
 
 @media (orientation: landscape) and (max-height: 560px) {
   .def {
-    --top-h: 48px;
+    --top-h: 64px;
     --free-t: calc(var(--top-h) + 4px);
     --free-b: calc(8px + var(--sab));
     --free-l: calc(80px + var(--sal));
@@ -1554,7 +1693,7 @@ html:is(:lang(en), :lang(es)) .def-opt-name {
 
 @media (min-width: 900px) and (min-height: 600px) {
   .def {
-    --top-h: 62px;
+    --top-h: 78px;
     --free-b: calc(120px + var(--sab));
     --free-l: calc(24px + var(--sal));
     --free-r: calc(24px + var(--sar));

@@ -38,6 +38,7 @@ import {
   cardOffers,
   cardViews,
   chooseNorm,
+  chooseCombatUpgrade,
   createDefense,
   defHud,
   defStep,
@@ -62,6 +63,7 @@ import {
   moveGuardian,
   nextLevel,
   normView,
+  openPick,
   playCard,
   reliefLack,
   resolveLoadout,
@@ -113,6 +115,7 @@ const run = (w: DefWorld, sec: number): void => {
   const n = Math.round(sec / TICK);
   for (let i = 0; i < n && !w.ended; i++) {
     if (w.norms.offer) chooseNorm(w, w.norms.offer[0]);
+    if (w.combat.offer) chooseCombatUpgrade(w, w.combat.offer[0]);
     defTick(w);
   }
 };
@@ -388,8 +391,7 @@ describe('명령', () => {
   it('규범을 고르는 동안 판이 멈추고, 고르면 다시 흐른다', () => {
     const w = createDefense({ level: 'c1-05', seed: 2, bonus: MAX_BONUS });
     for (let i = 0; i < 6; i++) for (let s = 0; s < 3; s++) build(w, i % w.regions.length, s % w.regions[i % w.regions.length].sites.length, 'respond');
-    let guard = 0;
-    while (!w.norms.offer && !w.ended && guard++ < 20000) defTick(w);
+    openPick(w);
     expect(w.norms.offer).not.toBeNull();
     const tick = w.tick;
     expect(defStep(w, 1)).toBe(0);

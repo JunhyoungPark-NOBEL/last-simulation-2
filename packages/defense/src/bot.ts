@@ -1,10 +1,12 @@
 import { NO_BONUS } from './bonus';
+import { combatPaused } from './combat';
 import type { DefenseBonus, GuardianBonus } from './bonus';
 import {
   build,
   callBlock,
   callWaveEarly,
   cardBlock,
+  chooseCombatUpgrade,
   chooseNorm,
   leaderBlock,
   moveGuardian,
@@ -21,7 +23,7 @@ import { judgeDefense } from './score';
 import type { DefVerdict } from './score';
 import { createDefense, ctxOf, defTick, geoOf, guardianVec, HP_GROWTH, levelMods, levelOf, normMods, remaining, stepCost, traitsOf } from './sim';
 import type { Ctx, NormMods } from './sim';
-import type { DefConfig, DefWorld, FacilityId, GuardianId, NormId } from './types';
+import type { CombatUpgradeId, DefConfig, DefWorld, FacilityId, GuardianId, NormId } from './types';
 
 /**
  * 길잡이 봇 (밸런스 표와 시험용). 화면에서는 쓰지 않는다.
@@ -515,6 +517,8 @@ function gainOf(w: DefWorld, pl: Plan, bd: Board, nm: NormMods, k: number, kind:
 // ───────── 봇 ─────────
 
 export interface BotOpts {
+  /** 밸런스 측정기가 전투 강화 선택 직전의 시각·후보를 기록한다. */
+  onCombatPick?: (w: DefWorld) => void;
   /** 아무것도 하지 않는다 (규범만 고른다) */
   idle?: boolean;
   /** 판 시간 상한 (초) */
@@ -790,7 +794,7 @@ function think(w: DefWorld, m: Mind): void {
   if (!m.casual) cards(w, ctx);
   skills(w, ctx);
   leader(w);
-  if (w.norms.offer || m.casual) return;
+  if (combatPaused(w) || m.casual) return;
   if (w.tick % 20 === 0) guardians(w, ctx, m);
   // 판이 비었고 지난 물결을 깨끗이 막았으면 다음 물결을 앞당긴다
   if (!callBlock(w) && !w.enemies.length && !w.waves.queue.length) {
@@ -804,6 +808,8 @@ export interface BotRun {
   world: DefWorld;
 }
 
+const COMBAT_PRIORITY: CombatUpgradeId[] = ['firepower', 'procurement', 'interceptor', 'heavy', 'radar', 'supplies', 'checkpoint', 'relief'];
+
 /** 봇으로 한 판을 끝까지 돈다 */
 export function runBot(cfg: DefConfig, opts: BotOpts = {}): BotRun {
   const w = createDefense(cfg);
@@ -811,13 +817,21 @@ export function runBot(cfg: DefConfig, opts: BotOpts = {}): BotRun {
   const maxTicks = Math.round((opts.maxTime ?? 3600) / 0.1);
   const every = m.casual ? 30 : 5;
   while (!w.ended && w.tick < maxTicks) {
+    if (w.combat.offer) {
+      opts.onCombatPick?.(w);
+      const offer = w.combat.offer;
+      // 느긋한 봇은 첫 카드를, 숙련 봇은 현재 방어선에 맞춘 카드를 택한다.
+      const best = m.casual ? offer[0] : COMBAT_PRIORITY.find(id => offer.includes(id)) ?? offer[0];
+      chooseCombatUpgrade(w, best);
+      continue;
+    }
     if (w.norms.offer) {
       pickNorm(w);
       continue;
     }
     if (!opts.idle && w.tick % every === 0) {
       think(w, m);
-      if (w.norms.offer) continue;
+      if (combatPaused(w)) continue;
     }
     defTick(w);
   }
