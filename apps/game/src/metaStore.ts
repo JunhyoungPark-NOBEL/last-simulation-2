@@ -1,4 +1,6 @@
-import { CHAPTERS, LEVEL } from '@lr/defense';
+import { CHAPTERS, LEVEL, STAGE_CARDS } from '@lr/defense';
+import { PREP_ORDER } from '@lr/content';
+import { loadCodex } from './codex';
 import type { DefenseBonus, DefVerdict, DefWorld } from '@lr/defense';
 import {
   GEAR_IDS,
@@ -19,6 +21,7 @@ import {
   grantPurchase as grantReceipt,
   markUnlocks,
   premiumPullQuote,
+  pull,
   pullWithPremium as pullWithFunds,
   seenShop as markShopSeen,
 } from '@lr/meta';
@@ -78,7 +81,7 @@ function tidy(s: MetaState): void {
  * 저장된 글을 성장 상태로 읽는다. 없거나 · JSON 이 아니거나 · 모양이 틀리면 새 상태 (seed 로 만든다).
  * 화면이 쓰는 셈을 한 번 돌려 보고, 그래도 멈추면 새 상태로 시작한다. 절대 던지지 않는다.
  */
-export function readSave(raw: string | null | undefined, seed: number): MetaState {
+export function readSave(raw: string | null | undefined, seed: number, restoreClears = false): MetaState {
   let data: unknown = null;
   if (raw) {
     try {
@@ -90,6 +93,9 @@ export function readSave(raw: string | null | undefined, seed: number): MetaStat
   try {
     const s = loadMeta(data, seed);
     tidy(s);
+    if (restoreClears && (!data || typeof data !== 'object' || !('v' in data) || data.v !== 2)) {
+      restoreLegacyClears(s);
+    }
     computeBonus(s);
     boxesView(s);
     inventory(s, 'gear');
@@ -97,6 +103,24 @@ export function readSave(raw: string | null | undefined, seed: number): MetaStat
   } catch {
     return createMeta(seed);
   }
+}
+
+// Older installations can keep stage records separately from the growth wallet.
+function restoreLegacyClears(s: MetaState): void {
+  const stages = loadCodex(true).stages;
+  for (const id of Object.keys(STAGE_CARDS)) {
+    if (PREP_ORDER.some(prep => stages[`${id}|${prep}`]?.cleared === true)) s.claimed[`des:${id}:first`] = 1;
+  }
+  try {
+    const raw = localStorage.getItem('ls2.defense');
+    const levels = raw && JSON.parse(raw)?.levels;
+    if (!levels || typeof levels !== 'object') return;
+    for (const id of Object.keys(LEVEL)) {
+      const record = levels[id];
+      if (Number.isInteger(record?.stars) && record.stars > 0) s.claimed[`def:n:${id}:s1`] = 1;
+      if (Number.isInteger(record?.hard) && record.hard > 0) s.claimed[`def:h:${id}:s1`] = 1;
+    }
+  } catch { /* A damaged level record does not invalidate a wallet. */ }
 }
 
 function readRaw(): string | null {
@@ -109,7 +133,7 @@ function readRaw(): string | null {
 
 function fromRaw(raw: string | null): MetaState {
   if (!state || raw !== lastRaw) {
-    state = readSave(raw, randomSeed());
+    state = readSave(raw, randomSeed(), true);
     lastRaw = raw;
   }
   return state;
@@ -190,6 +214,12 @@ export async function pullWithPremium(box: BoxId, n: 1 | 10, maxSpend?: number) 
       const now = Date.now();
       return pullWithFunds(s, box, n, localDay(now), now);
     }, true));
+  } catch { return storageError; }
+}
+
+export async function pullWithTicket(box: BoxId, n: 1 | 10) {
+  try {
+    return await withPaymentLock('wallet', () => applyMeta((s) => pull(s, box, n, 'ticket'), true));
   } catch { return storageError; }
 }
 
@@ -303,7 +333,7 @@ if (import.meta.env.DEV && typeof window !== 'undefined') {
     reset(seed = randomSeed()): void {
       commit(createMeta(seed));
     },
-    /** 재화를 더한다: __meta.give({ ticket: 30, medals: 3000 }) */
+    /** 재화를 더한다: __meta.give({ ticket: 30 }) */
     give(b: Partial<Record<CurrencyId, number>>): void {
       edit((s) => {
         for (const id of WALLET_IDS) s.wallet[id] = Math.max(0, (s.wallet[id] ?? 0) + (b[id] ?? 0));

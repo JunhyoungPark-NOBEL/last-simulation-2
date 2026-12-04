@@ -31,7 +31,6 @@ import {
   previewLevelUp,
   previewMerge,
   previewStarUp,
-  pull,
   setGuardians,
   setLeader,
   setLock,
@@ -58,7 +57,6 @@ import type {
   LoadoutView,
   MergePreview,
   MetaState,
-  PullOk,
   PullResult,
   RewardLine,
   ScientistId,
@@ -233,8 +231,6 @@ export interface MetaPort {
   purses(tab: Tab): WalletLine[];
   boxes(): BoxCard[];
   odds(boxId: BoxId): BoxOdds;
-  /** 화면에 표시된 재화로 열며, 지정하지 않으면 보급권을 먼저 쓴다. */
-  pull(boxId: BoxId, n: 1 | 10, payWith?: 'ticket' | 'medals'): Done<PullOk>;
   sparkPicks(boxId: BoxId): SparkPick[];
   /** 마일리지로 하나를 골라 받는다 */
   spark(boxId: BoxId, defId: string): Done<{ result: PullResult }>;
@@ -270,8 +266,8 @@ export interface MetaPort {
 
 const PURSES: Record<Tab, CurrencyId[]> = {
   destroy: ['notes', 'ticket', 'special'],
-  survive: ['funds', 'plans', 'medals'],
-  supply: ['ticket', 'medals', 'special'],
+  survive: ['funds', 'plans'],
+  supply: ['ticket', 'special'],
   shop: ['ticket', 'special'],
   armory: ['funds', 'plans', 'notes'],
 };
@@ -279,23 +275,19 @@ const PURSES: Record<Tab, CurrencyId[]> = {
 const port: MetaPort = {
   wallet: () => cached('wallet', wallet),
   purses(tab) {
-    const order = tab === 'supply' && BOX[boxSel].cost1.currency === 'special' ? (['special', 'medals', 'ticket'] as CurrencyId[]) : PURSES[tab];
+    const order = tab === 'supply' && boxSel === 'special' ? (['special', 'ticket'] as CurrencyId[]) : PURSES[tab];
     const all = this.wallet();
-    return order.flatMap((id) => all.filter((w) => w.id === id));
+    return order.flatMap((id) => all.filter((w) => w.id === id && (tab !== 'supply' || w.amount > 0)));
   },
   boxes: () =>
     cached('boxes', (s) =>
       boxesView(s).map((b, i) => ({
         ...b,
-        // 보급권도 훈장도 모자라면 원래 값(보급권)을 보인다. 훈장 값만 보이면 무엇으로 여는 보급인지 알 수 없다
-        pay1: b.can1 ? b.pay1 : b.cost1,
-        pay10: b.can10 ? b.pay10 : b.cost10,
         tint: TINT[b.id],
         code: `NO.${String(i + 1).padStart(2, '0')} · ${b.name}`,
       })),
     ),
   odds: (boxId) => boxOdds(boxId),
-  pull: (boxId, n, payWith) => run((s) => pull(s, boxId, n, payWith)),
   sparkPicks: (boxId) =>
     cached(`spark:${boxId}`, (s) =>
       sparkOptions(boxId).map((o) => ({
@@ -362,7 +354,7 @@ const port: MetaPort = {
       const gear = a.merge > 0 || this.loadout().slots.some((sl) => sl.better);
       return {
         ...a,
-        supply: a.spark.length > 0 || boxes.some((b) => b.can1 && b.pay1.currency !== 'medals'),
+        supply: a.spark.length > 0 || boxes.some((b) => b.cost1.have >= b.cost1.need),
         armory: gear || sci || ldr || a.collection > 0,
         gear,
         scientist: sci,

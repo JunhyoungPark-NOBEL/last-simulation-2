@@ -623,18 +623,17 @@ export const CURRENCIES: CurrencyDef[] = [
   { id: 'funds', name: '연구비', short: '연구비', desc: '살아남기의 승리와 참가 보상으로 받습니다. 장비·과학자·지도자의 레벨을 올릴 때 씁니다.', icon: 'coin', wallet: true },
   { id: 'plans', name: '설계도', short: '설계도', desc: '살아남기에서 받습니다. 장비 레벨을 올릴 때 연구비와 함께 듭니다.', icon: 'blueprint', wallet: true },
   { id: 'notes', name: '연구 노트', short: '노트', desc: '멸망 설계에서 받습니다. 과학자 레벨을 올릴 때 연구비와 함께 씁니다.', icon: 'book', wallet: true },
-  { id: 'medals', name: '훈장', short: '훈장', desc: '살아남기의 첫 클리어와 별 보상, 수집 보상으로 받습니다. 보급권이나 특별 보급권이 모자랄 때 대신 씁니다.', icon: 'medal', wallet: true },
   { id: 'ticket', name: '보급권', short: '보급권', desc: '한 장으로 장비 보급이나 인재 영입을 한 번 엽니다.', icon: 'ticket', wallet: true },
   { id: 'special', name: '특별 보급권', short: '특별 보급권', desc: '특별 보급을 한 번 엽니다. 보스 첫 승리, 장 별 상자, 어려움 보상, 각성·요새 S′, 취약점 18장과 장비·인물 수집으로 얻어요.', icon: 'ticket', wallet: true },
-  { id: 'premium', name: '기금', short: '기금', desc: '상점에서 받는 재화입니다. 보급권과 강화 재료를 살 때 씁니다.', icon: 'token', wallet: false },
+  { id: 'premium', name: '기금', short: '기금', desc: '스테이지 첫 클리어 보상이나 상점에서 받습니다. 보급 상자를 열거나 강화 재료를 살 때 씁니다.', icon: 'token', wallet: false },
   { id: 'shard', name: '조각', short: '조각', desc: '같은 인물이 또 나오면 조각이 됩니다. 모아서 영입하거나 별을 올립니다.', icon: 'shard', wallet: false },
   { id: 'mileage', name: '마일리지', short: '마일리지', desc: '보급을 열 때마다 쌓입니다. 다 모으면 원하는 전설 하나를 고릅니다.', icon: 'box', wallet: false },
 ];
 export const CURRENCY: Record<string, CurrencyDef> = Object.fromEntries(CURRENCIES.map((c) => [c.id, c]));
-export const WALLET_IDS: CurrencyId[] = ['funds', 'plans', 'notes', 'medals', 'ticket', 'special'];
+export const WALLET_IDS: CurrencyId[] = ['funds', 'plans', 'notes', 'ticket', 'special'];
 
 /** 처음 지갑 */
-export const START_WALLET: Record<CurrencyId, number> = { funds: 1000, plans: 20, notes: 20, medals: 0, ticket: 0, special: 0 };
+export const START_WALLET: Record<CurrencyId, number> = { funds: 1000, plans: 20, notes: 20, ticket: 0, special: 0 };
 
 // ───────── 보급 ─────────
 
@@ -653,8 +652,8 @@ export const BOXES: BoxDef[] = [
     blurb: '살아남기에서 쓸 장비가 나옵니다.',
     cost1: { currency: 'ticket', amount: 1 },
     cost10: { currency: 'ticket', amount: 10 },
-    alt1: { currency: 'medals', amount: 100 },
-    alt10: { currency: 'medals', amount: 900 },
+    alt1: { currency: 'premium', amount: 100 },
+    alt10: { currency: 'premium', amount: 900 },
     rows: [
       { grade: 0, pools: [{ family: 'gear', ids: GEAR_IDS, ppm: 511_000 }] },
       { grade: 1, pools: [{ family: 'gear', ids: GEAR_IDS, ppm: 300_000 }] },
@@ -676,8 +675,8 @@ export const BOXES: BoxDef[] = [
     blurb: '과학자와 지도자를 영입합니다. 이미 있는 인물은 조각이 됩니다.',
     cost1: { currency: 'ticket', amount: 1 },
     cost10: { currency: 'ticket', amount: 10 },
-    alt1: { currency: 'medals', amount: 100 },
-    alt10: { currency: 'medals', amount: 900 },
+    alt1: { currency: 'premium', amount: 100 },
+    alt10: { currency: 'premium', amount: 900 },
     rows: [
       { grade: 2, pools: [{ family: 'char', ids: RARE_CHARS, ppm: 800_000 }] },
       { grade: 3, pools: [{ family: 'char', ids: EPIC_CHARS, ppm: 180_000 }] },
@@ -696,8 +695,8 @@ export const BOXES: BoxDef[] = [
     blurb: '희귀 이상만 나옵니다. 장비와 인물이 함께 들어 있습니다.',
     cost1: { currency: 'special', amount: 1 },
     cost10: { currency: 'special', amount: 10 },
-    alt1: { currency: 'medals', amount: 300 },
-    alt10: { currency: 'medals', amount: 2700 },
+    alt1: { currency: 'premium', amount: 300 },
+    alt10: { currency: 'premium', amount: 2700 },
     rows: [
       {
         grade: 2,
@@ -832,24 +831,15 @@ export const DEF_REWARD = {
   lossMin: 50,
 };
 
-/**
- * 레벨의 별 보상 (레벨마다 한 번씩, 보통과 어려움은 따로). 훈장 = 바탕 + 장마다 더함 × 장.
- * 보급권은 한 장이 보급 한 번이라 성장 속도를 가장 크게 바꾼다. 장을 깨는 속도는 판 보상보다 보급 횟수가 정한다
- * (실제 방어선으로 돈 성장 곡선, 설계 문서 11 의 12절). 그래서 ★3 은 보급권 없이 훈장만 준다.
- */
+/** 레벨 첫 클리어 기금과 난이도별 별 보상. */
 export const DEF_STAR = {
-  /**
-   * ★1 (첫 클리어): 훈장 + 보급권. 어려움은 장마다 보급권 수가 다르다 (hardTicket[장 − 1], 넘치면 끝 값):
-   * 어려움 1 · 2장은 3장을 하는 동안 열려 3장을 너무 빨리 끝내게 하므로 훈장만 준다.
-   * 어려움의 5·10번째 레벨은 보급권 대신 특별 보급권 1.
-   */
-  first: { medals: 20, perChapter: 10, ticket: 1, hardTicket: [0, 0, 1, 1] as number[] },
-  /** ★2: 연구비 · 설계도 (× 장 배율 × 어려움 배율) */
+  first: { premium: 20, perChapter: 10, ticket: 1, hardTicket: [0, 0, 1, 1] as number[] },
   second: { funds: 400, plans: 12 },
-  /** ★3: 훈장 (보급권은 0) */
-  third: { medals: 10, perChapter: 10, ticket: 0 },
-  /** 마지막(보스) 레벨 ★1 덤: 특별 보급권 1 + 훈장 (× 장) */
-  bossMedals: 50,
+  third: [
+    { funds: 800, plans: 12 }, { funds: 1200, plans: 18 },
+    { funds: 1600, plans: 24 }, { funds: 2100, plans: 32 },
+  ],
+  bossPremium: 50,
 };
 
 /** 레벨별 첫 클리어 덤 (보통 난이도) */
@@ -909,11 +899,11 @@ export const CODEX_STEPS: { n: number; give: Bundle }[] = [
 
 /** 장비 도감 (본 장비 가짓수) · 인물 도감 (영입한 인물 수) */
 export const COLLECTION_STEPS: { kind: 'gear' | 'char'; n: number; give: Bundle }[] = [
-  { kind: 'gear', n: 6, give: { medals: 50 } },
+  { kind: 'gear', n: 6, give: { plans: 10 } },
   { kind: 'gear', n: 12, give: { ticket: 2 } },
-  { kind: 'gear', n: 18, give: { medals: 150 } },
+  { kind: 'gear', n: 18, give: { plans: 30 } },
   { kind: 'gear', n: 24, give: { special: 2 } },
-  { kind: 'char', n: 4, give: { medals: 50 } },
+  { kind: 'char', n: 4, give: { notes: 10 } },
   { kind: 'char', n: 8, give: { ticket: 3 } },
   { kind: 'char', n: 12, give: { special: 1 } },
   { kind: 'char', n: 16, give: { special: 3 } },

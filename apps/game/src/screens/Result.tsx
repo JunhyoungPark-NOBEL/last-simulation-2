@@ -30,7 +30,7 @@ import { RewardList } from '../components/RewardList';
 import { PackUnlockLine } from './Shop';
 import { Typewriter } from '../components/Speech';
 import { isForfeit } from '../metaStore';
-import { S, again, nextDifficulty, nextStage, resultStinger, toSetup } from '../session';
+import { S, again, nextDifficulty, nextStage, resultStinger, setTab, toSetup } from '../session';
 
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
 const fmt = (n: number): string => Math.round(n).toLocaleString('ko-KR');
@@ -243,7 +243,7 @@ export function Result() {
           {done && (
             <div className="r2-after">
               {/* 받은 보상은 등급 바로 아래에 (까닭이 여럿이면 더한 한 줄, 「자세히」로 편다) */}
-              <RewardList lines={S.rewards} title="받은 보상" />
+              <RewardList lines={S.rewards} title="받은 보상" onOpenSupply={() => { toSetup(); setTab('supply'); }} />
               <PackUnlockLine rewards={S.rewards} />
               {stage && isForfeit(v) && <p className="rwd-none">D등급에서 판정을 받으면 판 보상이 없습니다.</p>}
               <p className="r2-next">{nextLine(v)}</p>

@@ -112,6 +112,20 @@ describe('applyMeta: 성공한 명령만 저장한다', () => {
 });
 
 describe('보상은 판마다 한 번', () => {
+  it('별도 보관하던 옛 클리어 기록에서도 같은 스테이지의 기금을 다시 지급하지 않는다', () => {
+    ls.setItem('ls2.codex', JSON.stringify({ v: 2, found: {}, stages: { 'bio-1|current': { cleared: true } } }));
+    ls.setItem('ls2.defense', JSON.stringify({ v: 1, levels: { 'c1-01': { stars: 2, hard: 0 } } }));
+    expect(store.getMeta().shop.premium.bonus).toBe(0);
+    const again = store.grantDestroy({ stageId: 'bio-1', prep: 'awakened', band: 'A', cleared: true });
+    expect(again?.some(r => r.id === 'premium')).toBe(false);
+    store.reloadMeta();
+    const defense = { levelId: 'c1-01', chapter: 1, index: 1, stars: 3, win: true, hard: true };
+    expect(store.grantDefense(defense)?.some(r => r.id === 'premium')).toBe(false);
+    const first = store.grantDefense({ ...defense, levelId: 'c1-02', index: 2, hard: false });
+    expect(first?.some(r => r.id === 'premium' && r.amount > 0)).toBe(true);
+    expect(store.grantDefense({ ...defense, levelId: 'c1-02', index: 2 })?.some(r => r.id === 'premium')).toBe(false);
+  });
+
   it('같은 runId 의 멸망 설계 보상은 두 번 주지 않는다', () => {
     const run = { stageId: 'bio-1', prep: 'complacent' as const, band: 'B' as const, cleared: true, found: 2, runId: store.newRunId('des') };
     const a = store.grantDestroy(run);

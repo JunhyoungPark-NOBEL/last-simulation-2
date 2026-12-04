@@ -1,3 +1,4 @@
+import { BOX } from './data';
 import type { CurrencyId } from './types';
 
 export type ProductKind = 'consumable' | 'once';
@@ -40,10 +41,10 @@ export const CASH_PRODUCTS: CashProduct[] = [
 ];
 
 export const PREMIUM_ITEMS: PremiumItem[] = [
-  { id: 'ticket_1', name: '보급권 1장', price: 100, grants: [{ id: 'ticket', amount: 1 }] },
-  { id: 'ticket_10', name: '보급권 10장', price: 900, grants: [{ id: 'ticket', amount: 10 }] },
-  { id: 'special_1', name: '특별 보급권 1장', price: 300, grants: [{ id: 'special', amount: 1 }] },
-  { id: 'special_10', name: '특별 보급권 10장', price: 2700, grants: [{ id: 'special', amount: 10 }] },
+  { id: 'ticket_1', name: '보급권 1장', price: BOX.gear.alt1.amount, grants: [{ id: 'ticket', amount: 1 }] },
+  { id: 'ticket_10', name: '보급권 10장', price: BOX.gear.alt10.amount, grants: [{ id: 'ticket', amount: 10 }] },
+  { id: 'special_1', name: '특별 보급권 1장', price: BOX.special.alt1.amount, grants: [{ id: 'special', amount: 1 }] },
+  { id: 'special_10', name: '특별 보급권 10장', price: BOX.special.alt10.amount, grants: [{ id: 'special', amount: 10 }] },
   { id: 'plans_20', name: '설계도 20', price: 100, perDay: 3, grants: [{ id: 'plans', amount: 20 }] },
   { id: 'notes_20', name: '연구 노트 20', price: 100, perDay: 3, grants: [{ id: 'notes', amount: 20 }] },
   { id: 'funds_4000', name: '연구비 4,000', price: 100, perDay: 3, grants: [{ id: 'funds', amount: 4000 }] },

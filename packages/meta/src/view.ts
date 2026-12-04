@@ -19,7 +19,8 @@ import {
   charGrade,
   isScientist,
 } from './data';
-import { pityStatus, pullCost } from './gacha';
+import { pityStatus } from './gacha';
+import { premiumOf } from './shopState';
 import { label } from './grant';
 import { mergeCandidates, planDismantle, planLevel, planMerge, sameDefRule, affordableLevels } from './inventory';
 import { collectionStatus } from './rewards';
@@ -74,7 +75,7 @@ export interface WalletLine {
   amount: number;
 }
 
-/** 지갑 (연구비 · 설계도 · 연구 노트 · 훈장 · 보급권 · 특별 보급권) */
+/** 지갑 (연구비 · 설계도 · 연구 노트 · 보급권 · 특별 보급권) */
 export function wallet(s: MetaState): WalletLine[] {
   return WALLET_IDS.map((id) => {
     const c = CURRENCY[id];
@@ -344,12 +345,11 @@ export interface BoxView {
   /** 보급권으로 낼 때 */
   cost1: CostLine;
   cost10: CostLine;
-  /** 보급권이 없을 때 훈장으로 */
-  alt1: CostLine;
-  alt10: CostLine;
-  /** 지금 누르면 실제로 내는 것 (보급권이 모자라면 훈장) */
-  pay1: CostLine;
-  pay10: CostLine;
+  /** 기금으로 열 때의 잔액과 가격 */
+  alt1: CostLine<'premium'>;
+  alt10: CostLine<'premium'>;
+  pay1: CostLine<'premium'>;
+  pay10: CostLine<'premium'>;
   can1: boolean;
   can10: boolean;
   guarantee10: { grade: GradeIndex; gradeName: string; text: string };
@@ -362,8 +362,10 @@ export interface BoxView {
 export function boxView(s: MetaState, id: BoxId): BoxView {
   const b = BOX[id];
   const one = (c: Cost): CostLine => costLines(s, [c])[0];
-  const p1 = pullCost(s, id, 1).cost;
-  const p10 = pullCost(s, id, 10).cost;
+  const have = premiumOf(s).total;
+  const premiumPrice = (need: number): CostLine<'premium'> => ({ currency: 'premium', name: CURRENCY.premium.name, icon: CURRENCY.premium.icon, need, have });
+  const p1 = premiumPrice(b.alt1.amount);
+  const p10 = premiumPrice(b.alt10.amount);
   const st = pityStatus(s, id);
   const sg = gradeName(b.spark.grade);
   return {
@@ -372,12 +374,12 @@ export function boxView(s: MetaState, id: BoxId): BoxView {
     blurb: b.blurb,
     cost1: one(b.cost1),
     cost10: one(b.cost10),
-    alt1: one(b.alt1),
-    alt10: one(b.alt10),
-    pay1: one(p1),
-    pay10: one(p10),
-    can1: !canPay(s, [p1]),
-    can10: !canPay(s, [p10]),
+    alt1: p1,
+    alt10: p10,
+    pay1: p1,
+    pay10: p10,
+    can1: have >= p1.need,
+    can10: have >= p10.need,
     guarantee10: { grade: b.guarantee10Grade, gradeName: gradeName(b.guarantee10Grade), text: `10회 보급에 ${gradeName(b.guarantee10Grade)} 이상 1개 확정` },
     pity: st.pity.map((p) => ({
       ...p,
@@ -641,7 +643,7 @@ export interface Alerts {
   spark: BoxId[];
   /** 받을 수 있는 모음 보상 */
   collection: number;
-  /** 지금 열 수 있는 보급 (보급권·훈장 어느 쪽으로든) */
+  /** 지금 열 수 있는 보급 (보급권 또는 기금) */
   open: BoxId[];
 }
 
@@ -656,6 +658,6 @@ export function alerts(s: MetaState): Alerts {
     }).length,
     spark: BOX_IDS.filter((id) => s.boxes[id].mileage >= BOX[id].spark.cost),
     collection: collectionStatus(s).claimable,
-    open: BOX_IDS.filter((id) => !canPay(s, [pullCost(s, id, 1).cost])),
+    open: BOX_IDS.filter((id) => !canPay(s, [BOX[id].cost1]) || premiumOf(s).total >= BOX[id].alt1.amount),
   };
 }

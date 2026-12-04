@@ -11,10 +11,9 @@ import { CurrencyIcon } from './ShopGoodsArt';
  * 까닭이 여럿이면 같은 재화를 더한 한 줄만 보이고, 까닭마다 나눈 줄은 「자세히」로 편다.
  * 재화는 이름과 수를 함께, 장비·인물·조각은 등급 이름과 등급 색으로 적는다.
  * inline 이면 까닭 없이 한 줄로 (좁은 자리의 미리 보기). 까닭을 적지 않으니 같은 재화는 더해서 적는다
- * (수집 보상 둘이 모두 훈장이면 '훈장 50 훈장 50' 이 아니라 '훈장 100').
  */
-export function RewardList({ lines, title, inline, onSpendMedals }: {
-  lines: RewardLine[] | null | undefined; title?: string; inline?: boolean; onSpendMedals?: () => void;
+export function RewardList({ lines, title, inline, onOpenSupply }: {
+  lines: RewardLine[] | null | undefined; title?: string; inline?: boolean; onOpenSupply?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   if (!lines || lines.length === 0) return null;
@@ -32,8 +31,8 @@ export function RewardList({ lines, title, inline, onSpendMedals }: {
     if (g) g.items.push(l);
     else groups.push({ reason: l.reason, items: [l] });
   }
-  const medalLink = onSpendMedals && lines.some(l => l.kind === 'currency' && l.id === 'medals') && (
-    <button className="rwd-medal-link" onClick={onSpendMedals}>훈장으로 여는 보급 상자 보기 <Icon name="next" size={14}/></button>
+  const supplyLink = onOpenSupply && lines.some(l => l.kind === 'currency' && l.id === 'premium') && (
+    <button className="rwd-supply-link" onClick={onOpenSupply}>기금으로 여는 보급 상자 보기 <Icon name="next" size={14}/></button>
   );
   const rows = (
     <ul className="rwd-list">
@@ -54,7 +53,7 @@ export function RewardList({ lines, title, inline, onSpendMedals }: {
       <section className="rwd" aria-label={title ?? '보상'}>
         {title && <h3 className="rwd-title">{title}</h3>}
         {rows}
-        {medalLink}
+        {supplyLink}
       </section>
     );
   return (
@@ -77,7 +76,7 @@ export function RewardList({ lines, title, inline, onSpendMedals }: {
           ))}
         </span>
       )}
-      {medalLink}
+      {supplyLink}
     </section>
   );
 }

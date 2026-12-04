@@ -77,7 +77,7 @@ describe('상점 상품과 패키지', () => {
     expect(bought.state.shop.premium).toEqual({ test: 0, bonus: 0, paid: 580 });
     expect(bought.state.wallet.ticket).toBe(s.wallet.ticket + 1);
     expect(s).toEqual(before);
-    s.wallet.medals = s.wallet.ticket = 0;
+    s.wallet.ticket = 0;
     expect(pull(s, 'gear', 1)).toMatchObject({ ok: false, code: 'NO_FUNDS' });
   });
   it('세 재료의 일일 한도는 독립이며 자정 뒤 새 몫을 준다', () => {
@@ -95,34 +95,53 @@ describe('상점 상품과 패키지', () => {
   });
 });
 
-describe('보급권 부족분과 저장', () => {
-  it('보급권 7장에 3장만 보태어 기존 10회 보급과 동일한 결과·천장을 기록한다', () => {
+describe('기금 직접 보급과 저장', () => {
+  it('v1 훈장은 같은 구매력의 무료 기금으로 한 번만 옮기고 영수증·팩 소유권과 유상/시험 기금을 보존한다', () => {
+    let s = grant(createMeta(36), 'pack_starter', 'p', 'play').state;
+    s = grant(s, 'premium_620', 'f', 'play').state;
+    s = grant(s, 'premium_120', 't').state;
+    const old = { ...s, v: 1, wallet: { ...s.wallet, medals: 375 } };
+    const migrated = loadMeta(old);
+    expect(migrated.v).toBe(2);
+    expect(migrated.wallet).toEqual(s.wallet);
+    expect(migrated.shop.premium).toEqual({ test: 120, bonus: 405, paid: 590 });
+    expect(migrated.shop.owned).toEqual(s.shop.owned);
+    expect(migrated.shop.log).toEqual(s.shop.log);
+    expect(loadMeta(JSON.parse(JSON.stringify(migrated)))).toEqual(migrated);
+    expect(clearTestPurchases(migrated).shop.premium).toEqual({ test: 0, bonus: 405, paid: 590 });
+    expect(grant(migrated, 'premium_620', 'f', 'play').duplicate).toBe(true);
+    const opened = success(pullWithPremium(migrated, 'people', 10, day, 12));
+    expect(opened.state.shop.premium).toEqual({ test: 0, bonus: 0, paid: 215 });
+    expect(opened.state.wallet).toEqual(migrated.wallet);
+  });
+  it('기금 10회는 보유권 7장을 보존하고 같은 시드의 같은 10회 보급 결과와 천장을 기록한다', () => {
     const s = grant(createMeta(42), 'premium_1320', 'test-pull').state;
     s.wallet.ticket = 7;
-    s.wallet.medals = 80;
-    expect(premiumPullQuote(s, 'gear', 10)).toEqual({ currency: 'ticket', bought: 3, spent: 300, shortage: 0 });
+    expect(premiumPullQuote(s, 'gear', 10)).toEqual({ currency: 'premium', spent: 900, shortage: 0 });
     const normal = structuredClone(s);
-    normal.wallet.ticket += 3;
+    normal.wallet.ticket = 10;
     const reference = success(pull(normal, 'gear', 10));
     const bought = success(pullWithPremium(s, 'gear', 10, day, 1));
     expect(bought.results).toEqual(reference.results);
     expect(bought.state.boxes).toEqual(reference.state.boxes);
     expect(bought.state.rng).toBe(reference.state.rng);
-    expect(bought.state.shop.log.at(-1)).toMatchObject({ premium: -300, grants: [{ id: 'ticket', amount: 3 }] });
-    expect(bought.state.wallet.ticket).toBe(0);
-    expect(bought.state.wallet.medals).toBe(80);
-    expect(s.wallet.ticket).toBe(7);
+    expect(bought.state.shop.log.at(-1)).toMatchObject({ product: 'draw_gear_10', premium: -900, grants: [] });
+    expect(bought.paid).toEqual({ currency: 'premium', amount: 900 });
+    expect(bought.state.wallet.ticket).toBe(7);
+    expect(bought.state.shop.premium.test).toBe(420);
+    expect(loadMeta(JSON.parse(JSON.stringify(bought.state))).shop.log).toEqual(bought.state.shop.log);
+    expect(s.shop.premium.test).toBe(1320);
   });
-  it('열 장 값·기금 부족·무료로 열 수 있는 경우를 다시 확인한다', () => {
+  it('특별 보급은 기금 정가와 부족분을 표시하고 부족하면 보유권·기금·천장을 건드리지 않는다', () => {
     const s = createMeta(42);
-    s.wallet.special = s.wallet.medals = 0;
+    s.wallet.special = 20;
     s.shop.premium.test = 2220;
-    expect(premiumPullQuote(s, 'special', 10)).toMatchObject({ bought: 10, spent: 2700, shortage: 480 });
+    expect(premiumPullQuote(s, 'special', 10)).toEqual({ currency: 'premium', spent: 2700, shortage: 480 });
     expect(pullWithPremium(s, 'special', 10, day, 1)).toMatchObject({ ok: false, reason: '기금이 480 모자랍니다.' });
-    s.wallet.medals = 2700;
-    expect(premiumPullQuote(s, 'special', 10).spent).toBe(0);
-    expect(pullWithPremium(s, 'special', 10, day, 1)).toMatchObject({ ok: false, code: 'RULE' });
+    expect(s.boxes.special.pulls).toBe(0);
+    expect(s.wallet.special).toBe(20);
     expect(s.shop.log).toEqual([]);
+    expect(pull(s, 'special', 10, 'ticket')).toMatchObject({ ok: true, paid: { currency: 'special', amount: 10 } });
   });
   it('기존 저장을 유지하고 모르는 항목, 잘못된 수치와 오래된 기록을 정리한다', () => {
     const current = grant(createMeta(78), 'premium_620', 'tx1').state;

@@ -66,6 +66,8 @@ function LobbyHeader({ page, tab, settings }: { page: LobbyPage; tab: Tab; setti
       <Glyph name="token" size={17}/><b>{num(balance.total)}</b><small>기금</small><strong aria-hidden="true">+</strong>
       {getMeta().shop.fresh.length > 0 && <i aria-label="새 패키지"/>}
     </button>}
+    {page !== 'home' && !shopEnabled && <Purse id="premium" glyph="token" name="기금" amount={balance.total}
+      hint="기금은 각 스테이지를 처음 클리어하면 받을 수 있어요."/>}
     {page === 'stages' && tab === 'destroy' && <ModeGuideButton mode="destroy" family={S.cfg.family ?? 'bio'}/>}
     {page === 'stages' && tab === 'survive' && <ModeGuideButton mode="survive"/>}
     <button className="icon-btn" onClick={settings} aria-label="설정" title="설정" data-sfx="open"><Icon name="settings"/></button>
@@ -212,6 +214,7 @@ function StageInfo({ stage }: { stage: StageDef }) {
       <details className="prep-rewards">
         <summary>난이도 해금과 연구 보상</summary>
         <p>이 스테이지에서 처음 이기면 카드 한 장을 얻어요. 다음 난이도에서 이기면 같은 카드의 살아남기 효과가 강해져요.</p>
+          <p>두 모드에서 스테이지를 처음 클리어하면 무상 기금을 받아요. 같은 곳은 난이도를 바꿔도 한 번만 받아요.</p>
         <table>
           <thead><tr><th scope="col">난이도</th><th scope="col">판 노트</th><th scope="col">첫 승리</th><th scope="col">카드 등급</th></tr></thead>
           <tbody>{PREP_ORDER.map((id) => {

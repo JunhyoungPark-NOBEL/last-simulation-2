@@ -19,6 +19,7 @@ import { levelUp, merge, mergeAll, mergeCandidates, planLevel, starUp } from './
 import { autoEquip, setGuardians, setLeader } from './loadout';
 import { claimCollection, collectionStatus, defenseWinSpecs, grantDefenseResult, grantDestroyResult } from './rewards';
 import { charUid, createMeta, findGear } from './state';
+import { premiumOf } from './shopState';
 import { gradeName } from './text';
 import { charView } from './view';
 import type { BoxId, CharId, Cmd, CurrencyId, LeaderId, MetaState, RewardLine, ScientistId } from './types';
@@ -38,7 +39,7 @@ import type { BoxId, CharId, Cmd, CurrencyId, LeaderId, MetaState, RewardLine, S
  *    · 모형 (기본, 빠르다): 레벨마다 '맞춘 시각'의 성장(방어선의 기준점 H5 · H15 · H25 · H40 · 다 키움)과 지금의 여유를 견준다.
  *      여유가 모자라면 거의 지고, 넉넉하면 거의 이긴다. 맞춘 시각은 방어선 balance.ts 의 AIM 과 같다.
  *    · 실제 방어선 (opts.fight): 방어선 봇이 그 강화로 실제 레벨을 돈다 (scripts/curve.ts --sim). 느리지만 이쪽이 기준이다.
- *  - 봇: 보급권은 10회로만, 훈장은 900 이 모이면 10회, 특별 보급권은 바로 연다.
+ *  - 봇: 보급권은 10회로만, 첫 승리 기금은 900이 모이면 10회, 특별 보급권은 바로 연다.
  *    합성할 수 있으면 하고, 별을 올릴 수 있으면 올리고, 전력이 가장 많이 오르는 쪽부터 레벨을 올린다.
  *    수호자는 그 장의 기본 수호자를 가졌으면 그들을, 아니면 자기 몫이 큰 과학자를 내보낸다.
  *    두 번 잇달아 지면 두 판에 한 판은 어려움 · 별 채우기 · 보상이 큰 레벨로 돌리고, 전력이 4% 오르면 막혔던 레벨로 돌아간다.
@@ -91,9 +92,9 @@ export interface CurveRow {
   /** 가진 과학자 (= 내보낼 수 있는 수호자) */
   owned: ScientistId[];
   leader: string;
-  wallet: Record<CurrencyId, number>;
+  wallet: Record<CurrencyId | 'premium', number>;
   /** 그때까지 보상으로 받은 재화 (보급·합성으로 돌려받은 것은 빼고) */
-  earned: Record<CurrencyId, number>;
+  earned: Record<CurrencyId | 'premium', number>;
   /** 보급마다 연 횟수 */
   boxPulls: Record<BoxId, number>;
   /** 장마다 깬 레벨 수 (보통 · 어려움) */
@@ -259,8 +260,8 @@ export function botSpend(s0: MetaState): MetaState {
       s = apply(s, pull(s, nextBox, 10, 'ticket'));
       continue;
     }
-    if (s.wallet.medals >= 900) {
-      s = apply(s, pull(s, nextBox, 10, 'medals'));
+    if (premiumOf(s).total >= BOX[nextBox].alt10.amount) {
+      s = apply(s, pull(s, nextBox, 10, 'premium', undefined, s.stats.runs));
       continue;
     }
     break;
@@ -350,10 +351,10 @@ export function simulate(opts: CurveOptions = {}): CurveRow[] {
   let xRuns = 0;
   const rows: CurveRow[] = [];
   let k = 0;
-  const earned: Record<CurrencyId, number> = { funds: 0, plans: 0, notes: 0, medals: 0, ticket: 0, special: 0 };
+  const earned: Record<CurrencyId | 'premium', number> = { funds: 0, plans: 0, notes: 0, premium: 0, ticket: 0, special: 0 };
   const take = <T extends { rewards: RewardLine[] }>(r: Cmd<T>, from: 'defense' | 'destroy' | 'collection'): void => {
     if (!r.ok) return;
-    for (const l of r.rewards) if (l.kind === 'currency') earned[l.id as CurrencyId] += l.amount;
+    for (const l of r.rewards) if (l.kind === 'currency') earned[l.id as CurrencyId | 'premium'] += l.amount;
     opts.onReward?.(r.rewards, t / 60, from);
     s = r.state;
   };
@@ -534,7 +535,7 @@ function row(
     guardians: gs.map((id) => `${id}★${s.sci[id].stars} Lv${s.sci[id].level}`).join(', '),
     owned: SCIENTIST_IDS.filter((id) => s.sci[id].owned),
     leader: s.leader ? `${s.leader}★${s.ldr[s.leader].stars} Lv${s.ldr[s.leader].level}` : '-',
-    wallet: { ...s.wallet },
+    wallet: { ...s.wallet, premium: premiumOf(s).total },
     boxPulls: { gear: s.boxes.gear.pulls, people: s.boxes.people.pulls, special: s.boxes.special.pulls },
   };
 }

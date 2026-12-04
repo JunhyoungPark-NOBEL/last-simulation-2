@@ -31,7 +31,7 @@ import type { CharId, Cmd, CurrencyId, DefenseResult, DestroyResult, GradeIndex,
  *
  * 살아남기(방어선)가 가장 넉넉하다. 보상은 장(章)이 뒤로 갈수록 커진다.
  *  - 이길 때마다: 연구비 · 설계도 (별이 많을수록, 어려움일수록 많이)
- *  - 레벨마다 한 번: ★1(첫 클리어) · ★2 · ★3 — 보급권·특별 보급권·훈장의 주된 출처 (보급권은 ★1 에만)
+ *  - 난이도를 통틀어 레벨 첫 승리에 기금을 준다. 별과 장 상자에서는 보급권·강화 재료를 받는다.
  *  - 장마다 한 번: 별 상자 셋 (별 1/3 · 2/3 · 전부) — 인물 조각으로 원하는 과학자를 노력으로 얻는다
  * 멸망 설계: 판 보상(등급·준비도 비례) + 스테이지 첫 클리어 + 스테이지 × 준비도 × 등급(C·B·A·S·S′) 한 번씩
  * 도감: 드러낸 취약점 가짓수의 문턱마다 한 번.
@@ -40,7 +40,7 @@ import type { CharId, Cmd, CurrencyId, DefenseResult, DestroyResult, GradeIndex,
  */
 
 export type Spec =
-  | { t: 'cur'; id: CurrencyId; n: number }
+  | { t: 'cur'; id: CurrencyId | 'premium'; n: number }
   | { t: 'gear'; grade: GradeIndex; def?: string }
   | { t: 'char'; id: CharId }
   | { t: 'shard'; id: CharId; n: number };
@@ -49,7 +49,8 @@ export type Spec =
 function realize(s: MetaState, sp: Spec, reason: string, first: boolean, out: RewardLine[]): void {
   if (sp.t === 'cur') {
     if (sp.n <= 0) return;
-    add(s, sp.id, sp.n);
+    if (sp.id === 'premium') s.shop.premium.bonus += sp.n;
+    else add(s, sp.id, sp.n);
     const c = CURRENCY[sp.id];
     out.push({ kind: 'currency', id: sp.id, amount: sp.n, name: c.name, icon: c.icon, reason, ...(first ? { first } : {}) });
     return;
@@ -150,10 +151,9 @@ export function mergeSpecs(specs: Spec[]): Spec[] {
 
 /**
  * 레벨의 별 보상 (k = 1 이 첫 클리어).
- *  ★1: 훈장 + 보급권. 어려움의 보급권은 hardTicket[장 − 1]개라 1·2장은 0 이고, 어려움 5·10번째 레벨은 보급권 대신 특별 보급권 1.
- *      5번째 레벨은 장비 하나, 마지막 레벨은 특별 보급권과 훈장을 더 준다.
+ *  ★1: 보급권 및 장 중간·마지막 추가 보상. 첫 승리 기금은 난이도 공통 기록으로 따로 계산한다.
  *  ★2: 연구비 · 설계도 (어려움 ×1.6)
- *  ★3: 훈장 (양은 data.ts 의 DEF_STAR)
+ *  ★3: 장에 따라 늘어나는 연구비와 설계도
  */
 export function defenseStarSpecs(levelId: string, c: number, i: number, k: number, hard: boolean, chapterLevels = 10): Spec[] {
   const mc = chapterMult(c);
@@ -161,7 +161,7 @@ export function defenseStarSpecs(levelId: string, c: number, i: number, k: numbe
   const mid = i === Math.ceil(chapterLevels / 2);
   if (k === 1) {
     const f = DEF_STAR.first;
-    const out: Spec[] = [{ t: 'cur', id: 'medals', n: f.medals + f.perChapter * c }];
+    const out: Spec[] = [];
     const ticket = hard ? (f.hardTicket[Math.min(c, f.hardTicket.length) - 1] ?? 0) : f.ticket;
     if (hard && (mid || boss)) out.push({ t: 'cur', id: 'special', n: 1 });
     else if (ticket > 0) out.push({ t: 'cur', id: 'ticket', n: ticket });
@@ -172,10 +172,7 @@ export function defenseStarSpecs(levelId: string, c: number, i: number, k: numbe
       if (x?.shards) out.push({ t: 'shard', id: x.shards[0], n: x.shards[1] });
     }
     if (mid) out.push({ t: 'gear', grade: hard ? 3 : 2 });
-    if (boss) {
-      out.push({ t: 'cur', id: 'special', n: 1 });
-      out.push({ t: 'cur', id: 'medals', n: DEF_STAR.bossMedals * c });
-    }
+    if (boss) out.push({ t: 'cur', id: 'special', n: 1 });
     return mergeSpecs(out);
   }
   if (k === 2) {
@@ -185,10 +182,20 @@ export function defenseStarSpecs(levelId: string, c: number, i: number, k: numbe
       { t: 'cur', id: 'plans', n: Math.round(DEF_STAR.second.plans * mc * hk) },
     ];
   }
-  const th = DEF_STAR.third;
-  const out: Spec[] = [{ t: 'cur', id: 'medals', n: th.medals + th.perChapter * c }];
-  if (th.ticket > 0) out.push({ t: 'cur', id: 'ticket', n: th.ticket });
-  return out;
+  const third = DEF_STAR.third[clampInt(c, 1, DEF_STAR.third.length, 1) - 1];
+  return [{ t: 'cur', id: 'funds', n: third.funds }, { t: 'cur', id: 'plans', n: third.plans }];
+}
+
+function firstDefensePremium(s: MetaState, levelId: string): Spec[] {
+  const stage = /^c([1-4])-(0[1-9]|10)$/.exec(levelId);
+  if (!stage) return [];
+  for (const mode of ['n', 'h']) {
+    const key = `${mode}:${levelId}`;
+    if (s.stars[key]?.s > 0 || s.claimed[`def:${key}:s1`]) return [];
+  }
+  const chapter = Number(stage[1]);
+  const boss = stage[2] === '10';
+  return [{ t: 'cur', id: 'premium', n: DEF_STAR.first.premium + chapter * (DEF_STAR.first.perChapter + (boss ? DEF_STAR.bossPremium : 0)) }];
 }
 
 /** 장의 별 상자 (t = 1, 2, 3). 어려움은 특별 보급권과 더 많은 인물 조각을 준다 */
@@ -197,11 +204,11 @@ export function chapterChestSpecs(c: number, t: number, hard: boolean): Spec[] {
   if (!hard) {
     if (t === 1) return [{ t: 'cur', id: 'ticket', n: 3 }];
     if (t === 2) return [{ t: 'cur', id: 'special', n: 1 }, { t: 'shard', id: who.A, n: 10 }];
-    return [{ t: 'cur', id: 'special', n: 1 }, { t: 'shard', id: who.B, n: 10 }, { t: 'cur', id: 'medals', n: 150 }];
+    return [{ t: 'cur', id: 'special', n: 1 }, { t: 'shard', id: who.B, n: 10 }, { t: 'cur', id: 'plans', n: 30 }];
   }
   if (t === 1) return [{ t: 'cur', id: 'special', n: 1 }, { t: 'shard', id: who.A, n: 20 }];
   if (t === 2) return [{ t: 'cur', id: 'special', n: 1 }, { t: 'shard', id: who.B, n: 20 }];
-  return [{ t: 'cur', id: 'special', n: 2 }, { t: 'shard', id: who.L, n: 20 }, { t: 'cur', id: 'medals', n: 150 }];
+  return [{ t: 'cur', id: 'special', n: 2 }, { t: 'shard', id: who.L, n: 20 }, { t: 'cur', id: 'plans', n: 30 }];
 }
 
 /** 장 별 상자의 이유 줄 (미리 보기와 받을 때 같은 말) */
@@ -249,6 +256,7 @@ export function grantDefenseResult(state: MetaState, r: DefenseResult): Cmd<Defe
   const prog = typeof r.progress === 'number' && Number.isFinite(r.progress) ? Math.min(1, Math.max(0, r.progress)) : 0;
   if (win) {
     for (const sp of defenseWinSpecs(c, i, stars, hard)) realize(s, sp, '승리 보상', false, out);
+    for (const sp of firstDefensePremium(s, r.levelId)) realize(s, sp, '첫 클리어', true, out);
   } else {
     const full = DEF_REWARD.funds * chapterMult(c) * (1 + DEF_REWARD.idx * (i - 1)) * (hard ? DEF_REWARD.hard : 1);
     realize(s, { t: 'cur', id: 'funds', n: Math.max(DEF_REWARD.lossMin, round10(full * DEF_REWARD.loss * prog)) }, '참가 보상', false, out);
@@ -314,7 +322,8 @@ export function defenseRewardPreview(
       return {
         k,
         claimed: !!s.claimed[`def:${key}:s${k}`],
-        rewards: defenseStarSpecs(q.levelId, q.chapter, q.index, k, q.hard, lv).map((sp) => specLine(sp, reason, true)),
+        rewards: [...(k === 1 ? firstDefensePremium(s, q.levelId) : []),
+          ...defenseStarSpecs(q.levelId, q.chapter, q.index, k, q.hard, lv)].map((sp) => specLine(sp, reason, true)),
       };
     }),
     win: defenseWinSpecs(q.chapter, q.index, 3, q.hard).map((sp) => specLine(sp, '승리 보상', false)),
@@ -378,6 +387,9 @@ export function grantDestroyResult(state: MetaState, r: DestroyResult): Cmd<{ re
     s.claimed[fk] = 1;
     firstClear = true;
     realize(s, { t: 'cur', id: 'ticket', n: 2 }, '첫 클리어', true, out);
+    if (/^(bio|ai|war)-[1-6]$/.test(r.stageId)) {
+      realize(s, { t: 'cur', id: 'premium', n: 20 + 10 * stageOrder(r.stageId) }, '첫 클리어', true, out);
+    }
   }
   const clearKey = `des:${r.stageId}:${r.prep}:clear`;
   const days = clampInt(r.elapsedDays, 0, 1800, 0);

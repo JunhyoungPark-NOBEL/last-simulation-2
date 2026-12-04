@@ -1,16 +1,16 @@
-import { BOX, CURRENCY } from './data';
+import { CURRENCY } from './data';
 import { pull, pullCost } from './gacha';
 import type { PullOk } from './gacha';
 import type { Rand } from './rng';
 import { CASH_PRODUCTS, PREMIUM_ITEMS } from './shopCatalog';
 import type { Grant, PremiumItem } from './shopCatalog';
-import { isShopDay } from './shopState';
+import { addLog, debitPremium, isShopDay, premiumOf } from './shopState';
 import { add, clone, fail } from './state';
 import { num, REASON } from './text';
-import type { BoxId, Cmd, MetaState, RewardLine, ShopLog } from './types';
+import type { BoxId, Cmd, MetaState, RewardLine } from './types';
 
 export * from './shopCatalog';
-export { markUnlocks, seenShop } from './shopState';
+export { markUnlocks, seenShop, premiumOf } from './shopState';
 
 export interface PaidRecord {
   token: string;
@@ -18,17 +18,6 @@ export interface PaidRecord {
   mode: 'test' | 'play';
   time: number;
   orderId?: string;
-}
-
-export function premiumOf(s: MetaState) {
-  const { test, bonus, paid } = s.shop.premium;
-  return { test, bonus, paid, total: test + bonus + paid };
-}
-
-function addLog(s: MetaState, entry: Omit<ShopLog, 'no'>, orderId?: string): void {
-  const no = entry.mode === 'test' ? `TEST-${String(s.shop.nextTest++).padStart(6, '0')}` : orderId || '—';
-  s.shop.log.push({ ...entry, no });
-  if (s.shop.log.length > 100) s.shop.log.shift();
 }
 
 function rewardsFrom(grants: Grant[], reason: string): RewardLine[] {
@@ -78,27 +67,23 @@ function remainingToday(s: MetaState, item: PremiumItem, day: string) {
   return Math.max(0, item.perDay - (day === s.shop.day ? s.shop.today[item.id] ?? 0 : 0));
 }
 
-/** 한 번에 모든 값을 확인하고 사본에만 적용한다. 보급 화면에서는 부족한 낱장 여러 장을 함께 산다. */
-function buyItem(state: MetaState, item: PremiumItem, quantity: number, day: string, now: number): Cmd<{ rewards: RewardLine[]; spent: number }> {
+export function buyWithPremium(state: MetaState, id: PremiumItem['id'], day: string, now: number): Cmd<{ rewards: RewardLine[]; spent: number }> {
+  const item = PREMIUM_ITEMS.find(p => p.id === id);
+  if (!item) return fail('NOT_FOUND', REASON.noProduct);
   if (!isShopDay(day) || !Number.isSafeInteger(now) || now < 0) return fail('BAD_INPUT', '기기 날짜를 확인해 주세요.');
-  if (remainingToday(state, item, day) < quantity) return fail('MAXED', REASON.dailyLimit);
-  const spent = item.price * quantity;
+  if (remainingToday(state, item, day) < 1) return fail('MAXED', REASON.dailyLimit);
+  const spent = item.price;
   const lack = spent - premiumOf(state).total;
   if (lack > 0) return fail('NO_FUNDS', `기금이 ${num(lack)} 모자랍니다.`);
   const s = clone(state);
   const mode = s.shop.premium.test > 0 ? 'test' : 'play';
-  let left = spent;
-  for (const bucket of ['test', 'bonus', 'paid'] as const) {
-    const use = Math.min(left, s.shop.premium[bucket]);
-    s.shop.premium[bucket] -= use;
-    left -= use;
-  }
+  debitPremium(s, spent);
   if (s.shop.day !== day) {
     s.shop.day = day;
     s.shop.today = {};
   }
-  if (item.perDay) s.shop.today[item.id] = (s.shop.today[item.id] ?? 0) + quantity;
-  const grants = item.grants.map(({ id, amount }) => ({ id, amount: quantity * amount }));
+  if (item.perDay) s.shop.today[item.id] = (s.shop.today[item.id] ?? 0) + 1;
+  const grants = item.grants.map(({ id, amount }) => ({ id, amount }));
   for (const grant of grants) {
     if (grant.id !== 'premium') add(s, grant.id, grant.amount);
   }
@@ -106,37 +91,16 @@ function buyItem(state: MetaState, item: PremiumItem, quantity: number, day: str
   return { ok: true, state: s, rewards: rewardsFrom(grants, '기금 사용'), spent };
 }
 
-export function buyWithPremium(s: MetaState, id: PremiumItem['id'], day: string, now: number) {
-  const item = PREMIUM_ITEMS.find(p => p.id === id);
-  return item ? buyItem(s, item, 1, day, now) : fail('NOT_FOUND', REASON.noProduct);
-}
-
-/** 보급권 또는 훈장만으로 열릴 때는 기금을 쓸 필요가 없다. */
-function ticketPurchase(currency: 'ticket' | 'special', bought: number) {
-  const size = bought === 10 ? 10 : 1;
-  const item = PREMIUM_ITEMS.find(p => p.id === `${currency}_${size}`)!;
-  return { item, quantity: bought / size };
-}
-
+/** 소지한 보급권은 기금 결제 금액에 영향을 주지 않는다. */
 export function premiumPullQuote(s: MetaState, box: BoxId, n: 1 | 10) {
-  const currency: 'special' | 'ticket' = box === 'special' ? 'special' : 'ticket';
-  const { cost } = pullCost(s, box, n);
-  const bought = cost.amount > s.wallet[cost.currency] ? n - s.wallet[currency] : 0;
-  const { item, quantity } = ticketPurchase(currency, bought);
-  const spent = item.price * quantity;
-  return { currency, bought, spent, shortage: Math.max(0, spent - premiumOf(s).total) };
+  const spent = pullCost(s, box, n, 'premium').cost.amount;
+  return { currency: 'premium' as const, spent, shortage: Math.max(0, spent - premiumOf(s).total) };
 }
 
-export function pullWithPremium(s: MetaState, box: BoxId, n: 1 | 10, day: string, now: number, rand?: Rand): Cmd<PullOk & { bought: number; spent: number }> {
-  if (!Object.hasOwn(BOX, box)) return fail('BAD_INPUT', REASON.badBox);
-  if (n !== 1 && n !== 10) return fail('BAD_INPUT', REASON.badCount);
-  const { currency, bought, spent } = premiumPullQuote(s, box, n);
-  if (!bought) return fail('RULE', REASON.noTicketShortage);
-  const { item, quantity } = ticketPurchase(currency, bought);
-  const purchase = buyItem(s, item, quantity, day, now);
-  if (!purchase.ok) return purchase;
-  const opened = pull(purchase.state, box, n, 'ticket', rand);
-  return opened.ok ? { ...opened, bought, spent } : opened;
+export function pullWithPremium(s: MetaState, box: BoxId, n: 1 | 10, day: string, now: number, rand?: Rand): Cmd<PullOk & { spent: number }> {
+  if (!isShopDay(day) || !Number.isSafeInteger(now) || now < 0) return fail('BAD_INPUT', '기기 날짜를 확인해 주세요.');
+  const opened = pull(s, box, n, 'premium', rand, now);
+  return opened.ok ? { ...opened, spent: opened.paid.amount } : opened;
 }
 
 export function shopView(s: MetaState, day: string) {

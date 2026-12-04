@@ -44,7 +44,7 @@ export type LeaderEffectRef =
   | 'rally'
   | 'aiAudit'
   | 'relief';
-export type CurrencyId = 'funds' | 'plans' | 'notes' | 'medals' | 'ticket' | 'special';
+export type CurrencyId = 'funds' | 'plans' | 'notes' | 'ticket' | 'special';
 export type BoxId = 'gear' | 'people' | 'special';
 
 /** 물건 그림 (화면이 SVG 로 그린다). 16개로 고정 */
@@ -181,8 +181,8 @@ export interface CurrencyDef {
   wallet: boolean;
 }
 
-export interface Cost {
-  currency: CurrencyId;
+export interface Cost<C extends CurrencyId | 'premium' = CurrencyId> {
+  currency: C;
   amount: number;
 }
 
@@ -203,9 +203,9 @@ export interface BoxDef {
   blurb: string;
   cost1: Cost;
   cost10: Cost;
-  /** 보급권이 없을 때 훈장으로 */
-  alt1: Cost;
-  alt10: Cost;
+  /** 기금으로 직접 열 때의 가격 */
+  alt1: Cost<'premium'>;
+  alt10: Cost<'premium'>;
   rows: OddsRow[];
   /** 10회 보급이면 이 등급 이상이 하나는 꼭 나온다 */
   guarantee10Grade: GradeIndex;
@@ -277,6 +277,7 @@ export interface ShopState {
   today: Record<string, number>;
   log: ShopLog[];
   nextTest: number;
+  nextSpend: number;
   unlocked: string[];
   fresh: string[];
   account: string;
@@ -339,8 +340,8 @@ export type Cmd<T = object> = ({ ok: true; state: MetaState } & T) | Fail;
 
 // ───────── 화면용 자료 ─────────
 
-export interface CostLine {
-  currency: CurrencyId;
+export interface CostLine<C extends CurrencyId | 'premium' = CurrencyId> {
+  currency: C;
   name: string;
   icon: CurrencyIcon;
   need: number;

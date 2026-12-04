@@ -79,7 +79,7 @@ import { modText } from './text';
 const fresh = (seed = 1): MetaState => createMeta(seed);
 const rich = (seed = 1): MetaState => {
   const s = fresh(seed);
-  s.wallet = { funds: 10_000_000, plans: 100_000, notes: 100_000, medals: 100_000, ticket: 10_000, special: 10_000 };
+  s.wallet = { funds: 10_000_000, plans: 100_000, notes: 100_000, ticket: 10_000, special: 10_000 };
   return s;
 };
 const ok = <T extends { ok: boolean }>(r: T): Extract<T, { ok: true }> => {
@@ -340,15 +340,15 @@ describe('천장', () => {
 // ───────── 보급 ─────────
 
 describe('보급', () => {
-  it('보급권이 없으면 훈장으로, 둘 다 없으면 보급권이 모자라다고 말한다', () => {
+  it('선택한 보급권과 기금은 각기 해당 잔액에서 차감한다', () => {
     const s = fresh();
     const r = pull(s, 'gear', 1);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.reason).toMatch(/보급권이 1 모자랍니다/);
-    expect(r.ok || pull(s, 'gear', 1, 'medals').ok).toBe(false);
-    s.wallet.medals = 100;
-    const r2 = ok(pull(s, 'gear', 1));
-    expect(r2.paid).toEqual({ currency: 'medals', amount: 100 });
+    expect(r.ok || pull(s, 'gear', 1, 'premium').ok).toBe(false);
+    s.shop.premium.bonus = 100;
+    const r2 = ok(pull(s, 'gear', 1, 'premium'));
+    expect(r2.paid).toEqual({ currency: 'premium', amount: 100 });
     s.wallet.ticket = 1;
     expect(ok(pull(s, 'gear', 1)).paid).toEqual({ currency: 'ticket', amount: 1 });
   });
@@ -745,6 +745,25 @@ describe('플레이어 레벨', () => {
 });
 
 describe('보상: 방어선', () => {
+  it('한 스테이지의 최초 승리 한 번만 무료 기금을 준다. 별·장 상자·난이도 변경·과거 기록에서는 재지급하지 않는다', () => {
+    for (const hard of [true, false]) {
+      const loss = ok(grantDefenseResult(fresh(), lv('c4-10', 0, { hard, win: false })));
+      expect(loss.state.shop.premium.bonus).toBe(0);
+      const first = ok(grantDefenseResult(loss.state, lv('c4-10', 1, { hard })));
+      expect(first.rewards.find(r => r.id === 'premium')).toMatchObject({ amount: 260, first: true });
+      const later = ok(grantDefenseResult(first.state, lv('c4-10', 3, { hard: !hard })));
+      expect(later.state.shop.premium.bonus).toBe(260);
+      expect(defenseRewardPreview(later.state, lv('c4-10', 3)).stars.flatMap(s => s.rewards).some(r => r.id === 'premium')).toBe(false);
+    }
+    const old = fresh();
+    old.claimed['def:h:c1-01:s1'] = 1;
+    expect(ok(grantDefenseResult(loadMeta({ ...old, v: 1 }), lv('c1-01', 3))).state.shop.premium.bonus).toBe(0);
+    const stage = { stageId: 'war-2', band: 'S' as const, prep: 'current' as const, cleared: true };
+    const win = ok(grantDestroyResult(fresh(), stage));
+    expect(win.state.shop.premium.bonus).toBe(40);
+    expect(ok(grantDestroyResult(win.state, { ...stage, prep: 'fortress' })).state.shop.premium.bonus).toBe(40);
+    expect(ok(grantDestroyResult(fresh(), { ...stage, cleared: false })).state.shop.premium.bonus).toBe(0);
+  });
   it('승리와 별 보상은 연구비와 설계도를 주고 노트는 주지 않는다', () => {
     for (const hard of [false, true]) {
       const won = ok(grantDefenseResult(fresh(), lv('c1-01', 3, { hard })));
@@ -861,7 +880,7 @@ describe('보상: 멸망 설계 · 도감 · 모음', () => {
     const s = fresh();
     s.claimed['des:bio-6:fortress:B'] = 1;
     const result = ok(grantDestroyResult(s, { stageId: 'bio-6', prep: 'fortress', band: 'SP', cleared: true, found: 100 }));
-    expect(result.rewards.every((r) => ['playerXp', 'notes', 'ticket', 'special'].includes(r.id))).toBe(true);
+    expect(result.rewards.every((r) => ['playerXp', 'notes', 'ticket', 'special', 'premium'].includes(r.id))).toBe(true);
     expect(result.rewards.find((r) => r.reason === '판 보상')).toMatchObject({ id: 'notes', amount: 20 });
     expect(result.rewards.find((r) => r.reason === '첫 클리어')).toMatchObject({ id: 'ticket', amount: 2 });
     expect(result.rewards.some((r) => r.reason === 'B 등급 달성')).toBe(false);
@@ -926,7 +945,7 @@ describe('화면용 자료', () => {
     expect(lo.slots).toHaveLength(6);
     expect(lo.power).toBe(powerScore(s));
     expect(boxesView(s)).toHaveLength(3);
-    expect(wallet(s).map((w) => w.id)).toEqual(['funds', 'plans', 'notes', 'medals', 'ticket', 'special']);
+    expect(wallet(s).map((w) => w.id)).toEqual(['funds', 'plans', 'notes', 'ticket', 'special']);
     expect(alerts(s).open.length).toBe(3);
   });
 

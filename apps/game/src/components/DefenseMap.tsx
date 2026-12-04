@@ -4,7 +4,7 @@ import { geoCircle, geoGraticule10, geoOrthographic, geoPath } from 'd3-geo';
 import { feature } from 'topojson-client';
 import landTopo from 'world-atlas/land-110m.json';
 import { COMBAT_UPGRADES, ENEMIES, FACILITY_IDS, HUD_TEXT, LEVEL, TUNE, alphaOf, domeMaxOf, enemyViews, forecast, guardianViews, levelMapView, siteViews, stepCost } from '@lr/defense';
-import type { DefEvent, DefWorld, EnemyId, FacilityId, GuardianId, LeaderEffectId, ThreatFamily } from '@lr/defense';
+import type { CombatUpgradeId, DefEvent, DefWorld, EnemyId, FacilityId, GuardianId, LeaderEffectId, ThreatFamily } from '@lr/defense';
 import { D, onDefEvent, setDefDraw } from '../defenseRun';
 import { Settings } from '../settings';
 import type { Theme } from '../settings';
@@ -33,6 +33,7 @@ import {
   shotStyle,
 } from './battleFx';
 import type { DomeStyle, FxColor, FxStyle, ShotStyle, Skin } from './battleFx';
+import { FACILITY_UPGRADE, FIELD_INSTALL_MS, drawFieldInstall, drawFieldRank, fieldTint } from './fieldUpgradeFx';
 import { Icon } from './Icons';
 
 /*
@@ -202,6 +203,13 @@ interface Pt {
   y: number;
 }
 
+type FieldAnchor = { at: 'site'; index: number; site: number } | { at: 'city' | 'source' | 'guardian' | 'enemy'; index: number };
+
+function bonusTarget(id: CombatUpgradeId, kind: EnemyId, big: boolean): boolean {
+  if (id === 'heavy') return big;
+  return id === 'interceptor' && (ENEMIES[kind].traits.includes('split') || kind === 'bot' || kind === 'drone');
+}
+
 /** 지도 상자 기준 네모 (px) */
 export interface MapBox {
   x: number;
@@ -365,6 +373,8 @@ interface Beam {
   /** 탄 색 (구급차는 번갈아) · 광역이면 맞는 곳의 반지름 (px) */
   col: FxColor;
   splash: number;
+  boosted: boolean;
+  targetBonus: CombatUpgradeId | null;
 }
 
 /** 지도 전체에 걸리는 큰 연출 (지도자 능력 · 웨이브 시작의 지휘 장비 · 수호자 기술) */
@@ -389,7 +399,7 @@ interface Floater {
   t0: number;
   x: number;
   y: number;
-  text: string;
+  xp: number;
 }
 
 const BEAM_N = 40;
@@ -562,12 +572,14 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     let minCost = Infinity;
 
     // 효과
-    const beams: Beam[] = Array.from({ length: BEAM_N }, () => ({ t0: -1e9, x0: 0, y0: 0, x1: 0, y1: 0, col: 'teal' as FxColor, splash: 0 }));
+    const beams: Beam[] = Array.from({ length: BEAM_N }, () => ({ t0: -1e9, x0: 0, y0: 0, x1: 0, y1: 0, col: 'teal' as FxColor, splash: 0, boosted: false, targetBonus: null }));
     const rings: Ring[] = Array.from({ length: RING_N }, () => ({ t0: -1e9, life: 1, x: 0, y: 0, r0: 0, r1: 0, kind: 0 as const }));
-    const floats: Floater[] = Array.from({ length: FLOAT_N }, () => ({ t0: -1e9, x: 0, y: 0, text: '' }));
+    const floats: Floater[] = Array.from({ length: FLOAT_N }, () => ({ t0: -1e9, x: 0, y: 0, xp: 0 }));
     let bi = 0;
     let ri = 0;
     let fi = 0;
+    const fieldUpgrades = new Set<CombatUpgradeId>();
+    let fieldInstall: { id: CombatUpgradeId; time: number; anchors: FieldAnchor[] } | null = null;
     let leakT = -1e9;
     let nowMs = performance.now();
 
@@ -1191,6 +1203,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       for (const f of floats) f.t0 = -1e9;
       for (const b of bigs) b.t0 = -1e9;
       parts.clear();
+      fieldUpgrades.clear();
+      for (const id of w.combat.picked) fieldUpgrades.add(id);
+      fieldInstall = null;
       leakT = -1e9;
       edgeT = -1e9;
       skin = readSkin();
@@ -1243,6 +1258,63 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     /** 지킬 권역들의 화면 위치 */
     const targetsXY = (): Pt[] => (geo ? regXY.filter((_, k) => geo!.regions[k]?.target) : []);
 
+    const fieldPoint = (anchor: FieldAnchor): Pt | undefined => {
+      switch (anchor.at) {
+        case 'site': return siteXY[anchor.index]?.[anchor.site];
+        case 'city': return regXY[anchor.index];
+        case 'source': return srcXY[anchor.index];
+        case 'guardian': {
+          const g = guards[anchor.index];
+          return g && !g.away ? { x: g.x1, y: g.y1 } : undefined;
+        }
+        case 'enemy': {
+          const m = byUid.get(anchor.index);
+          return m?.vis ? { x: m.x1, y: m.y1 } : undefined;
+        }
+      }
+    };
+
+    const beginFieldInstall = (id: CombatUpgradeId, now: number): void => {
+      fieldUpgrades.add(id);
+      if (!world || !geo) return;
+      // Collected XP is already reflected in the new level. Keep its floating text off the installation cue.
+      for (const f of floats) f.t0 = -1e9;
+      const anchors: FieldAnchor[] = [];
+      const kind = COMBAT_UPGRADES[id].facility;
+      if (kind || id === 'insulation' || id === 'procurement') {
+        world.regions.forEach((r, k) => r.sites.forEach((f, j) => {
+          const affected = kind ? f?.kind === kind : id === 'insulation' ? !!f : !f || f.level < 3;
+          if (affected) anchors.push({ at: 'site', index: k, site: j });
+        }));
+      } else if (id === 'recharge' || id === 'repair') {
+        geo.regions.forEach((r, k) => { if (r.target) anchors.push({ at: 'city', index: k }); });
+      } else if (id === 'coordination') {
+        guards.forEach((g, k) => { if (!g.away) anchors.push({ at: 'guardian', index: k }); });
+      } else if (id === 'interceptor' || id === 'heavy') {
+        for (const m of live) if (m.vis && bonusTarget(id, m.kind, m.big)) anchors.push({ at: 'enemy', index: m.uid });
+        if (anchors.length === 0) {
+          // A future upgrade should point to the next matching wave's real source, even between waves.
+          const routes = new Set<number>();
+          const matches = (kind: EnemyId) => bonusTarget(id, kind, ENEMIES[kind].traits.includes('big'));
+          for (const e of world.waves.queue) if (matches(e.kind)) routes.add(e.route);
+          for (const wave of LEVEL[world.cfg.level].waves.slice(world.waves.started)) {
+            if (routes.size) break;
+            for (const [enemy, , route] of wave.g) if (matches(enemy)) routes.add(route);
+          }
+          const sources = new Set(Array.from(routes, r => geo!.routes[r].src));
+          for (const src of sources) anchors.push({ at: 'source', index: src });
+        }
+      }
+      // In a crowded chapter, show one emblem and at most two secondary installation cues.
+      const cx = area.x + area.w / 2, cy = area.y + area.h / 2;
+      const distance = (anchor: FieldAnchor) => {
+        const p = fieldPoint(anchor);
+        return p ? Math.hypot(p.x - cx, p.y - cy) : Infinity;
+      };
+      anchors.sort((a, b) => distance(a) - distance(b));
+      fieldInstall = { id, time: now, anchors: anchors.slice(0, 3) };
+    };
+
     // 사건은 그리기 바로 앞에 꺼내지므로 지난 프레임의 시각을 쓴다
     const onEvent = (e: DefEvent): void => {
       if (!geo) return;
@@ -1263,11 +1335,15 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           // 맞는 순간(탄이 닿을 때): 하얗게 번쩍 + 불티. 등급이 높으면 불티가 늘고 고리가 하나 더
           const fly = shot === 'beam' ? 0 : SHOT_FLY;
           const m = byUid.get(e.uid);
+          b.boosted = fieldUpgrades.has('firepower');
+          b.targetBonus = m && fieldUpgrades.has('heavy') && m.big ? 'heavy'
+            : m && fieldUpgrades.has('interceptor') && bonusTarget('interceptor', m.kind, m.big) ? 'interceptor' : null;
           if (m) m.hitT = now + fly;
           const tier = skin.respond?.tier ?? 0;
           const a = Math.atan2(P.y - s.y, P.x - s.x);
           parts.burst(now + fly, P_SPARK, b.col, P.x, P.y, 2 + tier, 80, 260, 1.3, 0.5, a, 1.7, 5);
           if (tier >= 2) parts.spawn(now + fly, P_RING, b.col, P.x, P.y, 0, 0, 320, 3, 13);
+          if (b.boosted) parts.burst(now + fly, P_SPARK, 'orange', P.x, P.y, 3, 90, 240, 1.7, 0.7, a, 1.1, 4);
           if (b.splash > 0) ring(P.x, P.y, 4, b.splash, 420, 0);
           break;
         }
@@ -1288,12 +1364,17 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             parts.spawn(now, P_GLOW, col, P.x, P.y, 0, 0, 280, large ? 17 : 10, 3);
           }
           if (e.xp > 0 && !still) {
-            const f = floats[fi];
-            fi = (fi + 1) % FLOAT_N;
-            f.t0 = now;
-            f.x = P.x;
-            f.y = P.y - 8;
-            f.text = xpText(e.xp);
+            const y = P.y - 8;
+            const group = floats.find(f => now - f.t0 < 140 && (f.x - P.x) ** 2 + (f.y - y) ** 2 < 24 ** 2);
+            if (group) group.xp += e.xp;
+            else {
+              const f = floats[fi];
+              fi = (fi + 1) % FLOAT_N;
+              f.t0 = now;
+              f.x = P.x;
+              f.y = y;
+              f.xp = e.xp;
+            }
           }
           break;
         }
@@ -1365,6 +1446,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           if (s) {
             ring(s.x, s.y, 8, 26, 600, 3);
             parts.burst(now, P_SQUARE, 'ai', s.x, s.y, 5, 60, 420, 1.4, 0.5);
+            if (fieldUpgrades.has('insulation')) parts.spawn(now + 120, P_RING, 'purple', s.x, s.y, 0, 0, 380, 18, 8);
           }
           break;
         }
@@ -1374,20 +1456,13 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           if (s) {
             ring(s.x, s.y, 10, 34, 520, 1);
             parts.burst(now, P_STAR, e.type === 'upgrade' ? 'gold' : 'teal', s.x, s.y, e.type === 'upgrade' ? 8 : 5, 62, 620, 3.2, 0.8, 0, Math.PI * 2, 3);
+            if (fieldUpgrades.has('procurement')) parts.spawn(now, P_COIN, 'gold', s.x + 11, s.y + 5, 0, -24, 520, 3.5, 2);
           }
           rangeAt = -1e9;
           break;
         }
         case 'combatUpgrade': {
-          const kind = COMBAT_UPGRADES[e.upgrade].facility;
-          if (!still && kind) {
-            world?.regions.forEach((region, k) => region.sites.forEach((facility, j) => {
-              const point = siteXY[k]?.[j];
-              if (point && facility?.kind === kind) ring(point.x, point.y, 12, 33, 540, 1);
-            }));
-          } else if (!still && (e.upgrade === 'recharge' || e.upgrade === 'repair')) {
-            for (const point of targetsXY()) ring(point.x, point.y, 13, 41, 600, 1);
-          }
+          beginFieldInstall(e.upgrade, performance.now());
           rangeAt = -1e9;
           break;
         }
@@ -1446,6 +1521,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
               const s0 = siteXY[k]?.[j];
               if (!f || f.kind !== 'recover' || !s0) return;
               parts.burst(now, P_COIN, 'gold', s0.x, s0.y - 6, 4, 45, 950, 3, 2.4, -Math.PI / 2, 1.2, 1.4, 30);
+              if (fieldUpgrades.has('relief')) parts.spawn(now + 180, P_COIN, 'gold', s0.x + 5, s0.y - 7, 5, -26, 690, 6, 3);
               if (f.level >= 2) parts.spawn(now + 160, P_PLUS, 'green', s0.x, s0.y - 10, 0, -26, 900, 4, 2.4);
             }),
           );
@@ -1707,6 +1783,16 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         const a0 = -Math.PI / 2 - span / 2;
         c.lineCap = 'round';
         c.globalAlpha = 1;
+        if (fieldUpgrades.has('recharge')) {
+          // Parallel blue contact strips stay visible while the charge segments above show actual capacity.
+          c.strokeStyle = fieldTint('recharge', FX);
+          c.lineWidth = 2;
+          c.beginPath();
+          c.arc(x, y, r + 2, -0.42, 0.42);
+          c.moveTo(x + Math.cos(Math.PI - 0.42) * (r + 2), y + Math.sin(Math.PI - 0.42) * (r + 2));
+          c.arc(x, y, r + 2, Math.PI - 0.42, Math.PI + 0.42);
+          c.stroke();
+        }
         for (let q = 0; q < max; q++) {
           const s0 = a0 + q * (seg + gap);
           c.lineWidth = 4.2;
@@ -1796,6 +1882,15 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             const tru = siteTru[k]?.[j] ?? ic;
             const deg = facRange.get(k * 4 + j) ?? 0;
             const R = deg > 0 ? Math.max(16, cam.R * Math.sin(deg * RAD)) : 40;
+            const site = geo!.regions[k].sites[j];
+            const sweep = (ph % 3.4) / 0.8;
+            if (fieldUpgrades.has('radar') && deg > 0 && sweep < 1 && auraPath(c, site.lat, site.lon, deg * (0.76 + 0.24 * sweep))) {
+              c.globalAlpha = 0.65 * (1 - sweep);
+              c.strokeStyle = fieldTint('radar', FX);
+              c.lineWidth = 1.7;
+              c.stroke();
+              c.globalAlpha = 1;
+            }
             switch (det) {
               case 'thermalCam': {
                 // 회전 부채꼴 훑기 (주황, 희귀 이상이면 보라 꼬리)
@@ -2045,6 +2140,19 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         if (age < 0 || age >= BEAM_LIFE) continue;
         const ci = colorIndex(b.col);
         const fly = shot === 'beam' ? 0 : SHOT_FLY;
+        if (b.boosted && age < 125) {
+          // An orange ignition streak travels along the existing shot without suggesting a second hit.
+          const u = still ? 0.25 : age / 125;
+          const start = Math.max(0, u - 0.20);
+          c.strokeStyle = fieldTint('firepower', FX);
+          c.globalAlpha = 0.9 * (1 - age / 125);
+          c.lineWidth = 3.8;
+          c.beginPath();
+          c.moveTo(b.x0 + (b.x1 - b.x0) * start, b.y0 + (b.y1 - b.y0) * start);
+          c.lineTo(b.x0 + (b.x1 - b.x0) * u, b.y0 + (b.y1 - b.y0) * u);
+          c.stroke();
+          c.globalAlpha = 1;
+        }
         if (age < fly) {
           const u = age / fly;
           const hx = b.x0 + (b.x1 - b.x0) * u;
@@ -2140,6 +2248,17 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           c.beginPath();
           c.arc(b.x1, b.y1, 2 + k * 6, 0, TAU);
           c.stroke();
+          if (b.targetBonus) {
+            c.strokeStyle = fieldTint(b.targetBonus, FX);
+            c.lineWidth = 2;
+            const r = still ? 10 : 8 + 5 * k;
+            for (let i = 0; i < 4; i++) {
+              const a = (i + 0.5) * TAU / 4;
+              c.beginPath();
+              c.arc(b.x1, b.y1, r, a - 0.3, a + 0.3);
+              c.stroke();
+            }
+          }
         }
         c.globalAlpha = 1;
       }
@@ -2713,6 +2832,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             c.strokeStyle = stun ? S.ink30 : f.level === 3 ? S.gold : S.hum;
             c.stroke();
             glyph(p.fac[f.kind], x, y, 15, stun ? S.ink45 : S.ink, 2);
+            const field = FACILITY_UPGRADE[f.kind];
+            if (fieldUpgrades.has(field)) drawFieldRank(c, x, y, fieldTint(field, FX));
+            else if (stun && fieldUpgrades.has('insulation')) drawFieldRank(c, x, y, fieldTint('insulation', FX));
             // 단계 점
             c.fillStyle = stun ? S.ink30 : S.hum;
             for (let q = 0; q < f.level; q++) {
@@ -2756,7 +2878,18 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         const x = m.x0 + (m.x1 - m.x0) * a;
         const y = m.y0 + (m.y1 - m.y0) * a;
         const r = (m.boss ? 11 : m.big ? 7 : 4.6) * zoom + 3.5;
-        if (m.flags & F_HELD) drawHeld(x, y, r, t);
+        if (m.flags & F_HELD) {
+          drawHeld(x, y, r, t);
+          if (fieldUpgrades.has('checkpoint')) {
+            c.strokeStyle = fieldTint('checkpoint', FX);
+            c.lineWidth = 2;
+            c.beginPath();
+            c.moveTo(x - r - 2, y - 3); c.lineTo(x - r - 2, y + 3);
+            c.moveTo(x + r + 2, y - 3); c.lineTo(x + r + 2, y + 3);
+            c.stroke();
+            c.lineWidth = 1.4;
+          }
+        }
         if (m.flags & F_SEAL) {
           c.strokeStyle = S.ink70;
           c.beginPath();
@@ -2797,6 +2930,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         if (!gd.away) {
           drawGuardMotif(c, gd.id, x, y, 14, t + k * 1.3, FX, still);
           drawComm(gd, x, y, t + k * 0.7);
+          if (fieldUpgrades.has('coordination')) drawFieldRank(c, x, y, fieldTint('coordination', FX));
         }
       });
 
@@ -2831,11 +2965,27 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         c.globalAlpha = k < 0.7 ? 1 : (1 - k) / 0.3;
         c.lineWidth = 3;
         c.strokeStyle = S.base90;
-        c.strokeText(f.text, f.x, y);
+        const text = xpText(f.xp);
+        c.strokeText(text, f.x, y);
         c.fillStyle = S.hum;
-        c.fillText(f.text, f.x, y);
+        c.fillText(text, f.x, y);
       }
       c.globalAlpha = 1;
+
+      if (fieldInstall) {
+        const elapsed = now - fieldInstall.time;
+        if (elapsed >= FIELD_INSTALL_MS) fieldInstall = null;
+        else {
+          let primary = true;
+          for (const anchor of fieldInstall.anchors) {
+            const point = fieldPoint(anchor);
+            if (!point || point.x < 13 || point.x > W - 13 || point.y < area.y || point.y > area.y + area.h) continue;
+            const below = point.y < area.y + 79 && point.y + 53 < area.y + area.h;
+            drawFieldInstall(c, point.x, point.y, fieldInstall.id, elapsed, still, FX, primary, below);
+            primary = false;
+          }
+        }
+      }
 
       // 다음 웨이브 예보 (발원 곁, 자리는 placeForecast 가 잰다)
       if (showFc) {

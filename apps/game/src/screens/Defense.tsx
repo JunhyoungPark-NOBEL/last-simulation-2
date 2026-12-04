@@ -17,7 +17,6 @@ import {
   chooseCombatUpgrade,
   chooseNorm,
   combatPaused,
-  COMBAT_UPGRADES,
   eventText,
   josa,
   leaderBlockText,
@@ -36,7 +35,7 @@ import {
   useSkill as castSkill,
   waveLabel,
 } from '@lr/defense';
-import type { CardKind, CmdResult, DefEvent, DefVerdict, EnemyId, FacilityId, Reason, ThreatFamily } from '@lr/defense';
+import type { CardKind, CmdResult, CombatUpgradeId, DefEvent, DefVerdict, EnemyId, FacilityId, Reason, ThreatFamily } from '@lr/defense';
 import { sfx } from '../audio';
 import { DefenseMap } from '../components/DefenseMap';
 import { drawEnemy } from '../components/battleFx';
@@ -46,7 +45,7 @@ import { SettingsSheet } from '../components/Hud';
 import { Icon } from '../components/Icons';
 import { RewardList } from '../components/RewardList';
 import { PackUnlockLine } from './Shop';
-import { FieldPick, FieldPicks, FieldXP } from './DefenseGrowth';
+import { FIELD_EFFECT, FieldPick, FieldPicks, FieldXP } from './DefenseGrowth';
 import { setTab } from '../session';
 import type { IconName } from '../components/Icons';
 import { backToSurvive } from '../defenseStore';
@@ -154,6 +153,7 @@ function DefenseRun() {
   const [banner, setBanner] = useState<{ key: number; text: string; boss: string | null } | null>(null);
   const [trustHit, setTrustHit] = useState(0);
   const [gain, setGain] = useState<{ key: number; n: number } | null>(null);
+  const [fieldGain, setFieldGain] = useState<{ seq: number; id: CombatUpgradeId } | null>(null);
   const [camTick, setCamTick] = useState(0);
   const [showEnd, setShowEnd] = useState(false);
   const [freshOff, setFreshOff] = useState<EnemyId[]>([]);
@@ -216,6 +216,11 @@ function DefenseRun() {
     const id = setTimeout(() => setGain(null), 1100);
     return () => clearTimeout(id);
   }, [gain]);
+  useEffect(() => {
+    if (!fieldGain) return;
+    const id = setTimeout(() => setFieldGain(null), 1800);
+    return () => clearTimeout(id);
+  }, [fieldGain]);
 
   // 판의 사건 → 알림 · 띠 · 길잡이
   useEffect(
@@ -266,7 +271,7 @@ function DefenseRun() {
             break;
           }
           case 'combatUpgrade':
-            toast(COMBAT_UPGRADES[e.upgrade].name, 'good');
+            setFieldGain({ seq: e.seq, id: e.upgrade });
             return;
           case 'combatOffer':
           case 'pick':
@@ -464,7 +469,7 @@ function DefenseRun() {
   const ringC = 2 * Math.PI * 29;
 
   return (
-    <div className={`def f-${fam}${level.boss ? ' has-boss' : ''}`} ref={root}>
+    <div className={`def f-${fam}${level.boss ? ' has-boss' : ''}`} data-field-gain={fieldGain?.id} ref={root}>
       <DefenseMap
         ref={map}
         sel={sel}
@@ -528,6 +533,9 @@ function DefenseRun() {
 
       {/* 알림 */}
       <div className="def-toasts" aria-live="polite" ref={toastEl}>
+        {fieldGain && <div className="def-field-confirm" key={fieldGain.seq}>
+          <Icon name="upgrade" size={14} /><span>{FIELD_EFFECT[fieldGain.id][0]}</span><b>{FIELD_EFFECT[fieldGain.id][1]}</b>
+        </div>}
         {toasts.map((t) => (
           <div key={t.id} className={`def-toast ${t.tone}`}>
             {t.text}
@@ -1320,7 +1328,7 @@ function ResultPanel({ v, lost, rec, rewards }: { v: DefVerdict; lost: number | 
         )}
         {rewards && rewards.length > 0 && (
           <div className="def-rewards">
-            <RewardList lines={rewards} title="받은 보상" onSpendMedals={() => { quitDefense(); setTab('supply'); }} />
+            <RewardList lines={rewards} title="받은 보상" onOpenSupply={() => { quitDefense(); setTab('supply'); }} />
             <PackUnlockLine rewards={rewards} />
           </div>
         )}

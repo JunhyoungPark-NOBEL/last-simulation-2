@@ -65,12 +65,12 @@ for (const seed of list) {
   console.log('\n장착 (탐지 / 차단 / 대응 / 회복 / 통신 / 지휘) · 출전 · 지도자 · 남은 재화');
   for (const r of rows)
     console.log(
-      `${r.hours}h: ${r.gear} | ${r.guardians} | ${r.leader} | 연구비 ${r.wallet.funds} 설계도 ${r.wallet.plans} 노트 ${r.wallet.notes} 훈장 ${r.wallet.medals}`,
+      `${r.hours}h: ${r.gear} | ${r.guardians} | ${r.leader} | 연구비 ${r.wallet.funds} 설계도 ${r.wallet.plans} 노트 ${r.wallet.notes} 기금 ${r.wallet.premium}`,
     );
   console.log('\n플레이로 받은 재화 누계 · 보급 (장비 / 인재 / 특별)');
   for (const r of rows)
     console.log(
-      `${r.hours}h: 연구비 ${r.earned.funds} 설계도 ${r.earned.plans} 노트 ${r.earned.notes} 훈장 ${r.earned.medals} 보급권 ${r.earned.ticket} 특별 ${r.earned.special} | ${r.boxPulls.gear} / ${r.boxPulls.people} / ${r.boxPulls.special}`,
+      `${r.hours}h: 연구비 ${r.earned.funds} 설계도 ${r.earned.plans} 노트 ${r.earned.notes} 기금 ${r.earned.premium} 보급권 ${r.earned.ticket} 특별 ${r.earned.special} | ${r.boxPulls.gear} / ${r.boxPulls.people} / ${r.boxPulls.special}`,
     );
 }
 

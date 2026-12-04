@@ -6,7 +6,7 @@ import type { RewardLine } from '@lr/meta';
 import { availablePrep, familyStages, frontierStage, knowledge, loadCodex, recordRun, rememberChoice, stageUnlocked } from './codex';
 import type { RunRecord } from './codex';
 import { sfx, stinger } from './audio';
-import { grantDestroy, isForfeit, newRunId } from './metaStore';
+import { getMeta, grantDestroy, isForfeit, newRunId } from './metaStore';
 
 /**
  * 시뮬레이션 세션. 시뮬레이션 상태(World)는 코어가 제자리에서 바꾸므로,
@@ -252,6 +252,8 @@ export function selectStage(id: string): void {
 }
 
 export function startRun(): void {
+  // Capture legacy first clears before this run can write a new stage record.
+  getMeta();
   loadCodex(true);
   S.cfg = stageConfig(S.cfg);
   if (S.cfg.stage && !stageUnlocked(S.cfg.stage)) {

@@ -27,7 +27,11 @@ type Overlay =
 
 const hasTickets = (grants: Contents) => grants.some(g => g.id === 'ticket' || g.id === 'special');
 const defaultBox = (grants: Contents): BoxId => grants.some(g => g.id === 'special') ? 'special' : 'gear';
-const productName = (id: string) => [...CASH_PRODUCTS, ...PREMIUM_ITEMS].find(p => p.id === id)?.name ?? '보급권 보충';
+function productName(id: string): string {
+  const draw = /^draw_(gear|people|special)_(1|10)$/.exec(id);
+  if (draw) return `${BOX[draw[1] as BoxId].name} · ${draw[2]}회 보급`;
+  return [...CASH_PRODUCTS, ...PREMIUM_ITEMS].find(p => p.id === id)?.name ?? '보급권 보충';
+}
 
 function ContentsList({ grants }: { grants: Contents }) {
   return <ul className="shop-grants">{grants.map((g, i) => {
@@ -40,7 +44,7 @@ function BillingNotice() {
   return <div className="shop-notice">
     <p>지금은 시험 구매 기간입니다. 실제 청구액은 0원입니다.</p>
     <p>시험 기금과 구매 기록은 이 기기에 저장됩니다. 앱이나 사이트 데이터를 지우면 함께 사라집니다.</p>
-    <p>보급권으로 여는 상자의 내용은 확률에 따라 정해집니다. 확률표에서 물건별 확률과 확정 지급 조건을 볼 수 있습니다.</p>
+    <p>보급 상자의 내용은 확률에 따라 정해져요. 확률표에서 물건별 확률과 확정 지급 조건을 볼 수 있어요.</p>
     <p>실제 결제를 시작하기 전에 판매자와 문의처, 청약철회·환불 방법, 미성년자 결제 취소 및 기금 유효기간을 안내합니다.</p>
   </div>;
 }
@@ -166,7 +170,7 @@ function MarketCatalogue({ active = true, target, onJump }: { active?: boolean; 
         <button onClick={() => setOverlay({ kind: 'notice' })}>실제 결제 때 보일 안내</button></footer>
     </div></div>
     {overlay && <ShopDialog title={overlay.kind === 'cash' ? '시험 구매' : overlay.kind === 'spend' ? '기금으로 사기'
-      : overlay.kind === 'history' ? '시험 지급 · 사용 기록' : overlay.kind === 'balance' ? '기금 잔액' : overlay.kind === 'notice' ? '실제 결제 때 보일 안내' : '처리 결과'} onClose={closeOverlay}>
+      : overlay.kind === 'history' ? '구매와 기금 사용 기록' : overlay.kind === 'balance' ? '기금 잔액' : overlay.kind === 'notice' ? '실제 결제 때 보일 안내' : '처리 결과'} onClose={closeOverlay}>
       <div className="sheet-body shop-detail">
         {overlay.kind === 'cash' && <>
           <h3>{overlay.item.name}</h3>
@@ -200,11 +204,12 @@ function MarketCatalogue({ active = true, target, onJump }: { active?: boolean; 
           <button className="btn" onClick={closeOverlay}>확인</button></>}
         {overlay.kind === 'notice' && <BillingNotice />}
         {overlay.kind === 'balance' && <><p>시험 {num(view.premium.test)} · 무상 {num(view.premium.bonus)} · 유상 {num(view.premium.paid)}</p>
+          <p>두 모드에서 스테이지를 처음 클리어하면 무상 기금을 받아요. 같은 곳은 난이도를 바꿔도 한 번만 받아요.</p>
           <p>기금은 시험, 무상, 유상 순서로 씁니다. 기기나 사이트 데이터를 지우면 이 기기에 저장된 기금도 사라집니다.</p></>}
         {overlay.kind === 'history' && <>
           {!view.log.length && <p>아직 기록이 없습니다.</p>}
-          <ol className="shop-history">{[...view.log].reverse().map(l =>
-            <li key={l.no}><small>{new Date(l.time).toLocaleString(getLocale())} · {l.no}</small>
+          <ol className="shop-history">{[...view.log].reverse().map((l, i) =>
+            <li key={`${l.no}:${l.time}:${view.log.length - i}`}><small>{new Date(l.time).toLocaleString(getLocale())} · {l.kind === 'spend' ? '기금 사용' : '구매'}{l.no !== '—' && <> · {l.no}</>}</small>
               <b>{l.kind === 'spend' && hasTickets(l.grants) ? `${CURRENCY[l.grants[0].id].name} ${num(l.grants[0].amount)}장` : productName(l.product)}</b>
               <span>{l.priceKrw ? `${priceLabel(l.priceKrw)} · ` : ''}{l.premium > 0 ? '+' : ''}{num(l.premium)} 기금</span><ContentsList grants={l.grants} /></li>)}</ol>
           <button className="btn" disabled={busy} onClick={() => void perform(async () => {

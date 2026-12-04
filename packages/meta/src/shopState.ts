@@ -2,10 +2,32 @@ import { CASH_PRODUCTS, PACK_IDS, PREMIUM_ITEMS } from './shopCatalog';
 import type { GrantId } from './shopCatalog';
 import type { MetaState, ShopLog, ShopState } from './types';
 
+export function premiumOf(s: MetaState) {
+  const { test, bonus, paid } = s.shop.premium;
+  return { test, bonus, paid, total: test + bonus + paid };
+}
+
+export function addLog(s: MetaState, entry: Omit<ShopLog, 'no'>, orderId?: string): void {
+  let no = orderId || '—';
+  if (entry.mode === 'test') no = `TEST-${String(s.shop.nextTest++).padStart(6, '0')}`;
+  else if (entry.kind === 'spend') no = `USE-${String(s.shop.nextSpend++).padStart(6, '0')}`;
+  s.shop.log.push({ ...entry, no });
+  if (s.shop.log.length > 100) s.shop.log.shift();
+}
+
+/** 합계 확인을 마친 사본에서 시험 → 무료 → 구매 순서로 차감한다. */
+export function debitPremium(s: MetaState, amount: number): void {
+  for (const bucket of ['test', 'bonus', 'paid'] as const) {
+    const used = Math.min(amount, s.shop.premium[bucket]);
+    s.shop.premium[bucket] -= used;
+    amount -= used;
+  }
+}
+
 export function emptyShop(): ShopState {
   return {
     premium: { test: 0, bonus: 0, paid: 0 }, owned: {}, day: '', today: {}, log: [],
-    nextTest: 1, unlocked: [], fresh: [], account: '',
+    nextTest: 1, nextSpend: 1, unlocked: [], fresh: [], account: '',
   };
 }
 
@@ -25,13 +47,14 @@ function readLog(raw: unknown): ShopLog | undefined {
   if (!isObject(raw) || typeof raw.no !== 'string' || typeof raw.product !== 'string' ||
       (raw.mode !== 'test' && raw.mode !== 'play') || (raw.kind !== 'buy' && raw.kind !== 'spend')) return;
   const product = (raw.kind === 'buy' ? CASH_PRODUCTS : PREMIUM_ITEMS).find(p => p.id === raw.product);
-  if (!product || !Array.isArray(raw.grants)) return;
+  const isDraw = raw.kind === 'spend' && /^draw_(gear|people|special)_(1|10)$/.test(raw.product);
+  if ((!product && !isDraw) || !Array.isArray(raw.grants)) return;
   const grants = raw.grants.filter(isObject).flatMap(g => {
     const id = g.id as GrantId;
     return grantIds.has(id) && integer(g.amount) > 0 ? [{ id, amount: integer(g.amount) }] : [];
   });
   return {
-    no: raw.no, product: product.id, kind: raw.kind, mode: raw.mode, grants, time: integer(raw.time),
+    no: raw.no, product: raw.product, kind: raw.kind, mode: raw.mode, grants, time: integer(raw.time),
     premium: raw.kind === 'buy' ? integer(raw.premium) : -integer(typeof raw.premium === 'number' ? -raw.premium : 0),
     ...(raw.kind === 'buy' ? { priceKrw: integer(raw.priceKrw) } : {}),
   };
@@ -65,9 +88,12 @@ export function readShop(raw: unknown): ShopState {
     shop.log = raw.log.map(readLog).filter((log): log is ShopLog => !!log).slice(-100);
   }
   shop.nextTest = integer(raw.nextTest, 1);
+  shop.nextSpend = integer(raw.nextSpend, 1);
   for (const log of shop.log) {
     const serial = /^TEST-(\d+)$/.exec(log.no);
     if (serial) shop.nextTest = Math.max(shop.nextTest, integer(Number(serial[1]) + 1, 1));
+    const spend = /^USE-(\d+)$/.exec(log.no);
+    if (spend) shop.nextSpend = Math.max(shop.nextSpend, integer(Number(spend[1]) + 1, 1));
   }
   return shop;
 }

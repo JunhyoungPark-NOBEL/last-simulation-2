@@ -1,8 +1,9 @@
 import { BOX, CURRENCY, PPM } from './data';
 import { charFamily, grantChar, grantGear, label } from './grant';
 import { hostRand, type Rand } from './rng';
-import { canPay, clone, fail, pay } from './state';
-import { REASON, gradeName, iGa, oddsText, shortText } from './text';
+import { clone, fail, pay } from './state';
+import { addLog, debitPremium, premiumOf } from './shopState';
+import { REASON, gradeName, iGa, num, oddsText, shortText } from './text';
 import type { BoxDef, BoxId, BoxState, CharId, Cmd, Cost, GradeIndex, ItemFamily, MetaState, PullResult } from './types';
 
 /**
@@ -260,40 +261,38 @@ export function rollBatch(box: BoxDef, st: BoxState, n: number, rand: Rand): Rol
   return out;
 }
 
-/** 이번에 낼 값: 보급권이 있으면 보급권, 없으면 훈장 */
-export function pullCost(state: MetaState, boxId: BoxId, n: 1 | 10, payWith?: 'ticket' | 'medals'): { cost: Cost; alt: boolean } {
-  const box = BOX[boxId];
-  const main = n === 1 ? box.cost1 : box.cost10;
-  const alt = n === 1 ? box.alt1 : box.alt10;
-  if (payWith === 'medals') return { cost: alt, alt: true };
-  if (payWith === 'ticket') return { cost: main, alt: false };
-  // 보급권이 모자라고 훈장은 넉넉할 때만 훈장으로 연다. 둘 다 모자라면 보급권 값을 보인다
-  const canMain = (state.wallet[main.currency] ?? 0) >= main.amount;
-  const canAlt = (state.wallet[alt.currency] ?? 0) >= alt.amount;
-  return canMain || !canAlt ? { cost: main, alt: false } : { cost: alt, alt: true };
+type DrawCost = Cost | Cost<'premium'>;
+
+export function pullCost(_state: MetaState, box: BoxId, n: 1 | 10, source: 'ticket' | 'premium' = 'ticket'): { cost: DrawCost; alt: boolean } {
+  if (source === 'premium') return { cost: n === 1 ? BOX[box].alt1 : BOX[box].alt10, alt: true };
+  return { cost: n === 1 ? BOX[box].cost1 : BOX[box].cost10, alt: false };
 }
 
 export interface PullOk {
   results: PullResult[];
-  /** 이번 묶음에서 가장 높은 등급 (상자가 미리 이 색으로 빛난다) */
+  /** 이번 묶음에서 가장 높은 등급 */
   bestGrade: GradeIndex;
-  paid: Cost;
+  paid: DrawCost;
   pity: PityStatus;
 }
 
-/**
- * 보급을 연다. n 은 1 또는 10.
- * payWith 를 주지 않으면 보급권부터 쓰고, 모자라면 훈장으로 연다.
- */
-export function pull(state: MetaState, boxId: BoxId, n: 1 | 10, payWith?: 'ticket' | 'medals', rand?: Rand): Cmd<PullOk> {
-  const box = BOX[boxId];
-  if (!box) return fail('BAD_INPUT', REASON.badBox);
+/** 티켓 또는 기금으로 한 묶음을 연다. 잔액·추첨·거래 기록이 같은 사본에 함께 반영된다. */
+export function pull(state: MetaState, boxId: BoxId, n: 1 | 10, source: 'ticket' | 'premium' = 'ticket', rand?: Rand, now = Date.now()): Cmd<PullOk> {
+  if (!Object.hasOwn(BOX, boxId)) return fail('BAD_INPUT', REASON.badBox);
   if (n !== 1 && n !== 10) return fail('BAD_INPUT', REASON.badCount);
-  const { cost } = pullCost(state, boxId, n, payWith);
-  const lack = canPay(state, [cost]);
-  if (lack) return fail('NO_FUNDS', shortText(lack, cost.amount - (state.wallet[lack] ?? 0)));
+  const box = BOX[boxId];
+  const { cost } = pullCost(state, boxId, n, source);
+  const have = cost.currency === 'premium' ? premiumOf(state).total : state.wallet[cost.currency];
+  const lack = cost.amount - have;
+  if (lack > 0) return fail('NO_FUNDS', cost.currency === 'premium' ? `기금이 ${num(lack)} 모자랍니다.` : shortText(cost.currency, lack));
   const s = clone(state);
-  pay(s, [cost]);
+  if (cost.currency === 'premium') {
+    const mode = s.shop.premium.test > 0 ? 'test' : 'play';
+    debitPremium(s, cost.amount);
+    addLog(s, { kind: 'spend', mode, product: `draw_${boxId}_${n}`, time: now, grants: [], premium: -cost.amount });
+  } else {
+    pay(s, [{ currency: cost.currency, amount: cost.amount }]);
+  }
   const rolls = rollBatch(box, s.boxes[boxId], n, rand ?? hostRand(s));
   const results: PullResult[] = rolls.map((r, i) => {
     s.stats.pulls += 1;
