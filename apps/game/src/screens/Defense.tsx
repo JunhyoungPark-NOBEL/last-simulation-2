@@ -48,7 +48,7 @@ import { ItemArt } from '../components/ItemArt';
 import { t } from '../i18n/locale';
 import { RewardList } from '../components/RewardList';
 import { PackUnlockLine } from './Shop';
-import { fieldEffect, FieldPick, FieldPicks, FieldXP } from './DefenseGrowth';
+import { fieldEffect, fieldTactic, FieldPick, FieldPicks, FieldXP } from './DefenseGrowth';
 import { setTab } from '../session';
 import type { IconName } from '../components/Icons';
 import { backToSurvive } from '../defenseStore';
@@ -470,6 +470,7 @@ function DefenseRun() {
   const nextFrac = h.nextIn > 0 && h.countFrom > 0 ? Math.max(0, Math.min(1, h.nextIn / h.countFrom)) : 0;
   const ringC = 2 * Math.PI * 29;
   const confirmation = fieldGain && fieldEffect(w, fieldGain.id, fieldGain.index);
+  const tactic = fieldGain && fieldTactic(w, fieldGain.id, fieldGain.index);
 
   return (
     <div className={`def f-${fam}${level.boss ? ' has-boss' : ''}`} data-field-gain={fieldGain?.id} ref={root}>
@@ -537,7 +538,7 @@ function DefenseRun() {
       {/* 알림 */}
       <div className="def-toasts" aria-live="polite" ref={toastEl}>
         {fieldGain && confirmation && <div className="def-field-confirm" key={fieldGain.seq}>
-          <Icon name="upgrade" size={14} /><span>{confirmation[0]}</span><b>{confirmation[1]}</b>
+          <Icon name="upgrade" size={14} />{tactic ? <b>{tactic}</b> : <><span>{confirmation[0]}</span><b>{confirmation[1]}</b></>}
         </div>}
         {toasts.map((t) => (
           <div key={t.id} className={`def-toast ${t.tone}`}>

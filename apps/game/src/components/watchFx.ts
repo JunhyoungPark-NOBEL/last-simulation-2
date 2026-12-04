@@ -1,0 +1,102 @@
+import { colorIndex } from './battleFx';
+import type { FxStyle } from './battleFx';
+
+type Point = { x: number; y: number };
+const TAU = Math.PI * 2;
+
+export function watchTint(model: string | undefined, fx: FxStyle): string {
+  return fx.solid[colorIndex(model === 'thermalCam' ? 'orange' : model === 'sewageKit' ? 'water' : 'teal')];
+}
+
+/** The thin centre marks preserve the family colour on either side of a road.
+ * Each former field is subtracted separately so two overlapping stations cannot
+ * claim an already-covered section as newly gained. All paths are camera-cached. */
+export function drawWatchedRoads(c: CanvasRenderingContext2D, lanes: Path2D, coverage: Path2D,
+  outsideFormer: Path2D[], tint: string, upgraded: boolean): void {
+  c.save();
+  c.clip(coverage);
+  c.strokeStyle = tint;
+  c.lineCap = 'butt';
+  c.lineDashOffset = 0;
+  c.setLineDash([3, 7]);
+  c.lineWidth = 2.2;
+  c.globalAlpha = upgraded ? .83 : .48;
+  c.stroke(lanes);
+  if (outsideFormer.length) {
+    for (const outside of outsideFormer) c.clip(outside, 'evenodd');
+    c.setLineDash([]);
+    c.lineWidth = 3.2;
+    c.globalAlpha = .85;
+    c.stroke(lanes);
+  }
+  c.restore();
+}
+
+/** A dotted sensor link reads differently from the responding team's shot. */
+export function drawWatchSignal(c: CanvasRenderingContext2D, start: Point, x: number, y: number,
+  age: number, tint: string, still: boolean, assisted: boolean, model: string | undefined, rank: number): void {
+  const dx = x - start.x, dy = y - start.y, distance = Math.hypot(dx, dy);
+  if (distance < 20) return;
+  const ux = dx / distance, uy = dy / distance;
+  const first = Math.min(15, distance * .3), last = distance - 6;
+  const progress = still ? 1 : Math.min(1, age / 230);
+  const tip = first + (last - first) * progress;
+  c.save();
+  c.strokeStyle = c.fillStyle = tint;
+  c.globalAlpha = (assisted ? .90 : .72) * Math.min(1, (760 - age) / 270);
+  c.lineWidth = assisted ? 1.65 : 1.3;
+  c.setLineDash([1, 5]);
+  c.lineCap = 'round';
+  c.lineDashOffset = 0;
+  c.beginPath(); c.moveTo(start.x + first * ux, start.y + first * uy);
+  c.lineTo(start.x + tip * ux, start.y + tip * uy); c.stroke();
+  c.setLineDash([]);
+  if (!still && progress < 1) {
+    c.translate(start.x + ux * tip, start.y + uy * tip);
+    c.rotate(Math.atan2(dy, dx));
+    c.beginPath(); c.moveTo(3, 0); c.lineTo(-2.5, -2.5); c.lineTo(-2.5, 2.5); c.closePath(); c.fill();
+  } else {
+    const radius = assisted ? 8 + Math.min(rank, 3) : 6;
+    c.beginPath();
+    if (assisted && model === 'thermalCam') {
+      // Hot target: two camera rails close around the enemy, with exposure ticks on either side.
+      for (const side of [-1, 1]) {
+        const edge = x + side * radius;
+        c.moveTo(edge - side * 3, y - 5); c.lineTo(edge, y - 5); c.lineTo(edge, y + 5); c.lineTo(edge - side * 3, y + 5);
+        c.moveTo(edge, y); c.lineTo(edge + side * 2.5, y);
+      }
+    } else if (assisted && model === 'drone') {
+      // The aerial tag points down towards the spotted enemy.
+      c.moveTo(x - 5, y - radius - 3); c.lineTo(x, y - radius + 1); c.lineTo(x + 5, y - radius - 3);
+      c.moveTo(x - 3.5, y - radius - 6); c.lineTo(x, y - radius - 3.5); c.lineTo(x + 3.5, y - radius - 6);
+    } else {
+      for (let i = 0; i < 3; i++) {
+        const angle = i * TAU / 3;
+        c.moveTo(x + radius * Math.cos(angle), y + radius * Math.sin(angle));
+        c.arc(x, y, radius, angle, angle + .94);
+      }
+    }
+    c.stroke();
+  }
+  c.restore();
+}
+
+/** A tracking station keeps a camouflaged enemy visible after it leaves the field.
+ * The disappearing segments show the actual remaining whole and partial seconds. */
+export function drawTraceClock(c: CanvasRenderingContext2D, x: number, y: number, radius: number,
+  left: number, max: number, tint: string): void {
+  c.save();
+  c.strokeStyle = tint;
+  c.lineWidth = 2;
+  c.lineCap = 'butt';
+  const seconds = Math.max(1, Math.ceil(max)), step = TAU / seconds;
+  const gap = Math.min(.13, step * .2);
+  c.beginPath();
+  for (let i = 0; i < Math.min(left, seconds); i++) {
+    const from = -Math.PI / 2 + i * step, to = from + step * Math.min(1, left - i) - gap;
+    if (to <= from) continue;
+    c.moveTo(x + radius * Math.cos(from), y + radius * Math.sin(from));
+    c.arc(x, y, radius, from, to);
+  }
+  c.stroke(); c.restore();
+}

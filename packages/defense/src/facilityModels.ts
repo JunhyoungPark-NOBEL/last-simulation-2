@@ -4,6 +4,7 @@ import type { FacLevel } from './types';
 
 export type ModelRole = Exclude<FacilityFamilyId, 'recover'>;
 export type FacilityModels = Partial<Record<ModelRole, string>>;
+export const RADAR_RANGE_PER_CARD = 1.18;
 type Model = { role: ModelRole; name: string; detail: string; cardName: string; cardDetail: string; stat: string; gain: string };
 
 function model(role: ModelRole, name: string, detail: string, cardName: string, cardDetail: string, stat: string, gain: string): Model {
@@ -12,7 +13,7 @@ function model(role: ModelRole, name: string, detail: string, cardName: string, 
 
 // IDs stay stable across collection, equipment, combat, artwork and saved games.
 export const FACILITY_MODELS = {
-  firstAid: model('respond', '기동 대응팀', '도시에 가장 가까운 위협부터 빠르게 공격합니다.', '기동팀 집중 훈련', '기동 대응팀이 한 번 공격할 때 주는 피해가 10% 늘어납니다.', '한 발의 피해', '+10%'),
+  firstAid: model('respond', '기동 대응팀', '도시에 가장 가까운 위협부터 빠르게 공격합니다.', '기동팀 지원 사격', '총 화력이 10% 늘어요. 지원 사격 때는 두 발로 나눠 쏴요. 두 번째 탄은 감시소가 찾거나 검문소가 붙잡은 다른 적을 먼저 노리고, 적이 하나면 같은 적을 맞혀요.', '총 사격 피해', '+10%'),
   vaccine: model('respond', '중장비 대응팀', '공격은 느리지만 한 방이 강합니다. 최대 체력이 가장 높은 위협부터 노립니다.', '중장비 출력 증폭', '중장비 대응팀이 한 번 공격할 때 주는 피해가 16% 늘어납니다.', '한 발의 피해', '+16%'),
   sequencer: model('respond', '연쇄 대응팀', '첫 표적을 맞히면 신호가 근처에 보이는 위협 하나로 튑니다.', '연쇄 신호 증폭', '신호가 옮겨간 두 번째 표적에게 더 큰 피해를 줍니다.', '첫 타격 대비 연쇄 피해', '+25%p'),
   ambulance: model('respond', '파동 대응팀', '표적을 맞힌 자리에 파동이 퍼져 주위 위협도 함께 맞습니다.', '충격파 확장', '파동 대응팀이 한 번에 공격하는 범위의 반경이 25% 넓어집니다.', '파동 반경', '+25%'),
@@ -28,6 +29,8 @@ export const FACILITY_MODELS = {
 
 export type FacilityModelId = keyof typeof FACILITY_MODELS;
 export const DEFAULT_FACILITY_MODELS = { respond: 'firstAid', detect: 'diagKit', block: 'suit' } as const;
+export const MOBILE_SUPPORT_SHARE = .30;
+export const mobileSupportEvery = (rank: number): number => rank <= 0 ? 0 : rank === 1 ? 3 : 2;
 export function facilityModel(bonus: Pick<DefenseBonus, 'models'>, role: ModelRole): FacilityModelId;
 export function facilityModel(bonus: Pick<DefenseBonus, 'models'>, role: FacilityFamilyId): FacilityModelId | null;
 export function facilityModel(bonus: Pick<DefenseBonus, 'models'>, role: FacilityFamilyId): FacilityModelId | null {
@@ -40,6 +43,7 @@ export function facilityModel(bonus: Pick<DefenseBonus, 'models'>, role: Facilit
 export function modelLevel(bonus: DefenseBonus, kind: FacilityFamilyId, level: 1 | 2 | 3, ranks: number): FacLevel {
   const s = FACILITIES[kind].levels[level - 1];
   switch (facilityModel(bonus, kind)) {
+    case 'firstAid': return ranks > 0 ? { ...s, supportEvery: mobileSupportEvery(ranks) } : s;
     case 'vaccine': return { ...s, rate: s.rate! * .66, dmg: s.dmg! * 1.55 * 1.16 ** ranks, heavyFirst: true };
     case 'sequencer': return { ...s, dmg: s.dmg! * .80, chain: .60 + .25 * ranks };
     case 'ambulance': return { ...s, splash: (4 + level) * 1.25 ** ranks, dmg: s.dmg! * .81 };

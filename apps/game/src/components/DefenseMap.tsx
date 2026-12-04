@@ -3,7 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { geoCircle, geoGraticule10, geoOrthographic, geoPath } from 'd3-geo';
 import { feature } from 'topojson-client';
 import landTopo from 'world-atlas/land-110m.json';
-import { COMBAT_UPGRADES, ENEMIES, FACILITY_IDS, FACILITY_MODELS, HUD_TEXT, LEVEL, TUNE, alphaOf, domeMaxOf, enemyViews, forecast, guardianViews, levelMapView, siteViews, stepCost } from '@lr/defense';
+import { COMBAT_UPGRADES, ENEMIES, FACILITY_IDS, FACILITY_MODELS, HUD_TEXT, LEVEL, RADAR_RANGE_PER_CARD, TUNE, alphaOf, ctxOf, domeMaxOf, enemiesInView, forecast, guardianViews, levelMapView, stepCost } from '@lr/defense';
 import type { CombatUpgradeId, DefEvent, DefWorld, EnemyId, FacilityId, GuardianId, LeaderEffectId, ThreatFamily } from '@lr/defense';
 import { D, onDefEvent, setDefDraw } from '../defenseRun';
 import { Settings } from '../settings';
@@ -27,6 +27,7 @@ import {
   drawFacilityShot,
   drawShotContact,
   drawShotTrace,
+  drawSupportShot,
   drawRelayLink,
   drawGuardMotif,
   fxStyle,
@@ -40,6 +41,11 @@ import type { DomeStyle, FxColor, FxStyle, ShotStyle, Skin } from './battleFx';
 import { FACILITY_UPGRADE, FIELD_INSTALL_MS, drawFieldInstall, drawFieldRank, fieldTint } from './fieldUpgradeFx';
 import { Icon } from './Icons';
 import { ItemArt } from './ItemArt';
+import { checkpointLines, levelGeo } from '@lr/defense';
+import type { CheckpointLine } from '@lr/defense';
+import { drawCheckpointDrag, drawCheckpointLine } from './checkpointFx';
+import { drawTraceClock, drawWatchSignal, drawWatchedRoads, watchTint } from './watchFx';
+import { sfx } from '../audio';
 
 /*
  * 살아남기의 지도. 캔버스 하나에 정사영 지구를 그린다.
@@ -350,8 +356,11 @@ interface Mob {
   healthBeforeHit: number;
   healthChangedAt: number;
   acquiredAt: number;
+  traceLeft: number;
+  traceMax: number;
   holdLeft: number;
   holdMax: number;
+  checkpointSlow: number;
   bumpT: number;
   bx: number;
   by: number;
@@ -389,6 +398,7 @@ interface Beam {
   lat: number;
   lon: number;
   link: boolean;
+  support: boolean;
   power: number;
   targetBonus: CombatUpgradeId | null;
 }
@@ -598,13 +608,19 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     let minCost = Infinity;
 
     // 효과
-    const beams: Beam[] = Array.from({ length: BEAM_N }, () => ({ t0: -1e9, x0: 0, y0: 0, x1: 0, y1: 0, col: 'teal' as FxColor, splash: 0, lat: 0, lon: 0, link: false, power: 0, targetBonus: null }));
+    const beams: Beam[] = Array.from({ length: BEAM_N }, () => ({ t0: -1e9, x0: 0, y0: 0, x1: 0, y1: 0, col: 'teal' as FxColor, splash: 0, lat: 0, lon: 0, link: false, support: false, power: 0, targetBonus: null }));
     const rings: Ring[] = Array.from({ length: RING_N }, () => ({ t0: -1e9, life: 1, x: 0, y: 0, r0: 0, r1: 0, kind: 0 as const }));
     const floats: Floater[] = Array.from({ length: FLOAT_N }, () => ({ t0: -1e9, x: 0, y: 0, xp: 0 }));
     let bi = 0;
     let ri = 0;
     let fi = 0;
     const fieldUpgrades = new Map<CombatUpgradeId, number>();
+    let lineRank = -1;
+    let gateLines: CheckpointLine[] = [];
+    const gateCounts = new Map<number, number>();
+    const gates = new Map<number, { change: number; was: number; to: number }>();
+    const teamworkLabel = localize('협공');
+    const teamwork = { time: -1e9, lat: 0, lon: 0 };
     let fieldInstall: { id: CombatUpgradeId; time: number; anchors: FieldAnchor[] } | null = null;
     let leakT = -1e9;
     let nowMs = performance.now();
@@ -622,9 +638,26 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     let domeHitT: number[] = [];
     let domeHitA: number[] = [];
     let domeUpT: number[] = [];
-    /** 탐지 시설의 사거리 (도). 열쇠 ri*4+si. 짓기 · 강화 · 팔기 때와 2초마다 다시 잰다 */
+    /** Live spherical range, including temporary buffs. Offline sites are excluded. */
     const facRange = new Map<number, number>();
-    let rangeAt = -1e9;
+    const watchRanges = new Map<number, number>();
+    let watchRevision = 0;
+    const watchRoads = { revision: -1, cam: -1, rank: -1, lanes: new Path2D(), coverage: new Path2D(), former: [] as Path2D[] };
+    const signals: { at: number; key: number; uid: number; lat: number; lon: number; assisted: boolean }[] = [];
+    // One contact per station at a time, at most two on the entire map.
+    const signalContact = (key: number, uid: number, lat: number, lon: number, at: number, assisted: boolean): boolean => {
+      const old = signals.find(s => s.key === key && at - s.at < 780);
+      if (old) {
+        if (old.uid === uid && assisted) {
+          old.assisted = true;
+          old.lat = lat; old.lon = lon;
+        }
+        return false;
+      }
+      if (signals.length >= 2) return false;
+      signals.push({ key, uid, lat, lon, at, assisted });
+      return true;
+    };
     /** 회복 시설 연출의 다음 입자 시각 (열쇠 ri*4+si) */
     const recNext = new Map<number, number>();
     /** 큰 순간의 가장자리 빛 */
@@ -1132,9 +1165,11 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     };
 
     // ───── 틱마다: 위협·수호자 찍기 ─────
-    const snapshot = (w: DefWorld): void => {
+    const snapshot = (w: DefWorld, restoring = false): void => {
+      gateCounts.clear();
       stamp++;
-      const views = enemyViews(w, 0);
+      const context = ctxOf(w);
+      const views = enemiesInView(context, 0);
       live.length = 0;
       for (const v of views) {
         let m = byUid.get(v.uid);
@@ -1147,6 +1182,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           m.healthChangedAt = -1e9;
           m.flags = 0;
           m.acquiredAt = -1e9;
+          m.traceLeft = m.traceMax = 0;
           m.holdLeft = m.holdMax = 0;
           m.bumpT = -1e9;
           m.bx = 0;
@@ -1174,13 +1210,21 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           m.healthChangedAt = Math.max(nowMs, m.hitT);
         } else if (v.hp > m.hp) m.healthBeforeHit = v.hp;
         m.hp = v.hp;
-        if (v.detected && !(m.flags & F_DETECTED)) m.acquiredAt = nowMs;
+        const acquired = v.watchSource >= 0 && !(m.flags & F_DETECTED);
+        if (acquired && !restoring) m.acquiredAt = nowMs;
+        if (v.traceLeft > m.traceLeft || v.detected) m.traceMax = v.traceLeft;
+        m.traceLeft = v.traceLeft;
         if (v.holdLeft > m.holdLeft) m.holdMax = v.holdLeft;
         m.holdLeft = v.holdLeft;
+        m.checkpointSlow = v.checkpointSlow;
+        if (v.gateLine >= 0) gateCounts.set(v.gateLine, (gateCounts.get(v.gateLine) ?? 0) + 1);
         m.flags = (v.held ? F_HELD : 0) | (v.stunned ? F_STUN : 0) | (v.sealed ? F_SEAL : 0) | (v.marked ? F_MARK : 0) | (v.revealed ? F_REVEAL : 0)
           | (v.tracked ? F_TRACK : 0) | (v.thermal ? F_THERMAL : 0) | (v.detected ? F_DETECTED : 0);
         m.stamp = stamp;
         reprojectMob(m);
+        if (acquired && !restoring && m.vis && m.x1 >= 0 && m.x1 <= W && m.y1 >= 0 && m.y1 <= H) {
+          if (signalContact(v.watchSource, v.uid, v.lat, v.lon, nowMs, false)) sfx('watchLock');
+        }
         const dx = m.x1 - m.x0;
         const dy = m.y1 - m.y0;
         if (dx * dx + dy * dy > 0.04) m.ang = Math.atan2(dy, dx);
@@ -1214,11 +1258,21 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       });
       minCost = Infinity;
       for (const k of FACILITY_IDS) minCost = Math.min(minCost, stepCost(w, k, 1));
-      // 탐지 시설의 사거리 (훑기 연출의 크기). 수호자가 움직이면 바뀌므로 가끔 다시 잰다
-      if (nowMs - rangeAt > 2000) {
-        rangeAt = nowMs;
-        facRange.clear();
-        for (const v of siteViews(w)) if (v.facility && v.facility.kind === 'detect') facRange.set(v.ri * 4 + v.site, v.facility.range);
+      facRange.clear();
+      for (const ref of context.fac) {
+        if (!ref.ok || (ref.f.kind !== 'block' && ref.f.kind !== 'detect')) continue;
+        const key = ref.ri * 4 + ref.si;
+        facRange.set(key, ref.range);
+        if (ref.f.kind === 'detect' && watchRanges.get(key) !== ref.range) {
+          watchRanges.set(key, ref.range);
+          watchRevision++;
+        }
+      }
+      for (const key of watchRanges.keys()) {
+        const ref = context.byKey.get(key);
+        if (ref?.ok && ref.f.kind === 'detect') continue;
+        watchRanges.delete(key);
+        watchRevision++;
       }
     };
 
@@ -1240,9 +1294,12 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       for (const b of beams) b.t0 = -1e9;
       for (const r of rings) r.t0 = -1e9;
       for (const f of floats) f.t0 = -1e9;
+      teamwork.time = -1e9;
       for (const b of bigs) b.t0 = -1e9;
       parts.clear();
       fieldUpgrades.clear();
+      gates.clear();
+      lineRank = -1;
       for (const id of w.combat.picked) fieldUpgrades.set(id, (fieldUpgrades.get(id) ?? 0) + 1);
       fieldInstall = null;
       leakT = -1e9;
@@ -1253,9 +1310,11 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       domeHitT = w.regions.map(() => -1e9);
       domeHitA = w.regions.map(() => -Math.PI / 2);
       domeUpT = w.regions.map(() => -1e9);
-      rangeAt = -1e9;
+      watchRanges.clear();
+      watchRevision++;
+      signals.length = 0;
       recNext.clear();
-      snapshot(w);
+      snapshot(w, true);
       for (const m of live) {
         m.la0 = m.la1;
         m.lo0 = m.lo1;
@@ -1371,13 +1430,15 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           if (!project(e.lat, e.lon)) break;
           const b = beams[bi];
           bi = (bi + 1) % BEAM_N;
-          b.t0 = now + (e.from && !still ? SHOT_FLY : 0);
+          b.t0 = now + (e.support ? 90 : e.from && !still ? SHOT_FLY : 0);
           b.link = !!e.from;
+          b.support = !!e.support;
           b.x0 = x0;
           b.y0 = y0;
           b.x1 = P.x;
           b.y1 = P.y;
           b.col = shotColor(shot);
+          if (b.support) b.col = 'amber';
           b.splash = e.splash;
           b.lat = e.lat;
           b.lon = e.lon;
@@ -1385,6 +1446,12 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           const fly = still || shot === 'beam' ? 0 : SHOT_FLY;
           const m = byUid.get(e.uid);
           b.power = effectPower(skin.respond, fieldUpgrades.get('firepower') ?? 0);
+          // Preserve a watch assist even when the marked enemy dies before the next map snapshot.
+          const focusApplies = skin.detect?.id !== 'thermalCam' || e.thermalFocus;
+          if (e.watchSource !== undefined && e.watchSource >= 0 && focusApplies && fieldUpgrades.has('radar') &&
+              P.x >= 0 && P.x <= W && P.y >= 0 && P.y <= H) {
+            signalContact(e.watchSource, e.uid, e.lat, e.lon, b.t0 + fly, true);
+          }
           b.targetBonus = m && fieldUpgrades.has('heavy') && m.big ? 'heavy'
             : m && fieldUpgrades.has('interceptor') && bonusTarget('interceptor', m.kind, m.big) ? 'interceptor' : null;
           if (m) m.hitT = b.t0 + fly;
@@ -1397,6 +1464,11 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         }
         case 'kill': {
           if (!project(e.lat, e.lon)) break;
+          if (e.teamwork && now - teamwork.time > 1800 && P.x >= 15 && P.x <= W - 15 && P.y >= area.y && P.y <= area.y + area.h - 25) {
+            teamwork.time = now;
+            teamwork.lat = e.lat;
+            teamwork.lon = e.lon;
+          }
           const def = ENEMIES[e.enemy];
           const col = def.family as FxColor;
           if (def.boss) {
@@ -1506,18 +1578,15 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             parts.burst(now, P_STAR, e.type === 'upgrade' ? 'gold' : 'teal', s.x, s.y, e.type === 'upgrade' ? 8 : 5, 62, 620, 3.2, 0.8, 0, Math.PI * 2, 3);
             if (fieldUpgrades.has('procurement')) parts.spawn(now, P_COIN, 'gold', s.x + 11, s.y + 5, 0, -24, 520, 3.5, 2);
           }
-          rangeAt = -1e9;
           break;
         }
         case 'combatUpgrade': {
           beginFieldInstall(e.upgrade, performance.now());
-          rangeAt = -1e9;
           break;
         }
         case 'sell': {
           const s = sitePt(e.region, e.site);
           if (s) ring(s.x, s.y, 16, 6, 360, 1);
-          rangeAt = -1e9;
           break;
         }
         case 'skill': {
@@ -1943,14 +2012,6 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             const deg = facRange.get(k * 4 + j) ?? 0;
             const R = deg > 0 ? Math.max(16, cam.R * Math.sin(deg * RAD)) : 40;
             const site = geo!.regions[k].sites[j];
-            const sweep = (ph % 3.4) / 0.8;
-            if (fieldUpgrades.has('radar') && deg > 0 && sweep < 1 && auraPath(c, site.lat, site.lon, deg * (0.76 + 0.24 * sweep))) {
-              c.globalAlpha = 0.65 * (1 - sweep);
-              c.strokeStyle = fieldTint('radar', FX);
-              c.lineWidth = 1.7;
-              c.stroke();
-              c.globalAlpha = 1;
-            }
             switch (det) {
               case 'thermalCam': {
                 // 회전 부채꼴 훑기 (주황, 희귀 이상이면 보라 꼬리)
@@ -2217,7 +2278,8 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         const fly = still || shot === 'beam' ? 0 : SHOT_FLY;
         if (age < fly) {
           const u = age / fly;
-          drawFacilityShot(c, FX, shot, b.x0, b.y0, b.x1, b.y1, u, b.power);
+          if (b.support) drawSupportShot(c, FX, b.x0, b.y0, b.x1, b.y1, u, 0, still);
+          else drawFacilityShot(c, FX, shot, b.x0, b.y0, b.x1, b.y1, u, b.power);
           // 쏘는 자리의 섬광
           if (age < 70) {
             c.globalAlpha = 1 - age / 70;
@@ -2225,7 +2287,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           }
         } else {
           const k = (age - fly) / (BEAM_LIFE - fly);
-          if ((still || shot === 'beam') && age < 150) {
+          if (b.support) {
+            drawSupportShot(c, FX, b.x0, b.y0, b.x1, b.y1, 1, k, still);
+          } else if ((still || shot === 'beam') && age < 150) {
             // 기본: 곧은 빛줄기가 잠깐 남는다
             c.globalAlpha = 1 - age / 150;
             c.strokeStyle = FX.solid[ci];
@@ -2245,7 +2309,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             c.strokeStyle = FX.solid[ci]; c.lineWidth = 1.8 + b.power * .55; c.stroke();
           }
           c.globalAlpha = 1;
-          drawShotContact(c, FX, shot, b.x1, b.y1, Math.atan2(b.y1 - b.y0, b.x1 - b.x0), b.power, still ? .3 : k);
+          if (!b.support) drawShotContact(c, FX, shot, b.x1, b.y1, Math.atan2(b.y1 - b.y0, b.x1 - b.x0), b.power, still ? .3 : k);
           if (b.targetBonus) {
             c.globalAlpha = 1 - k;
             c.strokeStyle = fieldTint(b.targetBonus, FX);
@@ -2478,6 +2542,34 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       return d ? new Path2D(d) : null;
     };
 
+    const paintWatchRoads = (): void => {
+      if (!watchRanges.size) return;
+      const rank = fieldUpgrades.get('radar') ?? 0;
+      if (watchRoads.revision !== watchRevision || watchRoads.cam !== camVer || watchRoads.rank !== rank) {
+        const expanded = rank > 0 && skin.detect?.id === 'diagKit';
+        watchRoads.lanes = new Path2D();
+        for (const lane of lanes) watchRoads.lanes.addPath(lane);
+        watchRoads.coverage = new Path2D();
+        watchRoads.former = [];
+        for (const [key, range] of watchRanges) {
+          const site = { ri: Math.floor(key / 4), si: key % 4 };
+          const area = ringPath(site, range);
+          if (area) watchRoads.coverage.addPath(area);
+          if (!expanded) continue;
+          const oldArea = ringPath(site, range / RADAR_RANGE_PER_CARD ** rank);
+          if (oldArea) {
+            const outside = new Path2D(oldArea);
+            outside.rect(0, 0, W, H);
+            watchRoads.former.push(outside);
+          }
+        }
+        watchRoads.cam = camVer;
+        watchRoads.revision = watchRevision;
+        watchRoads.rank = rank;
+      }
+      drawWatchedRoads(ctx, watchRoads.lanes, watchRoads.coverage, watchRoads.former, watchTint(skin.detect?.id, FX), rank > 0);
+    };
+
     /**
      * 반경 rho 도의 작은 원(수호자 주변 효과)을 지금 경로로 만든다. 정사영에서 작은 원은 타원이 된다:
      * 중심은 원판 가운데 쪽으로 cos(rho) 만큼, 긴 반지름 R·sin(rho), 원판 가운데를 향한 짧은 반지름은 그 × 깊이.
@@ -2586,6 +2678,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         c.stroke(lanes[k]);
       });
       c.setLineDash([]);
+      paintWatchRoads();
 
       // 고른 자리의 사거리 (참 위치). 강화하면 쓸 사거리는 그 위에 금색 점선으로
       const sel = props.sel;
@@ -2783,6 +2876,49 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       // 시설 둘레의 연출 (탐지 훑기 · 회복의 빛 · 장비 등급 고리)
       drawFacFx(w, now, t);
 
+      const blockRank = fieldUpgrades.get('checkpoint') ?? 0;
+      if (lineRank !== blockRank) {
+        lineRank = blockRank;
+        gateLines = checkpointLines(levelGeo(w.cfg.level), blockRank);
+        gates.clear();
+      }
+      for (const line of gateLines) {
+        if (!w.regions[line.ri].sites.some(f => f?.kind === 'block' && f.stun <= 0)) continue;
+        if (!project(line.at.lat, line.at.lon)) continue;
+        const x = P.x, y = P.y;
+        if (!project(line.toward.lat, line.toward.lon)) continue;
+        const heading = Math.atan2(P.y - y, P.x - x);
+        const held = gateCounts.get(line.key) ?? 0;
+        const to = held > 0 ? 1 : 0;
+        let swing = gates.get(line.key);
+        if (!swing) {
+          swing = { change: now - 170, was: to, to };
+          gates.set(line.key, swing);
+        }
+        const elapsed = still ? 1 : Math.min(1, (now - swing.change) / (swing.to ? 105 : 165));
+        const closure = swing.was + (swing.to - swing.was) * elapsed;
+        if (swing.to !== to) { swing.was = closure; swing.to = to; swing.change = now; }
+        drawCheckpointLine(c, x, y, heading, blockRank, still ? to : closure, held, skin.block?.id ?? 'suit', FX);
+      }
+      for (let i = signals.length - 1; i >= 0; i--) {
+        const pulse = signals[i], age = now - pulse.at;
+        if (age >= 760 || !watchRanges.has(pulse.key)) { signals.splice(i, 1); continue; }
+        if (age < 0) continue;
+        const from = siteXY[Math.floor(pulse.key / 4)]?.[pulse.key % 4];
+        if (!from) continue;
+        const contact = byUid.get(pulse.uid);
+        let x: number, y: number;
+        if (contact?.vis && (contact.flags & F_DETECTED)) {
+          x = contact.x0 + (contact.x1 - contact.x0) * a;
+          y = contact.y0 + (contact.y1 - contact.y0) * a;
+        } else {
+          if (!project(pulse.lat, pulse.lon)) continue;
+          x = P.x; y = P.y;
+        }
+        drawWatchSignal(c, from, x, y, age, watchTint(skin.detect?.id, FX), still, pulse.assisted,
+          skin.detect?.id, fieldUpgrades.get('radar') ?? 0);
+      }
+
       // 건설 자리
       const budget = w.budget;
       const afford = budget >= minCost;
@@ -2873,6 +3009,10 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         if (!m.vis) continue;
         const x = m.x0 + (m.x1 - m.x0) * a;
         const y = m.y0 + (m.y1 - m.y0) * a;
+        if (skin.block?.id === 'airFilter' && m.checkpointSlow > 0 && !(m.flags & (F_HELD | F_STUN | F_SEAL))) {
+          const body = (m.boss ? 11 : m.big ? 7 : 4.6) * zoom;
+          drawCheckpointDrag(c, x, y, m.ang, body + 2, m.checkpointSlow, FX);
+        }
         drawMob(m, x, y, zoom, now, t);
       }
       // 덧그림 (붙잡힘 · 표시 · 드러남)을 한꺼번에
@@ -2905,7 +3045,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           c.arc(x, y, r, 0, Math.PI * 2);
           c.stroke();
         }
-        if (m.flags & F_DETECTED && (now - m.acquiredAt < 380 || now - m.hitT < 210)) {
+        if (m.flags & F_DETECTED && (now - m.acquiredAt < 650 || now - m.hitT < 260)) {
           const strength = effectPower(skin.detect, fieldUpgrades.get('radar') ?? 0);
           const p = still ? 1 : Math.min(1, (now - m.acquiredAt) / 220);
           const d = r + 2 + (1 - p) * 5;
@@ -2920,6 +3060,10 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           c.lineWidth = 1.4;
         }
         if (m.flags & F_REVEAL) {
+          if ((m.flags & F_TRACK) && !(m.flags & F_DETECTED)) {
+            drawTraceClock(c, x, y, r + 3, m.traceLeft, m.traceMax, watchTint('sewageKit', FX));
+            continue;
+          }
           if (m.flags & (F_TRACK | F_THERMAL)) {
             c.save();
             c.translate(x, y);
@@ -3001,6 +3145,25 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       }
       c.globalAlpha = 1;
 
+      const teamworkAge = now - teamwork.time;
+      if (teamworkAge < 850 && project(teamwork.lat, teamwork.lon) && P.x >= 0 && P.x <= W && P.y >= area.y && P.y <= area.y + area.h - 28) {
+        c.save();
+        c.font = FONT_CHIP;
+        const width = Math.ceil(c.measureText(teamworkLabel).width) + 15;
+        const x = Math.max(2, Math.min(W - width - 2, P.x - width / 2)), y = P.y + 11;
+        c.globalAlpha = still ? 1 : Math.min(1, (850 - teamworkAge) / 180);
+        roundBox(c, x, y, width, 17, 6);
+        c.fillStyle = S.base90;
+        c.fill();
+        c.strokeStyle = S.hum;
+        c.lineWidth = 1;
+        c.stroke();
+        c.fillStyle = S.ink;
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.fillText(teamworkLabel, x + width / 2, y + 8.5);
+        c.restore();
+      }
       if (fieldInstall) {
         const elapsed = now - fieldInstall.time;
         if (elapsed >= FIELD_INSTALL_MS) fieldInstall = null;

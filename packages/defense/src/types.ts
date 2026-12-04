@@ -87,6 +87,7 @@ export interface FacLevel {
   /** Follow-up hit on the nearest visible neighbour, as a fraction of primary damage. */
   chain?: number;
   heavyFirst?: boolean;
+  supportEvery?: number;
   /** How long a previously spotted threat remains exposed outside coverage. */
   trace?: number;
   camoMark?: number;
@@ -333,6 +334,8 @@ export interface Facility {
   spent: number;
   /** 다음 공격까지 (초) */
   cd: number;
+  /** Main shots left until the mobile team's support shot is ready. */
+  supportIn?: number;
   /** 오작동으로 멈춘 시간 (초) */
   stun: number;
   kills: number;
@@ -577,9 +580,9 @@ export interface DefWorld {
 // ───────── 사건 (화면 효과·소리용) ─────────
 
 export type DefEventBody =
-  | { type: 'fire'; region: string; site: number; uid: number; lat: number; lon: number; splash: number; from?: { lat: number; lon: number } }
-  | { type: 'held'; uid: number; region: string; site: number }
-  | { type: 'kill'; uid: number; enemy: EnemyId; lat: number; lon: number; bounty: number; xp: number }
+  | { type: 'fire'; region: string; site: number; uid: number; lat: number; lon: number; splash: number; from?: { lat: number; lon: number }; watchSource?: number; thermalFocus?: boolean; support?: true }
+  | { type: 'held'; uid: number; region: string; site: number; forward?: boolean }
+  | { type: 'kill'; uid: number; enemy: EnemyId; lat: number; lon: number; bounty: number; xp: number; teamwork?: true }
   | { type: 'split'; uid: number; enemy: EnemyId; n: number }
   | { type: 'leak'; uid: number; enemy: EnemyId; region: string; loss: number }
   /** 도시 방어막이 막았다: 닿은 곳 (lat, lon), 남은 막기 (내림), 준 피해 (체력 비율), 그 피해로 쓰러졌는가 */

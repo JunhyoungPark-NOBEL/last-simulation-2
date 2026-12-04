@@ -19,6 +19,20 @@ function field(models: FacilityModels, role: ModelRole) {
 }
 
 describe('장착한 시설과 전투 레벨 카드', () => {
+  it('겹치는 감시소 중 실제로 피해를 보탠 곳을 표시하고, 멈춘 감시소는 표적에서 제외한다', () => {
+    const { w, ri, edge } = field({ detect: 'thermalCam' }, 'detect');
+    w.budget = 500;
+    expect(build(w, ri, 1, 'detect').ok).toBe(true);
+    expect(upgrade(w, ri, 1).ok).toBe(true);
+    const hidden = spawnEnemy(w, 'swarm', 0, { d: edge - .2, camo: true });
+    const visible = () => enemyViews(w, 0, true).find(e => e.uid === hidden.uid)!;
+    expect(visible()).toMatchObject({ watchSource: ri * 4 + 1, thermal: true, detected: true });
+    w.regions[ri].sites[1]!.stun = 1;
+    expect(visible().watchSource).toBe(ri * 4);
+    w.regions[ri].sites[0]!.stun = 1;
+    expect(visible()).toMatchObject({ watchSource: -1, thermal: false, detected: false, visible: false });
+  });
+
   it('기본 시설을 복구하고, 잘못된 종류의 설계도를 무시한다', () => {
     const w = createDefense({ level: 'c1-01', seed: 1, bonus: {models: { respond: 'drone', detect: 'not-a-model' }} });
     expect(facilityModel(w.cfg.bonus, 'respond')).toBe('firstAid');
@@ -73,6 +87,46 @@ describe('장착한 시설과 전투 레벨 카드', () => {
     expect(wave.events[0].splash).toBe(5);
     expect(wave.b).toBeGreaterThan(0);
     expect(fire('ambulance', true).events[0].splash).toBe(6.25);
+  });
+
+  it('기동팀 카드는 실제 보이는 적에게 정해진 간격으로 한 번만 지원 사격한다', () => {
+    for (const [rank, every] of [[1, 3], [2, 2]]) {
+      const { w, ri, edge } = field({ respond: 'firstAid' }, 'respond');
+      w.combat.picked = Array(rank).fill('firepower');
+      const targets = [1, 2, 3].map(offset => spawnEnemy(w, 'swarm', 0, { d: edge - offset, hp: 1000 }));
+      const hidden = spawnEnemy(w, 'swarm', 0, { d: edge - .25, hp: 1000, camo: true });
+      for (const e of [...targets, hidden]) e.spd = 0;
+      targets[2].hold = 30;
+      targets[2].holdBy = ri * 4 + 2;
+      let volleyDamage = 0;
+      for (let shot = 0; shot <= every; shot++) {
+        w.regions[ri].sites[0]!.cd = 0;
+        const seq = w.evSeq;
+        const before = targets.map(e => e.hp);
+        defTick(w);
+        const shots = w.events.filter(e => e.type === 'fire' && e.seq > seq);
+        expect(shots[0]).toMatchObject({ uid: targets[0].uid });
+        if (shot % every === 0) {
+          expect(shots).toHaveLength(2);
+          expect(shots[1]).toMatchObject({ uid: targets[2].uid, support: true });
+          volleyDamage = before[2] - targets[2].hp + before[0] - targets[0].hp;
+          expect(before[2] - targets[2].hp).toBeCloseTo(volleyDamage * .3);
+        } else {
+          expect(shots).toHaveLength(1);
+          expect(before[0] - targets[0].hp).toBeCloseTo(volleyDamage);
+        }
+        expect(hidden.hp).toBe(hidden.maxHp);
+      }
+    }
+    const { w, ri, edge } = field({ respond: 'firstAid' }, 'respond');
+    w.combat.picked = ['firepower'];
+    const only = spawnEnemy(w, 'swarm', 0, { d: edge - 1, hp: 1000 });
+    defTick(w);
+    expect(w.events.filter(e => e.type === 'fire').map(e => e.uid)).toEqual([only.uid, only.uid]);
+    const restored = JSON.parse(JSON.stringify(w)) as typeof w;
+    expect(restored.regions[ri].sites[0]!.supportIn).toBe(2);
+    defTick(w); defTick(restored);
+    expect(restored).toEqual(w);
   });
 
   it('연쇄·표식·감속의 예고, 적용 수치와 기록이 맞고 나중에 시설을 올려도 과거 값이 보존된다', () => {

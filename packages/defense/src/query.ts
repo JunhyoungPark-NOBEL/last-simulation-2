@@ -15,6 +15,7 @@ import {
 import type { RegionRef } from './commands';
 import { CARDS, ENEMIES, FACILITIES, FACILITY_IDS, GUARDIAN_DEFS, GUARDIAN_FX, NORM_FX, TICK, TRAIT_BIT, TUNE, traitList } from './data';
 import { LEADER } from './leaders';
+import { checkpointDistance, checkpointKey } from './checkpoint';
 import { FACILITY_MODELS, facilityModel, modelLevel } from './facilityModels';
 import { CHAPTERS, LEVEL } from './levels';
 import { MAP_REGIONS, cosDeg, dot, latLonOf, levelGeo, slerpInto } from './map';
@@ -479,15 +480,20 @@ export interface EnemyView {
   /** 숨어 있다가 드러난 것 (위장 성질이 있는데 보인다) */
   revealed: boolean;
   tracked: boolean;
+  traceLeft: number;
   thermal: boolean;
   visible: boolean;
   sealed: boolean;
   held: boolean;
   holdLeft: number;
+  /** An upstream gate holding this visible enemy, or -1. */
+  gateLine: number;
+  checkpointSlow: number;
   stunned: boolean;
   marked: boolean;
   /** Within the mark radius of a functioning watch station. */
   detected: boolean;
+  watchSource: number;
   /** 보스 국면 0..2 (보스가 아니면 0). 체력이 TUNE.phases 의 문턱을 지날 때마다 하나씩 오른다 */
   phase: number;
   /** 다음 국면의 능력을 보스 봉쇄로 막아 두었다 (보스가 아니면 false) */
@@ -500,7 +506,12 @@ export interface EnemyView {
  * 보이지 않는 위협은 빼고 준다 (all 이면 모두).
  */
 export function enemyViews(w: DefWorld, alpha = alphaOf(w), all = false): EnemyView[] {
-  const ctx = ctxOf(w);
+  return enemiesInView(ctxOf(w), alpha, all);
+}
+
+/** The map can read the enemies and facility fields from the same tick. */
+export function enemiesInView(ctx: ReturnType<typeof ctxOf>, alpha: number, all = false): EnemyView[] {
+  const w = ctx.w;
   const out: EnemyView[] = [];
   const p: [number, number, number] = [0, 0, 0];
   const ahead = clamp(alpha, 0, 1) * TICK;
@@ -512,6 +523,13 @@ export function enemyViews(w: DefWorld, alpha = alphaOf(w), all = false): EnemyV
     const ll = latLonOf(enemyVec(w, e, p, ahead));
     const tr = traitsOf(e);
     const boss = !!ENEMIES[e.kind].boss;
+    let gateLine = -1;
+    if (e.hold > 0 && ctx.nm.modelRanks.block > 0) {
+      const route = levelGeo(w.cfg.level).routes[e.route];
+      if (Math.abs(e.d - checkpointDistance(route.legs[e.leg].len, ctx.nm.modelRanks.block)) < .001) {
+        gateLine = checkpointKey(route.nodes[e.leg], route.nodes[e.leg + 1]);
+      }
+    }
     out.push({
       uid: e.uid,
       kind: e.kind,
@@ -522,14 +540,18 @@ export function enemyViews(w: DefWorld, alpha = alphaOf(w), all = false): EnemyV
       big: (tr & TRAIT_BIT.big) !== 0,
       revealed: vis && (tr & TRAIT_BIT.camo) !== 0,
       tracked: (e.tracked ?? 0) > 0,
+      traceLeft: e.tracked ?? 0,
       thermal: (tr & TRAIT_BIT.camo) !== 0 && ctx.mark[i] > 0 && facilityModel(w.cfg.bonus, 'detect') === 'thermalCam',
       visible: vis,
       sealed: e.seal > 0,
       held: e.hold > 0,
       holdLeft: e.hold,
+      gateLine,
+      checkpointSlow: ctx.checkpointSlow[i],
       stunned: e.stun > 0,
       marked: e.markT > 0 || ctx.mark[i] > 0,
       detected: ctx.mark[i] > 0,
+      watchSource: ctx.watchSource[i],
       phase: boss ? e.phase : 0,
       phaseSealed: boss && e.phaseSealed,
     });

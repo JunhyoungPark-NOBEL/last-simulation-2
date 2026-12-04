@@ -31,9 +31,12 @@ export type Sfx =
   | 'fieldPick'
   | 'zap'
   | 'heavyShot'
+  | 'supportShot'
   | 'relayShot'
   | 'relayHop'
   | 'waveShot'
+  | 'watchLock'
+  | 'gateLatch'
   | 'leak'
   | 'wave'
   | 'boss'
@@ -58,7 +61,8 @@ export type Sfx =
 
 /** 같은 소리가 너무 촘촘히 겹치지 않게 (디펜스에서 명중음이 수십 번 날 때) */
 const GAP: Partial<Record<Sfx, number>> = { shield: 0.09, hit: 0.075, fieldXP: 0.16, zap: 0.09,
-  heavyShot: .12, relayShot: .10, relayHop: .10, waveShot: .12, coin: 0.05, tap: 0.03, leak: 0.12, reveal: 0.1, flip: 0.035, rattle: 0.05 };
+  heavyShot: .12, supportShot: .10, relayShot: .10, relayHop: .10, waveShot: .12, watchLock: .75, gateLatch: .46,
+  coin: 0.05, tap: 0.03, leak: 0.12, reveal: 0.1, flip: 0.035, rattle: 0.05 };
 const last: Partial<Record<Sfx, number>> = {};
 
 export interface SfxOpt {
@@ -195,6 +199,11 @@ const RECIPE: Record<Sfx, Recipe> = {
     tone(b,d,{ t, f: 186*p, f2: 76*p, dur: .13, gain: .13*k, type: 'triangle', pan });
     noise(b,d,{ t, f: 1550, f2: 490, dur: .052, gain: .055*k, pan });
   },
+  supportShot: (b,d,t,k,p,pan) => {
+    const follow = t + .09;
+    tone(b,d,{ t: follow, f: 1160*p, f2: 530*p, dur: .063, gain: .077*k, type: 'triangle', pan });
+    noise(b,d,{ t: follow, f: 2350, f2: 1200, dur: .021, gain: .034*k, pan });
+  },
   relayShot: (b,d,t,k,p,pan) => {
     tone(b,d,{ t, f: 620*p, f2: 830*p, dur: .071, gain: .075*k, type: 'triangle', pan });
   },
@@ -204,6 +213,15 @@ const RECIPE: Record<Sfx, Recipe> = {
   waveShot: (b,d,t,k,p,pan) => {
     tone(b,d,{ t, f: 325*p, f2: 158*p, dur: .17, gain: .095*k, type: 'sine', pan });
     tone(b,d,{ t:t+.06, f: 400*p, f2: 210*p, dur:.12, gain:.034*k, type:'triangle',pan });
+  },
+  watchLock: (b, d, t, k, p, pan) => {
+    tone(b, d, { t, f: 640 * p, f2: 725 * p, dur: .055, gain: .042 * k, type: 'sine', pan });
+    tone(b, d, { t: t + .065, f: 971 * p, dur: .095, gain: .047 * k, type: 'sine', pan });
+  },
+  gateLatch: (b, d, t, k, p, pan) => {
+    noise(b, d, { t, f: 1160, f2: 460, dur: .043, gain: .083 * k, q: 1.6, pan });
+    tone(b, d, { t: t + .024, f: 226 * p, f2: 119 * p, dur: .095, gain: .13 * k, type: 'triangle', pan });
+    noise(b, d, { t: t + .043, f: 1810, f2: 920, dur: .025, gain: .043 * k, q: 2, pan });
   },
   // 위협이 권역에 닿음: 둔탁한 충격
   leak: (b, d, t, k, _p, pan) => {

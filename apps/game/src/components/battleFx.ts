@@ -1116,6 +1116,46 @@ export function effectPower(gear: Gear | null, cards: number): number {
   return Math.min(3.6, grade * .32 + Math.min(.85, Math.max(0, level - 1) * .055) + cards * .78);
 }
 
+const supportHeight = (t: number, start: number, lift: number) => (1 - t) * (start - 4 * lift * t);
+
+/** The mobile team's second target gets a paired tracer on its own firing line. */
+export function drawSupportShot(c: CanvasRenderingContext2D, fx: FxStyle, sx: number, sy: number,
+  ex: number, ey: number, flight: number, contact: number, still: boolean) {
+  const dx = ex - sx, dy = ey - sy, length = Math.hypot(dx, dy);
+  c.save();
+  c.translate(sx, sy); c.rotate(Math.atan2(dy, dx));
+  c.lineCap = 'round';
+  c.strokeStyle = fx.solid[colorIndex('amber')];
+  c.globalAlpha = flight < 1 ? .96 : .66 * (1 - contact);
+  c.lineWidth = 1.8;
+  const tail = still || flight === 1 ? 0 : Math.max(0, flight - 19 / Math.max(1, length));
+  // The offset barrel kicks the shot outward before it meets the other target.
+  // This short arc stays legible even when that enemy is right beside the icon.
+  const bend = Math.max(4.5, 13 - length * .18);
+  c.beginPath();
+  for (let rail = 0; rail < 2; rail++) {
+    const lift = bend + rail * 2.8;
+    const startY = -3 - rail * 1.8;
+    const y0 = supportHeight(tail, startY, lift), y1 = supportHeight(flight, startY, lift);
+    c.moveTo(length * tail, y0);
+    const mid = (tail + flight) / 2;
+    c.quadraticCurveTo(length * mid, 2 * supportHeight(mid, startY, lift) - (y0 + y1) / 2, length * flight, y1);
+  }
+  c.stroke();
+  if (flight === 1) {
+    c.strokeStyle = fx.solid[colorIndex('white')];
+    c.lineWidth = 1.7;
+    c.globalAlpha = still ? .94 : 1 - contact;
+    const size = still ? 6 : 4.8 + contact * 5;
+    c.beginPath();
+    for (const side of [-1, 1]) {
+      c.moveTo(length - 3, side * (size + 2)); c.lineTo(length, side * size); c.lineTo(length + 3, side * (size + 2));
+    }
+    c.stroke();
+  }
+  c.restore();
+}
+
 /** Motion is drawn in the shot's local coordinate system, including the relay's real second segment. */
 export function drawFacilityShot(c: CanvasRenderingContext2D, fx: FxStyle, style: ShotStyle,
   sx: number, sy: number, ex: number, ey: number, u: number, power: number) {

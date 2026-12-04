@@ -11,6 +11,7 @@
  */
 export * from './bonus';
 export * from './facilityModels';
+export * from './checkpoint';
 export * from './types';
 export * from './data';
 export * from './leaders';

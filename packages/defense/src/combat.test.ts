@@ -13,6 +13,25 @@ function pick(w: DefWorld, id: CombatUpgradeId): void {
 }
 
 describe('살아남기 전투 레벨', () => {
+  it('감시 보너스를 받은 대응팀 사격으로 검문소에 붙잡힌 적을 제압했을 때만 협공을 알린다', () => {
+    const w = createDefense({ level: 'c1-01', seed: 12, noWaves: true });
+    build(w, 0, 1, 'respond');
+    const team = w.regions[0].sites[1]!;
+    for (const [held, detected, responder, teamwork] of [
+      [true, true, true, true], [true, false, true, false],
+      [false, true, true, false], [true, true, false, false],
+    ]) {
+      const enemy = spawnEnemy(w, 'swarm', 0);
+      enemy.hold = held ? 1 : 0;
+      enemy.holdBy = held ? 2 : -1;
+      enemy.markT = 2; // A guardian's mark alone is not a watch station's bonus.
+      enemy.markK = .1;
+      hurt(w, enemy, 1e6, 1, detected ? .1 : 0, responder ? team : null);
+      const event = w.events.find(e => e.type === 'kill' && e.uid === enemy.uid);
+      expect(event?.type === 'kill' && !!event.teamwork).toBe(teamwork);
+    }
+  });
+
   it('같은 배치를 1배속·3배속으로 플레이해도 첫 네 장과 제압 시점이 같고, 고르는 동안에는 세계가 멈춘다', () => {
     const results = [1, 3].map(speed => {
       const w = createDefense({ level: 'c1-01', seed: 17 });

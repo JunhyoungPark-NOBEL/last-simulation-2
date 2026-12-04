@@ -1,6 +1,6 @@
 import { nextFloat, seedState } from '@lr/sim-core';
 import { NO_BONUS } from './bonus';
-import { DEFAULT_FACILITY_MODELS, facilityModel, modelLevel } from './facilityModels';
+import { DEFAULT_FACILITY_MODELS, MOBILE_SUPPORT_SHARE, RADAR_RANGE_PER_CARD, facilityModel, modelLevel } from './facilityModels';
 import type { ModelRole } from './facilityModels';
 import type { DefenseBonus } from './bonus';
 import { cardOffers, cardSlots, resolveLoadout } from './cards';
@@ -24,6 +24,7 @@ import {
   TUNE,
 } from './data';
 import { LEADER } from './leaders';
+import { checkpointDistance } from './checkpoint';
 import { CHAPTERS, LEVEL } from './levels';
 import { MAP_REGIONS, angleDeg, cosDeg, dot, levelGeo, slerpInto } from './map';
 import type { LevelGeo, Vec } from './map';
@@ -279,7 +280,7 @@ export function normMods(w: DefWorld): NormMods {
         break;
       case 'radar':
         m.modelRanks.detect++;
-        if (facilityModel(w.cfg.bonus, 'detect') === 'diagKit') m.detectRange *= 1.18;
+        if (facilityModel(w.cfg.bonus, 'detect') === 'diagKit') m.detectRange *= RADAR_RANGE_PER_CARD;
         break;
       case 'relief': m.recoverPay *= 1.25; break;
       case 'procurement': m.cost *= 0.93; break;
@@ -734,7 +735,11 @@ export interface Ctx {
   vis: boolean[];
   /** 탐지가 더하는 피해 증가 */
   mark: number[];
+  /** Site supplying the strongest active mark (region * 4 + site), or -1. */
+  watchSource: number[];
   slow: number[];
+  /** Speed reduction from working checkpoints alone, before guardian effects. */
+  checkpointSlow: number[];
   /** 대형에게 더하는 피해 배율 (행성방위관 곁) */
   bigK: number[];
 }
@@ -772,7 +777,9 @@ function baseCtx(w: DefWorld, geo: LevelGeo): Ctx {
     pos: [],
     vis: [],
     mark: [],
+    watchSource: [],
     slow: [],
+    checkpointSlow: [],
     bigK: [],
   };
   const fxRange = w.fx.range.t > 0 ? 1 + w.fx.range.k : 1;
@@ -827,7 +834,9 @@ function prepare(w: DefWorld, geo: LevelGeo, pooled: boolean): Ctx {
   ctx.pos = pos;
   ctx.vis = new Array<boolean>(n).fill(false);
   ctx.mark = new Array<number>(n).fill(0);
+  ctx.watchSource = new Array<number>(n).fill(-1);
   ctx.slow = new Array<number>(n).fill(0);
+  ctx.checkpointSlow = new Array<number>(n).fill(0);
   ctx.bigK = new Array<number>(n).fill(1);
   const cosAura = cosDeg(TUNE.aura);
   const nm = ctx.nm;
@@ -844,17 +853,27 @@ function prepare(w: DefWorld, geo: LevelGeo, pooled: boolean): Ctx {
       !(tr & TRAIT_BIT.camo) || w.fx.reveal > 0 || e.reveal > 0 || (e.tracked ?? 0) > 0 || (nm.report && w.reported.includes(e.kind)) || (nm.aiReveal && fam === 'ai');
     let mark = 0;
     let keep = 1;
+    let slowLimit = .75;
     for (const ref of ctx.fac) {
       if (!ref.ok || dot(ref.v, p) < ref.cosR) continue;
       if (ref.f.kind === 'detect') {
         vis = true;
         const modelMark = (ref.st.extraMark ?? 0) + (tr & TRAIT_BIT.camo ? ref.st.camoMark ?? 0 : 0);
-        mark = Math.max(mark, (ref.st.mark ?? 0) * ref.power + modelMark);
+        const strength = (ref.st.mark ?? 0) * ref.power + modelMark;
+        if (strength > mark) {
+          mark = strength;
+          ctx.watchSource[i] = ref.ri * 4 + ref.si;
+        }
         if (pooled && ref.st.trace && (tr & TRAIT_BIT.camo)) e.tracked = Math.max(e.tracked ?? 0, ref.st.trace);
       } else if (ref.f.kind === 'block' && ref.st.slow) {
-        if (!(tr & TRAIT_BIT.gate) || ref.st.catchAll) keep *= 1 - ref.st.slow;
+        if (!(tr & TRAIT_BIT.gate) || ref.st.catchAll) {
+          keep *= 1 - ref.st.slow;
+          // A high-rank slowing field can earn more than the usual stacking cap.
+          slowLimit = Math.max(slowLimit, ref.st.slow);
+        }
       }
     }
+    ctx.checkpointSlow[i] = Math.min(1 - keep, slowLimit);
     w.guardians.forEach((g, gi) => {
       const gp = ctx.gpos[gi];
       if (!gp || dot(gp, p) < cosAura) return;
@@ -870,7 +889,7 @@ function prepare(w: DefWorld, geo: LevelGeo, pooled: boolean): Ctx {
     if (nm.warSlow && fam === 'war') keep *= 1 - nm.warSlow;
     ctx.vis[i] = vis;
     ctx.mark[i] = mark;
-    ctx.slow[i] = clamp(1 - keep, 0, 0.75);
+    ctx.slow[i] = clamp(1 - keep, 0, slowLimit);
   }
   return ctx;
 }
@@ -945,6 +964,20 @@ function moveEnemies(w: DefWorld, geo: LevelGeo, ctx: Ctx, dt: number): void {
     e.v = spd;
     const d0 = e.d;
     e.d += spd * dt;
+    const dest = route.wr[e.leg + 1];
+    if (!e.nodeDone && ctx.nm.modelRanks.block > 0 && dest >= 0) {
+      const line = checkpointDistance(leg.len, ctx.nm.modelRanks.block);
+      // A defender that commissioned the line mid-wave cannot pull a passing
+      // enemy backwards. It can still stop that enemy at the regular city gate.
+      if (d0 < line && e.d >= line) {
+        if (e.leg === route.legs.length - 1 && leg.len - TUNE.domeR < line && domeBlock(w, ctx, e, dest, leg.len, d0)) continue;
+        if (tryHold(w, ctx, e, dest, true)) {
+          e.d = line;
+          e.nodeDone = true;
+          continue;
+        }
+      }
+    }
     if (e.leg === route.legs.length - 1 && domeBlock(w, ctx, e, route.target, leg.len, d0)) continue;
     if (e.d < leg.len) continue;
 
@@ -968,7 +1001,7 @@ function moveEnemies(w: DefWorld, geo: LevelGeo, ctx: Ctx, dt: number): void {
 }
 
 /** 검문: 붙잡으면 true */
-function tryHold(w: DefWorld, ctx: Ctx, e: Enemy, ri: number): boolean {
+function tryHold(w: DefWorld, ctx: Ctx, e: Enemy, ri: number, forward = false): boolean {
   const tr = traitsOf(e);
   const def = ENEMIES[e.kind];
   const reg = w.regions[ri];
@@ -990,7 +1023,7 @@ function tryHold(w: DefWorld, ctx: Ctx, e: Enemy, ri: number): boolean {
     e.holdBy = key;
     e.v = 0;
     ctx.held.set(key, held + 1);
-    emit(w, { type: 'held', uid: e.uid, region: reg.id, site: si });
+    emit(w, { type: 'held', uid: e.uid, region: reg.id, site: si, forward });
     return true;
   }
   return false;
@@ -1122,10 +1155,10 @@ export function hurt(w: DefWorld, e: Enemy, raw: number, k = 1, mark = 0, by: Fa
   e.hp -= raw * mult;
   e.quiet = 0;
   if (ENEMIES[e.kind].boss) bossPhases(w, e);
-  if (e.hp <= 0) kill(w, e, by, nm);
+  if (e.hp <= 0) kill(w, e, by, nm, mark);
 }
 
-function kill(w: DefWorld, e: Enemy, by: Facility | null, nm: NormMods): void {
+function kill(w: DefWorld, e: Enemy, by: Facility | null, nm: NormMods, watchMark: number): void {
   if (e.dead) return;
   const def = ENEMIES[e.kind];
   const { lat, lon } = llOf(enemyVec(w, e, vec()));
@@ -1134,7 +1167,9 @@ function kill(w: DefWorld, e: Enemy, by: Facility | null, nm: NormMods): void {
   if (by) by.kills++;
   const xp = w.combat.next > 0 ? 1 : 0;
   w.combat.xp += xp;
-  emit(w, { type: 'kill', uid: e.uid, enemy: e.kind, lat, lon, bounty: Math.round(got), xp });
+  // This shot used a watch station's damage bonus while a checkpoint held its target.
+  const teamwork = by?.kind === 'respond' && watchMark > 0 && e.hold > 0 && e.holdBy >= 0;
+  emit(w, { type: 'kill', uid: e.uid, enemy: e.kind, lat, lon, bounty: Math.round(got), xp, ...(teamwork && { teamwork: true as const }) });
   retire(w, e);
   // 분열: 조각은 같은 자리에서 이어 걷는다. 위장은 부모를 그대로 따른다 (보이던 것이 숨은 조각을 낳지 않게).
   // 조각은 이 구간 끝의 검문을 새로 받는다: 부모가 검문소에 붙잡힌 채 쓰러져도 조각이 그 검문소를 건너뛰지 않는다
@@ -1190,6 +1225,23 @@ function bossPhases(w: DefWorld, e: Enemy): void {
 
 // ───────── 대응 시설 ─────────
 
+function supportTarget(w: DefWorld, ctx: Ctx, ref: FacRef, primary: number): number {
+  let best = -1, bestScore = -1, bestDistance = Infinity;
+  for (let i = 0; i < ctx.n; i++) {
+    const enemy = w.enemies[i];
+    if (i === primary || enemy.dead || !ctx.vis[i] || dot(ref.v, ctx.pos[i]) < ref.cosR) continue;
+    const score = Number(enemy.hold > 0) + Number(ctx.watchSource[i] >= 0);
+    const distance = remaining(w, enemy);
+    if (score > bestScore || (score === bestScore && distance < bestDistance)) {
+      best = i;
+      bestScore = score;
+      bestDistance = distance;
+    }
+  }
+  if (best >= 0) return best;
+  return w.enemies[primary].dead ? -1 : primary;
+}
+
 function actFacilities(w: DefWorld, ctx: Ctx, dt: number): void {
   for (const ref of ctx.fac) {
     if (!ref.ok || ref.f.kind !== 'respond') continue;
@@ -1222,8 +1274,25 @@ function actFacilities(w: DefWorld, ctx: Ctx, dt: number): void {
     const at = ctx.pos[best];
     const dmg = (st.dmg ?? 0) * ref.power;
     const { lat, lon } = llOf(at);
-    emit(w, { type: 'fire', region: w.regions[ref.ri].id, site: ref.si, uid: e.uid, lat, lon, splash: st.splash ?? 0 });
-    hurt(w, e, dmg, ctx.bigK[best], ctx.mark[best], f, ctx.nm);
+    const fireContact = (i: number) => ({
+      watchSource: ctx.watchSource[i],
+      thermalFocus: ctx.watchSource[i] >= 0 && !!ctx.byKey.get(ctx.watchSource[i])?.st.camoMark && !!(traitsOf(w.enemies[i]) & TRAIT_BIT.camo),
+    });
+    emit(w, { type: 'fire', region: w.regions[ref.ri].id, site: ref.si, uid: e.uid, lat, lon, splash: st.splash ?? 0, ...fireContact(best) });
+    const support = st.supportEvery && !f.supportIn ? supportTarget(w, ctx, ref, best) : -1;
+    hurt(w, e, support >= 0 ? dmg * (1 - MOBILE_SUPPORT_SHARE) : dmg, ctx.bigK[best], ctx.mark[best], f, ctx.nm);
+    if (st.supportEvery) {
+      // Splitting this volley changes which enemies are hit without adding a second damage bonus.
+      if (support >= 0 && !w.enemies[support].dead) {
+        const target = w.enemies[support];
+        emit(w, { type: 'fire', region: w.regions[ref.ri].id, site: ref.si, uid: target.uid,
+          ...llOf(ctx.pos[support]), splash: 0, support: true, ...fireContact(support) });
+        hurt(w, target, dmg * MOBILE_SUPPORT_SHARE, ctx.bigK[support], ctx.mark[support], f, ctx.nm);
+        f.supportIn = st.supportEvery - 1;
+      } else if (f.supportIn) {
+        f.supportIn = Math.min(f.supportIn, st.supportEvery - 1) - 1;
+      }
+    }
     if (st.chain) {
       let secondary = -1;
       let nearest = cosDeg(6);
@@ -1234,7 +1303,7 @@ function actFacilities(w: DefWorld, ctx: Ctx, dt: number): void {
       }
       if (secondary >= 0) {
         const next = w.enemies[secondary];
-        emit(w, { type: 'fire', region: w.regions[ref.ri].id, site: ref.si, uid: next.uid, ...llOf(ctx.pos[secondary]), from: { lat, lon }, splash: 0 });
+        emit(w, { type: 'fire', region: w.regions[ref.ri].id, site: ref.si, uid: next.uid, ...llOf(ctx.pos[secondary]), from: { lat, lon }, splash: 0, ...fireContact(secondary) });
         hurt(w, next, dmg * st.chain, ctx.bigK[secondary], ctx.mark[secondary], f, ctx.nm);
       }
     }
