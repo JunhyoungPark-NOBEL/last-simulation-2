@@ -17,6 +17,7 @@ import {
   callWaveEarly,
   checkpointForSite,
   checkpointSite,
+  checkpointTraffic,
   chooseCombatUpgrade,
   chooseNorm,
   combatPaused,
@@ -157,7 +158,6 @@ function DefenseRun() {
   const tapType = useRef('');
   const [moving, setMoving] = useState<number | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [banner, setBanner] = useState<{ key: number; text: string; boss: string | null } | null>(null);
   const [trustHit, setTrustHit] = useState(0);
   const [gain, setGain] = useState<{ key: number; n: number } | null>(null);
   const [fieldGain, setFieldGain] = useState<{ seq: number; id: CombatUpgradeId; index: number } | null>(null);
@@ -212,11 +212,6 @@ function DefenseRun() {
     return () => clearTimeout(id);
   }, [toasts]);
   useEffect(() => {
-    if (!banner) return;
-    const id = setTimeout(() => setBanner(null), 1800);
-    return () => clearTimeout(id);
-  }, [banner]);
-  useEffect(() => {
     if (!gain) return;
     const id = setTimeout(() => setGain(null), 1100);
     return () => clearTimeout(id);
@@ -235,7 +230,7 @@ function DefenseRun() {
           case 'waveStart': {
             let boss: string | null = null;
             if (e.boss) for (const [kind] of level.waves[e.wave - 1]?.g ?? []) if (ENEMIES[kind].boss) boss = ENEMY_NAME[kind];
-            setBanner({ key: e.seq, text: waveLabel(e.wave, total), boss });
+            if (boss) toast(`${HUD_TEXT.boss} · ${boss}`, 'bad');
             setStep((s) => s === 'wave' || s === 'move' || s === 'build' ? 'actions' : s);
             return;
           }
@@ -433,6 +428,9 @@ function DefenseRun() {
   const roadMenu = menu?.road !== undefined;
   const road = roadMenu && menu ? checkpointForSite(w, menu.ri, menu.si) : undefined;
   const roadName = road ? `${t(MAP_REGIONS[road.from].name)} → ${t(MAP_REGIONS[road.to].name)}` : undefined;
+  const roadForecast = road && v.fc && !h.ended
+    ? t(`웨이브 ${v.fc.wave} · ${checkpointTraffic(w.cfg.level, road.key, v.fc)}기 예정`)
+    : undefined;
 
   const box = root.current;
   const W = box?.clientWidth ?? window.innerWidth;
@@ -524,7 +522,7 @@ function DefenseRun() {
             <b>{Math.round(h.trust)}</b>
           </span>
         </div>
-        <div className="def-stat def-budget" aria-label={`${HUD_TEXT.budget} ${h.budget}`}>
+        <div className="def-stat def-budget" data-gain={gain ? '' : undefined} aria-label={`${HUD_TEXT.budget} ${h.budget}`}>
           <span className="def-cap">{HUD_TEXT.budget}</span>
           <b>{h.budget}</b>
           {gain && (
@@ -533,12 +531,12 @@ function DefenseRun() {
             </span>
           )}
         </div>
-        <div className="def-stat def-wave" aria-label={waveLabel(h.wave, h.waves)}>
+        <div className="def-stat def-wave" aria-live="polite" aria-atomic="true" aria-label={waveLabel(h.wave, h.waves)}>
           <span className="def-cap">
             {HUD_TEXT.wave}
             {h.hard && <em className="def-hard">{HUD_TEXT.hard}</em>}
           </span>
-          <b>
+          <b key={h.wave} className={h.wave > 0 ? 'def-wave-start' : undefined}>
             {h.wave}
             <small>/{h.waves}</small>
           </b>
@@ -574,18 +572,6 @@ function DefenseRun() {
         </div>
       )}
 
-      {/* 웨이브 띠 */}
-      {banner && (
-        <div className={`def-banner${banner.boss ? ' boss' : ''}`} key={banner.key} aria-hidden="true">
-          <b>{banner.text}</b>
-          {banner.boss && (
-            <span>
-              {HUD_TEXT.boss} · {banner.boss}
-            </span>
-          )}
-        </div>
-      )}
-
       {/* 길목은 검문소, 길가는 지원 시설을 짓는다. */}
       {menu && opt?.build && (
         <div
@@ -608,7 +594,7 @@ function DefenseRun() {
                 className={`def-opt o${k}${b.ok ? '' : ' off'}${on ? ' armed' : ''}${step === 'build' && b.kind === lesson.facility ? ' coach-choice' : ''}`}
                 aria-disabled={!b.ok}
                 aria-label={`${b.name} (${b.role}) ${HUD_TEXT.budget} ${b.cost}${on && b.ok ? `. ${AGAIN_TEXT.build}` : ''}`}
-                aria-description={roadName}
+                aria-description={roadName && [roadName, roadForecast].filter(Boolean).join('. ')}
                 title={b.desc}
                 data-sfx="none"
                 onPointerEnter={(e) => e.pointerType === 'mouse' && setLook(b.kind)}
@@ -632,6 +618,7 @@ function DefenseRun() {
                 </span>
                 <span className="def-opt-name">{b.name}</span>
                 {roadName && <small className="def-route-name">{roadName}</small>}
+                {roadForecast && <small className="def-road-forecast">{roadForecast}</small>}
                 <span className="def-opt-cost">
                   {roadMenu && <><span>{HUD_TEXT.build}</span> · </>}{HUD_TEXT.budget} {b.cost}
                 </span>
@@ -656,6 +643,7 @@ function DefenseRun() {
           armed={armed === 'up'}
           sellValue={opt.sell?.value ?? 0}
           roadName={roadName}
+          roadForecast={roadForecast}
           onTapType={(t) => (tapType.current = t)}
           onLook={(on) => setLook((l) => (on ? 'up' : l === 'up' && armed !== 'up' ? null : l))}
           onUpgrade={() => {
@@ -1044,6 +1032,7 @@ function FacilityCard(p: {
   armed: boolean;
   sellValue: number;
   roadName?: string;
+  roadForecast?: string;
   onTapType: (t: string) => void;
   /** 강화를 미리 본다 (사거리) */
   onLook: (on: boolean) => void;
@@ -1118,6 +1107,7 @@ function FacilityCard(p: {
         </button>
       </header>
       {p.roadName && <p className="def-route-name">{p.roadName}</p>}
+      {p.roadForecast && <p className="def-road-forecast">{p.roadForecast}</p>}
       {p.model && <p className="def-fac-tactic">{FACILITY_MODELS[p.model].detail}</p>}
       <p className="def-fac-line">{p.line}</p>
       {p.up ? (

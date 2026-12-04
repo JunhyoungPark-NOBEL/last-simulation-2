@@ -1122,6 +1122,41 @@
     --w: min(150px, calc((100vh - 110px) * 0.75));
   }
 }
+/* Leave a separate row for the rarity, equipment art and its full translated
+   name. Centre the last two cards in a ten-pull. */
+@media (max-width: 460px) and (orientation: portrait) {
+  .loot-grid.n-10 {
+    display: flex;
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 7px;
+  }
+  .loot-grid.n-10 .loot {
+    flex: 0 0 calc((100% - 21px) / 4);
+    min-height: 112px;
+  }
+  .loot-grid.n-10 .loot-face {
+    justify-content: flex-start;
+    padding: 6px 3px 5px;
+  }
+  .loot-grid.n-10 .lf-top {
+    position: static;
+    align-self: stretch;
+    min-height: 14px;
+    gap: 2px;
+    justify-content: space-evenly;
+    flex-wrap: wrap;
+    line-height: 1.15;
+  }
+  .loot-grid.n-10 .lf-glyph,
+  .loot-grid.n-10:has(.lf-note) .lf-glyph {
+    flex: none;
+    width: 35px;
+    height: 35px;
+  }
+  .loot-grid.n-10 .lf-name { overflow-wrap: anywhere; }
+}
 /* 휴대폰 가로에서 카드를 펼칠 때: 상자 목록을 접고, 버튼은 세로로 쌓는다 */
 @media (max-height: 520px) and (orientation: landscape) {
   .sup.ph-cards .sup-body {
@@ -1425,7 +1460,7 @@
   grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
   gap: 8px;
 }
-.arm-grid[data-family="gear"] .tile-eq {
+.arm-grid .tile-eq[data-status] {
   display: grid;
   place-items: center;
   right: 4px;
@@ -1437,6 +1472,11 @@
   background: var(--up);
   color: var(--bg);
   font: bold 11px/1 sans-serif;
+}
+.arm-grid .tile-eq[data-status="waiting"] {
+  color: var(--ink);
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
 }
 .arm-grid .tile-badge,
 .arm-slot .tile-badge {

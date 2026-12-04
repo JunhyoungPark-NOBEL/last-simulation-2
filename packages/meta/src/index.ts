@@ -94,6 +94,7 @@ export {
   wallet,
   costLines,
   itemView,
+  gearEffects,
   gearView,
   charView,
   inventory,

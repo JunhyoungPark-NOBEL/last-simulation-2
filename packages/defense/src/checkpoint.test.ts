@@ -1,8 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   LEVELS, build, checkpointDistance, checkpointForSite, checkpointKey, checkpointLines, checkpointSite, createDefense,
-  ctxOf, defTick, enemyViews, facilityKey, levelGeo, sell, siteOptions, spawnEnemy, upgrade,
+  checkpointTraffic, ctxOf, defTick, enemyViews, facilityKey, forecast, levelGeo, MAP_REGIONS, sell, siteOptions, spawnEnemy, upgrade,
 } from './index';
+
+it('4-07 첫 웨이브에서 같은 서아시아의 두 길목에 서로 다른 적 수를 예고한다', () => {
+  const level = 'c4-07';
+  const w = createDefense({ level, seed: 7 });
+  const fc = forecast(w)!;
+  const westAsia = checkpointLines(levelGeo(level), 0).filter(line => MAP_REGIONS[line.to].id === 'as_w');
+  const traffic = Object.fromEntries(westAsia.map(line => [MAP_REGIONS[line.from].id, checkpointTraffic(level, line.key, fc)]));
+  expect(traffic).toEqual({ as_c: 8, af_e: 0 });
+});
 
 function setup(rank: number, model = 'suit') {
   const w = createDefense({ level: 'c1-01', seed: 17, noWaves: true, bonus: { models: { block: model } } });

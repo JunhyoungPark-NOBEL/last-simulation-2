@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import { Glyph } from './Glyphs';
+import { itemRole, RoleStamp } from './ItemRole';
 
 /**
  * 아이템 그림 (장비 24 · 과학자 8 · 지도자 8). 64×64 판에 3/4 정면, 재질마다 밝음·기본·그늘 세 톤.
@@ -348,13 +349,15 @@ const ART: Record<string, () => ReactElement> = {
     <path d="M33 49V25h25v24c0 9-25 9-25 0Z" fill={C.blu}/>
     <path d="M34 36q11 4 23 0v7q-11 4-23 0Z" fill={C.glass} {...N}/>
     <ellipse cx="45.5" cy="25" rx="12.5" ry="4.5" fill={C.steelL}/>
+    <ellipse cx="44" cy="24.6" rx="3.6" ry="1.4" stroke={C.darkL} fill="none"/>
   </>,
   purifier: () => <>
     {shadow(17)}
     <path d="M20 14h17l5 8v28a7 7 0 0 1-7 7H20a7 7 0 0 1-7-7V24Z" fill={C.blu}/>
     <rect x="20" y="4" width="17" height="11" rx="3" fill={C.steelL}/>
-    <path d="M15 30h26v11H15Z" fill={C.bluD}/>
-    <path d="M20 24v25" fill="none" stroke={C.bluL} strokeWidth="4"/>
+    <rect x="17" y="23" width="21" height="23" rx="3" fill={C.glass}/>
+    <path d="M22 25v17m5-17v17m5-17v17" fill="none" stroke={C.bluD} strokeWidth="2.3"/>
+    <path d="M18 47h20" stroke={C.steelL} strokeWidth="2"/>
     <path d="M50 11c2 6 10 13 10 19a9 9 0 1 1-18 0c0-6 6-13 8-19Z" fill={C.tealL}/>
     <path d="M46 31q0 4 4 5" stroke={C.wht} strokeWidth="2.5" fill="none"/>
   </>,
@@ -415,7 +418,10 @@ const ART: Record<string, () => ReactElement> = {
     <path d="m3 35 8-6 8-12 23-1 9 12 9 4v12l-7 4-43 3-7-5Z" fill={C.bluD}/>
     <path d="m14 29 7-9h10v9Zm20-10h7l7 9-14 .7Z" fill={C.glass}/>
     <path d="m4 35 55-2 .5 6-55 3Z" fill={C.yel}/>
-    <rect x="25" y="11" width="13" height="6" rx="2" fill={C.redL}/>
+    <path d="m24 16 3-7 3 1-.5 6Z" fill={C.steelD}/>
+    <path d="M18 4q1 12 12 10 7-1 10-7Z" fill={C.steelL}/>
+    <path d="m28 9 5-7" stroke={C.steelD} strokeWidth="2.3"/>
+    <circle cx="33" cy="2.7" r="1.9" fill={C.yel}/>
     {wheel(16,48,6.8)}{wheel(49,45,6.8)}
   </>,
   tablet: () => <>
@@ -448,12 +454,14 @@ const ART: Record<string, () => ReactElement> = {
       <circle cx={28} cy={25.4} r={3.4} fill="#fff" fillOpacity={0.28} strokeWidth={1.3} />
       <circle cx={36} cy={25.4} r={3.4} fill="#fff" fillOpacity={0.28} strokeWidth={1.3} />
       <path d="M31.4 25 H32.6" strokeWidth={1.2} />
-      <path d="M51 55 L58 62" stroke={OL} strokeWidth={5} />
-      <path d="M51 55 L58 62" stroke={C.dark} strokeWidth={2.8} />
-      <circle cx={46} cy={50} r={7.5} fill="#CFEFF7" fillOpacity={0.9} strokeWidth={2.4} />
-      <circle cx={44.5} cy={49} r={2.2} fill={C.org} {...N} />
-      <circle cx={48.4} cy={51.6} r={1.5} fill={C.org} {...N} />
-      <circle cx={46.6} cy={46.2} r={1.1} fill={C.org} {...N} />
+      <g transform="translate(-36 -3)">
+        <path d="M51 55 L58 62" stroke={OL} strokeWidth={5} />
+        <path d="M51 55 L58 62" stroke={C.dark} strokeWidth={2.8} />
+        <circle cx={46} cy={50} r={7.5} fill="#CFEFF7" fillOpacity={0.9} strokeWidth={2.4} />
+        <circle cx={44.5} cy={49} r={2.2} fill={C.org} {...N} />
+        <circle cx={48.4} cy={51.6} r={1.5} fill={C.org} {...N} />
+        <circle cx={46.6} cy={46.2} r={1.1} fill={C.org} {...N} />
+      </g>
     </>
   ),
   comm: () => (
@@ -498,9 +506,10 @@ const ART: Record<string, () => ReactElement> = {
       <path d="M27 42.6 L30 56 M37 42.6 L34 56" stroke="#4A5A7E" strokeWidth={1.3} />
       {head(25.4)}
       <path d="M21.5 21.5 C21 12 27 9.5 33 9.5 C39 9.5 43 13 42.5 21.5 C40 17.6 36.4 16 33.4 15.6 L31 17.8 C28 17.2 24 18.8 21.5 21.5 Z" fill="#6B6F78" />
-      <g transform="rotate(-12 50 52)">
+      <g transform="translate(-37 -1) rotate(-12 50 52)">
         <rect x={43.5} y={44} width={13} height={16} rx={1.5} fill="#D7B46A" />
-        <path d="M45.5 46.5 H54.5" stroke={C.wht} strokeWidth={1.4} />
+        <rect x="47" y="42" width="6" height="4" rx="1.1" fill={C.steelL}/>
+        <path d="M46 49h8m-8 3h6m-6 3h5" stroke={C.ivory} strokeWidth={1.4} />
       </g>
     </>
   ),
@@ -531,10 +540,12 @@ const ART: Record<string, () => ReactElement> = {
       <circle cx={37} cy={18.6} r={3.7} fill="#F0A33A" />
       <circle cx={26} cy={17.6} r={1} fill="#fff" {...N} />
       <circle cx={36} cy={17.6} r={1} fill="#fff" {...N} />
-      <path d="M44.5 61 L54.5 45.5" stroke={OL} strokeWidth={6.4} />
-      <path d="M44.5 61 L54.5 45.5" stroke={C.steel} strokeWidth={4.2} />
-      <circle cx={56} cy={42.6} r={5} fill={C.steel} />
-      <rect x={55} y={36.4} width={4} height={5.6} fill={C.darkD} transform="rotate(32 57 39)" {...N} />
+      <g transform="translate(65 0) scale(-1 1)">
+        <path d="M44.5 61 L54.5 45.5" stroke={OL} strokeWidth={6.4} />
+        <path d="M44.5 61 L54.5 45.5" stroke={C.steel} strokeWidth={4.2} />
+        <circle cx={56} cy={42.6} r={5} fill={C.steel} />
+        <rect x={55} y={36.4} width={4} height={5.6} fill={C.darkD} transform="rotate(32 57 39)" {...N} />
+      </g>
     </>
   ),
   orbit: () => (
@@ -689,8 +700,7 @@ const ART: Record<string, () => ReactElement> = {
   ),
 };
 
-// At map scale, a one-pixel gap separates the working parts: a dish from
-// its foot, a checkpoint arm from the road and each team's roof module.
+// Small battle buttons and ten-pulls need a little daylight between parts.
 const tinyWheels = <g fill={C.darkD}><circle cx="8" cy="24" r="3.6"/><circle cx="25" cy="23" r="3.6"/><path d="M7 24h2m15-1h2" stroke={C.steelL} strokeWidth="1.6"/></g>;
 function tinyRover(body: string, trim: string) {
   return <g><path d="m2 17 8-3 6 1 4-5 5 1 5 5v6l-20 4-8-3Z" fill={body}/>
@@ -700,7 +710,80 @@ function tinyRover(body: string, trim: string) {
 const tinyStand = <g><path d="m7 25 7-3 9 1 4 3-8 4-12-2Z" fill={C.steelL}/><path d="m13 23 1-8h4l2 9-4 2Z" fill={C.steelD}/></g>;
 const tinyRoad = <path d="m1 24 9-5 21 3-10 8-20-3Z" fill={C.steelD}/>;
 
-const FIELD_MARK: Record<string, () => ReactElement> = {
+const COMPACT_ART: Record<string, () => ReactElement> = {
+  generator: () => <>
+    <path d="M20 8V4h6v4" fill="none" stroke={C.steelD} strokeWidth="2"/>
+    <rect x="2" y="8" width="28" height="17" rx="3.4" fill={C.org}/>
+    <rect x="5" y="10" width="16" height="12.5" rx="2" fill={C.darkD}/>
+    <path d="m14 10-6 7h5l-2 5 8-9h-5l2-3Z" fill={C.yelL} {...N}/>
+    <circle cx="25" cy="14" r="2" fill={C.steelL}/>{wheel(7,25,2.8)}{wheel(25,25,2.8)}
+  </>,
+  rations: () => <>
+    <path d="m1 10 7-3 13 3v13l-7 4-13-3Z" fill={C.olv}/>
+    <path d="m1 10 7-3 13 3-7 4Z" fill={C.olvL}/><path d="m4 15 6 2v4l-6-1Z" fill={C.cnv} {...N}/>
+    <path d="M16 13h14v11c0 5-14 5-14 0Z" fill={C.blu}/><path d="M17 19q6 2 12 0" stroke={C.glass} strokeWidth="2.4"/>
+    <ellipse cx="23" cy="13" rx="7" ry="3" fill={C.steelL}/><path d="M21 13h3" stroke={C.darkL} strokeWidth="1.6"/>
+  </>,
+  purifier: () => <>
+    <rect x="6" y="3" width="12" height="5" rx="1.5" fill={C.steelL}/>
+    <path d="M6 8h12l3 5v14l-3 2H6l-3-3V13Z" fill={C.blu}/>
+    <rect x="6" y="13" width="12" height="11" rx="2" fill={C.glass}/><path d="M10 15v7m4-7v7" stroke={C.bluD} strokeWidth="1.6"/>
+    <path d="M26 3c-1 5-5.5 8.2-5.5 11a5 5 0 0 0 10 0c0-3-3-6-4.5-11Z" fill={C.tealL}/>
+  </>,
+  tent: () => <>
+    <path d="M14 13V2l10 2-6 4h-4" fill={C.teal}/>
+    <path d="m1 25 11-15 6-3 13 16-13 5Z" fill={C.cnvD}/>
+    <path d="m1 25 11-15 7 17-7 2Z" fill={C.cnv}/>
+    <path d="m6 26 6-11 4 12Z" fill={C.darkD}/>
+  </>,
+  walkie: () => <>
+    <path d="M8 12V7h4v4m5-.5V2h3v9" fill={C.steelD}/>
+    <rect x="5" y="10" width="18" height="19" rx="3" fill={C.darkL}/>
+    <rect x="8" y="13" width="12" height="6" rx="1.5" fill={C.grnL}/>
+    <path d="M9 23h8m-8 3h7" stroke={C.steelL} strokeWidth="1.4"/><path d="M5 16v6" stroke={C.org} strokeWidth="2.8"/>
+    <path d="M24 5q3 2 1.5 5m1-8q5 3 3 9" fill="none" stroke={C.teal} strokeWidth="1.6"/>
+  </>,
+  satPhone: () => <>
+    <path d="m20 11 2-9 3 1-2 9Z" fill={C.steelL}/>
+    <rect x="9" y="8" width="16" height="22" rx="3" fill={C.steelD}/>
+    <rect x="11.5" y="11" width="11" height="8" rx="1" fill={C.scr}/>
+    <path d="M14 16h1v-2m3 2h1v-4" fill="none" stroke={C.tealL} strokeWidth="1.5"/>
+    <path d="M13 22h2m3 0h2m-7 3.5h2m3 0h2" stroke={C.ivory} strokeWidth="1.8"/>
+    <g transform="rotate(-26 7 6)"><path d="M.7 4.5h13v3.5H.7Z" fill={C.bluL}/><path d="M5 3h4v7H5Z" fill={C.yel}/></g>
+  </>,
+  megaphone: () => <>
+    <path d="m8 18 5 1-1 9H8Z" fill={C.steelD}/>
+    <path d="M2 13h6v9H2Z" fill={C.darkL}/><path d="m7 13 15-9 2 21-17-5Z" fill={C.org}/>
+    <ellipse cx="23" cy="15" rx="3.5" ry="10.5" transform="rotate(-6 23 15)" fill={C.wht}/>
+    <path d="m23 9 1 11" stroke={C.scr} strokeWidth="1.9"/><path d="M28 9q4 4 1 9" stroke={C.yelL} strokeWidth="1.9" fill="none"/>
+  </>,
+  hotline: () => <>
+    <path d="m3 24 4-9 4-3h11l5 4 2 9-3 2H5Z" fill={C.red}/>
+    <circle cx="16" cy="20" r="4.8" fill={C.ivory}/><circle cx="16" cy="20" r="1.6" fill={C.darkD}/>
+    <path d="m2 9 4-5 5-1h11l6 2 2 4-2 5-5-1-2-5H11l-2 5-5 1Z" fill={C.redD}/>
+    <path d="M7 6q8-3 17-.3" stroke={C.redL} strokeWidth="1.7" fill="none"/>
+  </>,
+  board: () => <>
+    <path d="m7 28 4-8m14 8-4-8" stroke={C.steelD} strokeWidth="2.3"/>
+    <path d="m2 6 27-2 1 18-28 2Z" fill={C.steelL}/><path d="m4.5 8 22-1.5.5 13-22.5 2Z" fill={C.scr}/>
+    <path d="m7 17 7-6 5 3 5-5" stroke={C.tealL} strokeWidth="1.6" fill="none"/>
+    <circle cx="8" cy="17" r="2" fill={C.yel}/><circle cx="14" cy="11" r="2" fill={C.redL}/>
+  </>,
+  commandCar: () => <>
+    <path d="m2 17 6-3 4-5h10l4 5 4 2v7l-24 3-4-2Z" fill={C.bluD}/>
+    <path d="m11 14 3-4h6l4 4Z" fill={C.glass}/><path d="m3 19 26-2v3L3 22Z" fill={C.yel} {...N}/>
+    <path d="M14 9V6m-6-4q2 9 11 4l2-2Z" fill={C.steelL}/>{tinyWheels}
+  </>,
+  tablet: () => <>
+    <path d="m4 5 17-2 2 2v21l-19 3-2-2V8Z" fill={C.steelD}/>
+    <path d="m6 8 13-2v16L6 24Z" fill={C.scr}/><path d="m8 19 4-6 3 2 2-4" stroke={C.tealL} fill="none" strokeWidth="1.8"/>
+    <circle cx="12" cy="13" r="1.7" fill={C.orgL}/><path d="m24 7 3-1 4 18-1 4-2-2Z" fill={C.steelL}/>
+  </>,
+  manual: () => <>
+    <path d="m7 5 16-3 4 2v22l-19 4-3-2Z" fill={C.ivory}/><path d="m5 5 17-3v23L5 28Z" fill={C.bluD}/>
+    <path d="M8 7v17" stroke={C.bluL} strokeWidth="1.5"/><path d="m11 10 9-1v9l-9 1Z" fill={C.ivory}/>
+    <path d="m15 10 3 5-6 1Z" fill={C.yel}/>
+  </>,
   firstAid: () => <>
     {tinyRover(C.org,C.yelL)}
     <path d="m3 17 3-9 7-2 4 4-3 8-7 2Z" fill={C.org}/>
@@ -780,15 +863,16 @@ const cache = new Map<string, ReactElement>();
 
 /** 고유 그림이 있는 id 인가 (장비 · 과학자 · 지도자) */
 export function hasArt(id: string | undefined | null): boolean {
-  return !!id && id in ART;
+  return !!id && Object.hasOwn(ART, id);
 }
 
 /** 아이템 그림. 고유 그림이 없으면 null */
-export function ItemArt({ id, size = 48, className, compact = size <= 36 }: { id: string; size?: number; className?: string; compact?: boolean }) {
-  const mark = compact ? FIELD_MARK[id] : undefined;
+export function ItemArt({ id, size = 48, className, compact = size <= 36, showRole = true }: { id: string; size?: number; className?: string; compact?: boolean; showRole?: boolean }) {
+  if (!hasArt(id)) return null;
+  const mark = compact ? COMPACT_ART[id] : undefined;
   const f = mark ?? ART[id];
-  if (!f) return null;
-  const cacheKey = mark ? `field-${id}` : id;
+  const cacheKey = mark ? `compact-${id}` : id;
+  const role = showRole ? itemRole(id) : undefined;
   let g = cache.get(cacheKey);
   if (!g) {
     g = (
@@ -800,7 +884,8 @@ export function ItemArt({ id, size = 48, className, compact = size <= 36 }: { id
   }
   return (
     <svg className={`item-art${className ? ` ${className}` : ''}`} viewBox={mark ? '0 0 32 32' : '0 0 64 64'} width={size} height={size} aria-hidden="true" focusable="false">
-      {g}
+      {role ? <g transform="scale(.91)">{g}</g> : g}
+      {role && <RoleStamp role={role} transform={mark ? 'translate(20.5 20.5) scale(.56)' : 'translate(43 43) scale(1.025)'}/>}
     </svg>
   );
 }
@@ -809,7 +894,7 @@ export function ItemArt({ id, size = 48, className, compact = size <= 36 }: { id
  * 그림 자리: 고유 그림이 있으면 그것을, 없으면 선 아이콘을 그린다.
  * 아주 작은 자리(22px 미만, 목록의 한 줄 등)에서는 선 아이콘이 더 잘 읽힌다
  */
-export function Art({ id, icon, size }: { id?: string | null; icon: string; size: number }) {
-  if (id && size >= 22 && id in ART) return <ItemArt id={id} size={size} />;
+export function Art({ id, icon, size, compact }: { id?: string | null; icon: string; size: number; compact?: boolean }) {
+  if (id && size >= 22 && hasArt(id)) return <ItemArt id={id} size={size} compact={compact}/>;
   return <Glyph name={icon} size={size} />;
 }

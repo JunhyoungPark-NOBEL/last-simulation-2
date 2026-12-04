@@ -277,11 +277,12 @@ function Supply() {
                   onOpen={() => flip(i)}
                   delay={i * 55}
                   back={box.tint}
-                  label={`${r.gradeName} ${r.name}${r.isNew ? ' · 신규' : r.converted ? ` · ${convText(r)}` : ''}`}
+                  label={`${r.gradeName} ${r.name} · ${r.kind}${r.isNew ? ' · 신규' : r.converted ? ` · ${convText(r)}` : ''}`}
                 >
                   <LootFace
                     glyph={r.icon}
                     art={r.defId}
+                    compact={res.length > 1}
                     name={r.name}
                     gradeName={r.gradeName}
                     kind={r.kind}

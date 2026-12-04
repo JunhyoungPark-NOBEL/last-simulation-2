@@ -1066,6 +1066,34 @@ describe('화면용 자료', () => {
     expect(v.effects[0].text).toBe('감시소 사거리 +8%');
   });
 
+  it('지원 장비는 일반 등급부터 같은 칸 네 종류의 쓰임이 다르다', () => {
+    const s = rich();
+    for (const slot of ['recover', 'comm', 'command']) {
+      const texts = GEAR.filter(g => g.slot === slot).map(g => {
+        const [uid] = give(s, g.id, 0);
+        const active = itemView(s, uid)!.effects.filter(e => e.active);
+        expect(active).toHaveLength(1);
+        return active[0].text;
+      });
+      expect(new Set(texts).size).toBe(4);
+    }
+  });
+
+  it('기존 비상식량의 시작 예산과 승급 미리보기가 일치하고 해제하면 보너스도 빠진다', () => {
+    let s = rich();
+    const base = computeBonus(s).budget0;
+    const [uid] = give(s, 'rations', 2, 3);
+    s = loadMeta(JSON.parse(JSON.stringify(ok(equip(s, uid)).state)));
+    expect(computeBonus(s).budget0).toBe(base + 10);
+    const p = previewMerge(s, uid);
+    if ('ok' in p) throw new Error(p.reason);
+    expect(p.result.unlock?.text).toBe('시작 예산 +10');
+    s = ok(merge(s, uid)).state;
+    expect(computeBonus(s).budget0).toBe(base + 20);
+    expect(itemView(s, uid)!.effects.filter(e => e.active).map(e => e.text)).toEqual(['시작 예산 +20']);
+    expect(computeBonus(ok(unequip(s, 'recover')).state).budget0).toBe(base);
+  });
+
   it('레벨 미리 보기: 능력치 · 전력 · 비용', () => {
     let s = rich();
     const [u] = give(s, 'gate', 2);

@@ -25,7 +25,7 @@ import { premiumOf } from './shopState';
 import { label } from './grant';
 import { mergeCandidates, planDismantle, planLevel, planMerge, sameDefRule, affordableLevels } from './inventory';
 import { collectionStatus } from './rewards';
-import { charMaxLevel, gearInvested, gearMain, guardianBase, leaderBase, nextStarCost } from './rules';
+import { activeGearMod, charMaxLevel, gearInvested, gearMain, gearUnlockMod, guardianBase, leaderBase, nextStarCost } from './rules';
 import { canPay, charState, charUid, fail, findGear, isEquipped, parseCharUid } from './state';
 import { REASON, euRo, gradeName, modIsMinus, modLabel, modText, pctNum } from './text';
 import type {
@@ -92,15 +92,21 @@ function gearMainStat(def: string, grade: GradeIndex, level: number): MainStat {
   return { label: slot.main, value: slot.minus ? -v : v, unit: '%', text: pctText(v, slot.minus) };
 }
 
-function gearEffects(def: string, grade: GradeIndex): EffectView[] {
-  return GEAR_DEF[def].effects.map((e) => ({
-    text: modText(e.mod),
-    unlockGrade: e.unlock,
-    unlockStars: null,
-    unlockLabel: `${gradeName(e.unlock)} 등급부터`,
-    scope: 'equipped',
-    active: grade >= e.unlock,
-  }));
+export function gearEffects(def: string, grade: GradeIndex): EffectView[] {
+  const active: EffectView[] = [];
+  const pending: EffectView[] = [];
+  for (const effect of GEAR_DEF[def].effects) {
+    const mod = activeGearMod(effect, grade);
+    if (mod) active.push({
+      text: modText(mod), unlockGrade: grade >= effect.unlock ? effect.unlock : null,
+      unlockStars: null, unlockLabel: '', scope: 'equipped', active: true,
+    });
+    if (grade < effect.unlock) pending.push({
+      text: modText(gearUnlockMod(effect)), unlockGrade: effect.unlock,
+      unlockStars: null, unlockLabel: `${gradeName(effect.unlock)} 등급부터`, scope: 'equipped', active: false,
+    });
+  }
+  return [...active, ...pending];
 }
 
 /** 과학자 자신의 위력 · 재사용 대기시간 · 소진 회복 시간 (더하는 양, 비율) */
@@ -561,7 +567,7 @@ export function previewMerge(s: MetaState, uid: string, fodderUids?: string[]): 
       maxLevel: { from: GEAR_MAX_LEVEL[main.grade], to: GEAR_MAX_LEVEL[next] },
       main: change(target.main.label, target.main, aft.main),
       unlock: unlockDef
-        ? { text: modText(unlockDef.mod), unlockGrade: unlockDef.unlock, unlockStars: null, unlockLabel: `${gradeName(unlockDef.unlock)} 등급부터`, scope: 'equipped', active: true }
+        ? { text: modText(gearUnlockMod(unlockDef)), unlockGrade: unlockDef.unlock, unlockStars: null, unlockLabel: `${gradeName(unlockDef.unlock)} 등급부터`, scope: 'equipped', active: true }
         : null,
     },
     power: { from: powerScore(s), to: powerScore(after) },

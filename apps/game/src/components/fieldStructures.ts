@@ -111,18 +111,108 @@ function drawBody(c: Context, model: Model, raisedArray: boolean): void {
   }
 }
 
-function bodySprite(model: Model, raisedArray: boolean): HTMLCanvasElement {
-  const key = raisedArray ? 'raised-tracker' : model;
+type ReliefModel = 'depot' | 'generator' | 'rations' | 'purifier' | 'tent';
+const reliefModels = new Set<string>(['depot', 'generator', 'rations', 'purifier', 'tent']);
+
+/** The extra module is fitted when the player picks the field relief card. */
+function reliefBuilding(c: Context, id: ReliefModel, extended: boolean): void {
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  oval(c, 1, 8, 19, 6, '#121e2580');
+  switch (id) {
+    case 'generator':
+      if (extended) {
+        paint(c, 'M9 -4 15 -9 20 -6 20 4 15 7 9 4Z', '#708c8d');
+        paint(c, 'M13 -5 13 -15 17 -16 17 -7', '#adbabe');
+      }
+      paint(c, 'M-18 3 -5 -3 14 0 18 5 4 12 -17 8Z', '#66777a');
+      paint(c, 'M-16 -6 -5 -12 14 -8 14 3 3 8 -16 4Z', '#c49644');
+      paint(c, 'M-16 -6 -5 -12 14 -8 2 -2Z', '#f3cc72');
+      paint(c, 'M3 -2 14 -8 14 3 3 8Z', '#716644');
+      paint(c, 'M-11 -8 -11 -16 -6 -18 -6 -14 -8 -13 -8 -7Z', '#9da9a3');
+      paint(c, 'M-12 -3 -4 -1 M-12 0 -4 2 M-12 3 -4 5', '', '#35454a', 1.55);
+      paint(c, 'M9 -4 5 1 8 1 6 5 12 -1 9 -1Z', '#ffe594', '');
+      break;
+    case 'rations': {
+      const crate = (x: number, y: number): void => {
+        c.save(); c.translate(x, y);
+        paint(c, 'M-8 -3 0 -7 9 -4 9 3 1 7 -8 4Z', '#ac7953');
+        paint(c, 'M-8 -3 0 -7 9 -4 1 0Z', '#e5bd80');
+        paint(c, 'M1 0 9 -4 9 3 1 7Z', '#795941');
+        paint(c, 'M-5 -2 -5 3 M5 -3 -3 -5', '', '#f3d79c', 1.4); c.restore();
+      };
+      paint(c, 'M-19 4 -2 -3 19 3 19 7 1 14 -19 9Z', '#79766a');
+      crate(-8, 0); crate(7, 3); crate(0, -8);
+      if (extended) { crate(10, -6); crate(2, -15); }
+      break;
+    }
+    case 'purifier': {
+      const tank = (x: number, y: number): void => {
+        c.save(); c.translate(x, y);
+        paint(c, 'M-5 -8 5 -8 5 5Q0 9 -5 5Z', '#569eb1');
+        oval(c, 0, -8, 5.1, 2.6, '#b0dee0', ink);
+        paint(c, 'M-3 -5 -3 3 M-4 1Q0 3 4 1', '', '#c8eeeb', 1); c.restore();
+      };
+      paint(c, 'M-17 3 0 -3 17 2 17 7 1 13 -17 9Z', '#758b8b');
+      if (extended) tank(12, -5);
+      tank(-8, -5); tank(3, 2);
+      paint(c, 'M-8 -14 -8 -18 2 -15 2 -9 M6 4 13 1 14 3 14 6', '', ink, 3.4);
+      paint(c, 'M-8 -14 -8 -18 2 -15 2 -9 M6 4 13 1 14 3 14 6', '', '#d7dfc9', 1.5);
+      break;
+    }
+    case 'tent':
+      if (extended) paint(c, 'M-20 3 -12 -13 0 -16 7 -1 -4 6Z', '#a3b7af');
+      paint(c, 'M-17 5 -7 -12 8 -16 18 2 4 10Z', '#e8dec7');
+      paint(c, 'M-7 -12 4 10 -17 5Z', '#b7b9a6');
+      paint(c, 'M-7 -8 0 8 -12 5Z', '#354f58');
+      paint(c, 'M0 -10 9 7 M6 -13 15 3', '', '#c28f70', 1.25);
+      paint(c, 'M-17 4 -19 8 M18 1 20 5', '', '#b9c6bb', 1.2);
+      paint(c, 'M4 -8 6 -9 7 -7 10 -8 11 -6 8 -5 9 -2 7 -1 6 -4 3 -3 2 -5 5 -6Z', '#b85145', '');
+      break;
+    case 'depot':
+      hut(c, '#a1bead');
+      if (extended) paint(c, 'M8 4 15 1 19 3 19 9 12 12 8 10Z', '#809b88');
+      paint(c, 'M-5 -5 -2 -6 0 -4 3 -5 5 -3 1 -2 2 0 -1 1 -2 -1 -5 0 -7 -2 -4 -3Z', '#f0ead0', '');
+      break;
+  }
+}
+
+function bodySprite(model: Model | ReliefModel, raisedArray: boolean): HTMLCanvasElement {
+  const key = raisedArray ? model + '-extended' : model;
   let sprite = bodyAtlas.get(key);
   if (!sprite) {
     sprite = document.createElement('canvas');
     sprite.width = width * 3; sprite.height = height * 3;
     const c = sprite.getContext('2d')!;
     c.scale(3, 3); c.translate(anchorX, anchorY);
-    drawBody(c, model, raisedArray);
+    if (reliefModels.has(model)) reliefBuilding(c, model as ReliefModel, raisedArray);
+    else drawBody(c, model as Model, raisedArray);
     bodyAtlas.set(key, sprite);
   }
   return sprite;
+}
+
+export function drawReliefStructure(c: Context, id: string | undefined, x: number, y: number, rank: number,
+  offline: boolean, payoutAge: number, still: boolean): void {
+  const model = id && reliefModels.has(id) ? id as ReliefModel : 'depot';
+  c.save(); c.translate(x, y);
+  if (offline) c.globalAlpha *= .6;
+  c.drawImage(bodySprite(model, rank > 0), -anchorX, -anchorY, width, height);
+  if (!offline && payoutAge >= 0 && payoutAge < 900) {
+    const t = still ? .45 : payoutAge / 900;
+    c.globalAlpha *= still ? 1 : Math.min(1, (1 - t) * 3);
+    if (!still && model !== 'tent') c.translate(0, (model === 'purifier' ? 3 : -3) * t);
+    switch (model) {
+      case 'generator': paint(c, 'M9 -17 3 -9 8 -10 5 -3 15 -13 10 -12Z', '#ffe382'); break;
+      case 'rations': paint(c, 'M-6 -20 1 -23 7 -21 7 -16 0 -13 -6 -15Z', '#eec98c'); paint(c, 'M0 -13 0 -19 7 -21', '', '#815d41', 1.2); break;
+      case 'purifier': paint(c, 'M15 5Q9 12 14 13Q20 13 15 5Z', '#83eef4'); break;
+      case 'tent':
+        // The shelter opens its lit flap on payout. A separate green cross
+        // is emitted by the battle only at levels that can restore trust.
+        paint(c, 'M-7 -6 -2 6 -11 4Z', '#f8ca83'); break;
+      case 'depot': paint(c, 'M-12 -4 -7 -6 -3 -4 -3 2 -8 4 -12 2Z', '#edc989'); break;
+    }
+  }
+  c.restore();
 }
 
 export function nozzleLength(id: string | undefined, rank: number): number {
@@ -131,6 +221,74 @@ export function nozzleLength(id: string | undefined, rank: number): number {
 }
 export const vehiclePivot = { x: 3, y: -6 };
 export const stationSignalY = (rank: number): number => -13 - Math.min(rank, 3) * 2.5;
+
+/** Small physical instruments, kept off the guardian's face and off the entry lane. */
+function deviceBody(c: Context, id: string): void {
+  c.lineJoin = 'round'; c.lineCap = 'round';
+  switch (id) {
+    case 'walkie':
+      paint(c, 'M-6 -4 -5 -10 -3 -10 -4 -4 4 -5 6 -2 5 7 -4 9 -7 6Z', '#526e72', ink, 1.65);
+      paint(c, 'M-4 -2 3 -3 3 0 -4 1Z', '#98eee0', ''); paint(c, 'M-3 4 2 3 M-3 6 1 5', '', '#e4d9af', 1); break;
+    case 'satPhone':
+      paint(c, 'M-6 4 2 1 7 4 7 7 0 9 -6 7Z', '#9eabb0');
+      paint(c, 'M0 5 -1 -2', '', ink, 3);
+      paint(c, 'M-8 -8Q-9 0 -1 2Q6 2 8 -3Q-1 -2 -8 -8Z', '#bcd3dd');
+      paint(c, 'M-8 -8Q1 -10 8 -3Q1 -3 -8 -8Z', '#6b9bab');
+      paint(c, 'M-1 -4 2 -10', '', '#d3ecdf', 1.7); break;
+    case 'megaphone':
+      paint(c, 'M-4 1 -1 0 2 7 -1 9 -4 5Z', '#7a6658');
+      paint(c, 'M-8 -3 -3 -4 6 -10 8 -8 10 2 7 4 -3 1 -7 2Z', '#d99d56', ink, 1.6);
+      oval(c, 7.5, -3, 2.2, 6.3, '#524d46', ink, -.23);
+      paint(c, 'M-6 -2 -2 -2', '', '#ffe3a7', 1.3); break;
+    case 'hotline':
+      paint(c, 'M-7 2 -3 -2 5 -2 8 3 8 6 2 8 -7 6Z', '#bd6f60');
+      paint(c, 'M-9 -4Q-8 -9 -1 -9L6 -8Q9 -7 8 -3L4 -2 2 -5 -3 -5 -5 -2 -8 -2Z', '#ec9480', ink, 1.5);
+      paint(c, 'M-8 -2Q-11 2 -7 3', '', '#3b4d50', 1.7);
+      oval(c, 1, 2.5, 2.3, 1.3, '#f8d7a0'); break;
+    case 'board':
+      paint(c, 'M-8 10 -4 1 M5 9 4 0', '', ink, 2.8);
+      paint(c, 'M-10 -6 8 -9 10 3 -8 7Z', '#b6925b', ink, 1.65);
+      paint(c, 'M-8 -5 6 -7 8 2 -6 4Z', '#426b69');
+      paint(c, 'M-5 1 -1 -3 2 -1 5 -4', '', '#e6deb3', 1.2); oval(c, 5, -4, 1.6, 1.6, '#f6ae67'); break;
+    case 'commandCar':
+      paint(c, 'M-11 0 -6 -5 2 -5 5 -3 9 -3 12 0 12 5 5 8 -10 5Z', '#b8ab75', ink, 1.6);
+      paint(c, 'M-10 0 -6 -4 -3 -4 -4 0Z M5 -2 9 -2 10 0 6 1Z', '#445e66');
+      oval(c, -6, 5, 2.3, 2.6, '#344753', ink); oval(c, 6, 7, 2.3, 2.6, '#344753', ink);
+      paint(c, 'M-2 -9Q-1 -3 4 -5L6 -8Z', '#a9d2d1'); paint(c, 'M1 -7 3 -11', '', '#e5e5bd', 1.3); break;
+    case 'tablet':
+      paint(c, 'M-8 -6 4 -10 7 -9 9 5 -4 9 -7 7Z', '#5a727e', ink, 1.7);
+      paint(c, 'M-5 -5 4 -8 6 3 -3 6Z', '#71cadb');
+      paint(c, 'M-3 1 0 -2 3 0 M-1 3 3 2', '', '#2f626e', 1.15); oval(c, 2, 6, .9, .75, '#f6eaca'); break;
+    case 'manual':
+      paint(c, 'M-11 -5Q-5 -9 0 -5Q4 -9 10 -8L10 5Q4 5 0 8Q-5 5 -10 8Z', '#a56f53', ink, 1.7);
+      paint(c, 'M-9 -6Q-5 -8 -1 -5L0 5Q-5 2 -9 5Z M0 -5Q3 -9 8 -8L8 3Q4 3 0 6Z', '#e2d7b6');
+      paint(c, 'M3 -6 5 -7 5 0 4 -1 3 1Z', '#b84e43', ''); break;
+  }
+}
+
+export function drawFieldDevice(c: Context, id: string, x: number, y: number, pulse: number, still: boolean): void {
+  let sprite = bodyAtlas.get(id);
+  if (!sprite) {
+    sprite = document.createElement('canvas'); sprite.width = 84; sprite.height = 84;
+    const sc = sprite.getContext('2d')!;
+    sc.scale(3, 3); sc.translate(14, 14); deviceBody(sc, id);
+    bodyAtlas.set(id, sprite);
+  }
+  c.save(); c.translate(x, y);
+  c.drawImage(sprite, -14, -14, 28, 28);
+  if (pulse >= 0 && pulse < 1) {
+    const t = still ? .5 : pulse;
+    c.globalAlpha *= still ? .95 : Math.min(1, (1 - t) * 3);
+    c.translate(t * 2, -t);
+    switch (id) {
+      case 'walkie': paint(c, 'M-7 -12Q-4 -15 -1 -13 M-9 -15Q-4 -19 1 -16', '', '#a8f2db', 1.6); break;
+      case 'satPhone': paint(c, 'M6 -13 10 -17 M9 -11 14 -16', '', '#b6edff', 1.7); break;
+      case 'megaphone': paint(c, 'M11 -9Q14 -7 14 -3 M14 -12Q20 -8 19 -4', '', '#ffcd78', 1.7); break;
+      case 'hotline': paint(c, 'M-13 -7 -15 -9 M-11 -10 -12 -13 M8 -11 10 -14', '', '#ffc1a1', 1.7); break;
+    }
+  }
+  c.restore();
+}
 
 function upgradedEmitter(c: Context, model: Model, rank: number): void {
   const kit = Math.min(rank, 3), end = nozzleLength(model, rank);

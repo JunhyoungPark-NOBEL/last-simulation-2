@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CURRENCY, gradeName, num } from '@lr/meta';
 import type { RewardLine } from '@lr/meta';
 import { Glyph } from './Glyphs';
+import { ItemArt, hasArt } from './ItemArt';
 import { Icon } from './Icons';
 import { CurrencyIcon } from './ShopGoodsArt';
 
@@ -129,7 +130,7 @@ export function RewardChip({ l }: { l: RewardLine }) {
       </span>
     ) : (
       <span className={`rwd-chip gr-${l.grade} graded`}>
-        <Glyph name={l.icon} size={15} />
+        {hasArt(l.id) ? <ItemArt id={l.id} size={25} /> : <Glyph name={l.icon} size={15} />}
         <span>
           {l.kind === 'item' && g && !l.name.startsWith(g) && <small className="rwd-g">{g} </small>}
           {l.name}

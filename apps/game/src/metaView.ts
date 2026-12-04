@@ -19,6 +19,7 @@ import {
   dismantle,
   equip,
   gearMain,
+  gearEffects,
   gearKind,
   inventory,
   isScientist,
@@ -27,7 +28,6 @@ import {
   loadoutView,
   merge,
   mergeAll,
-  modText,
   previewDismantle,
   previewLevelUp,
   previewMerge,
@@ -124,7 +124,7 @@ function pickInfo(s: MetaState, o: SparkOption): string {
     const slot = SLOT[d.slot];
     const v = Math.round(gearMain(o.defId, o.grade, 1) * 1000) / 10;
     const main = `${slot.main} ${slot.minus ? '−' : '+'}${Number.isInteger(v) ? v : v.toFixed(1)}%`;
-    return [main, ...d.effects.filter((e) => e.unlock <= o.grade).map((e) => modText(e.mod))].join(' · ');
+    return [main, ...gearEffects(d.id, o.grade).filter(e => e.active).map(e => e.text)].join(' · ');
   }
   const ab = o.family === 'leader' ? charView(s, o.defId as LeaderId).ability : null;
   if (ab) return `${ab.name} · ${ab.desc}`;

@@ -4,7 +4,7 @@ import { geoCircle, geoGraticule10, geoInterpolate, geoOrthographic, geoPath } f
 import { feature } from 'topojson-client';
 import landTopo from 'world-atlas/land-110m.json';
 import { COMBAT_UPGRADES, ENEMIES, FACILITY_IDS, HUD_TEXT, LEVEL, RADAR_RANGE_PER_CARD, TUNE, alphaOf, ctxOf, domeMaxOf, enemiesInView, forecast, guardianViews, levelMapView, stepCost } from '@lr/defense';
-import type { CombatUpgradeId, DefEvent, DefWorld, EnemyId, FacilityId, GuardianId, LeaderEffectId, ThreatFamily } from '@lr/defense';
+import type { CombatUpgradeId, DefEvent, DefWorld, EnemyId, GuardianId, LeaderEffectId, ThreatFamily } from '@lr/defense';
 import { D, onDefEvent, setDefDraw } from '../defenseRun';
 import { Settings } from '../settings';
 import type { Theme } from '../settings';
@@ -40,7 +40,7 @@ import {
 import type { DomeStyle, FxColor, FxStyle, ShotStyle, Skin } from './battleFx';
 import { FACILITY_UPGRADE, FIELD_INSTALL_MS, drawFieldInstall, drawFieldRank, fieldTint } from './fieldUpgradeFx';
 import { Icon } from './Icons';
-import { drawFieldStructure, nozzleLength, stationSignalY, vehiclePivot } from './fieldStructures';
+import { drawFieldDevice, drawFieldStructure, drawReliefStructure, nozzleLength, stationSignalY, vehiclePivot } from './fieldStructures';
 import { MAP_REGIONS, angleDeg, checkpointDistance, checkpointForSite, checkpointLines, checkpointSite, facilityKey, levelGeo } from '@lr/defense';
 import type { CheckpointLine } from '@lr/defense';
 import { checkpointShoulder, drawCheckpointDrag, drawCheckpointLine } from './checkpointFx';
@@ -182,13 +182,6 @@ type Styles = ReturnType<typeof stylesOf>;
 
 const circ = (cx: number, cy: number, r: number): string => `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
 
-const FAC_PATH: Record<FacilityId, string> = {
-  detect: `${circ(12, 12, 8.5)}M12 7.5a4.5 4.5 0 1 0 4.5 4.5M12 12l5.4-5.4${circ(12, 12, 1.3)}`,
-  block: 'M5 20.5V9M19 20.5V9M3.5 20.5h3M17.5 20.5h3M3.5 10.5h17v4h-17zM8.5 10.5l-2 4M13 10.5l-2 4M17.5 10.5l-2 4',
-  respond: `${circ(12, 12, 7)}M12 2.8v4.4M12 16.8v4.4M2.8 12h4.4M16.8 12h4.4${circ(12, 12, 1.6)}`,
-  recover: 'M12 19.5c-4.6-2.9-7.5-5.9-7.5-9.3a4 4 0 0 1 7.5-1.9 4 4 0 0 1 7.5 1.9c0 3.4-2.9 6.4-7.5 9.3zM12 10.3v5M9.5 12.8h5',
-};
-
 const GUARD_PATH: Record<GuardianId, string> = {
   epi: 'M9.5 3.5h5M10.5 3.5v5.2L5.6 17.6a1.6 1.6 0 0 0 1.4 2.4h10a1.6 1.6 0 0 0 1.4-2.4L13.5 8.7V3.5M8.2 14.5h7.6',
   neg: 'M12 4v16M8 20h8M5 7.5h14M5 7.5l-2.4 6a2.7 2.7 0 0 0 4.8 0zM19 7.5l-2.4 6a2.7 2.7 0 0 0 4.8 0z',
@@ -200,13 +193,11 @@ const GUARD_PATH: Record<GuardianId, string> = {
   rescue: `${circ(9, 8.5, 3)}M3.5 19.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5${circ(16.8, 9.3, 2.3)}M16.2 14.6c2.5 0 4.3 1.7 4.3 4.4`,
 };
 
-let pathCache: { fac: Record<FacilityId, Path2D>; guard: Record<GuardianId, Path2D> } | null = null;
-function paths() {
-  if (pathCache) return pathCache;
-  const mk = <K extends string>(src: Record<K, string>): Record<K, Path2D> =>
-    Object.fromEntries(Object.entries(src).map(([k, d]) => [k, new Path2D(d as string)])) as Record<K, Path2D>;
-  pathCache = { fac: mk(FAC_PATH), guard: mk(GUARD_PATH) };
-  return pathCache;
+let guardCache: Record<GuardianId, Path2D> | undefined;
+function guardPaths(): Record<GuardianId, Path2D> {
+  return guardCache ??= Object.fromEntries(
+    Object.entries(GUARD_PATH).map(([id, data]) => [id, new Path2D(data)]),
+  ) as Record<GuardianId, Path2D>;
 }
 
 // ───────── 레벨의 지도 ─────────
@@ -357,7 +348,6 @@ interface Mob {
   hitT: number;
   healthBeforeHit: number;
   healthChangedAt: number;
-  acquiredAt: number;
   traceLeft: number;
   traceMax: number;
   holdLeft: number;
@@ -410,7 +400,7 @@ interface Beam {
 interface Big {
   t0: number;
   life: number;
-  kind: LeaderEffectId | 'cmdBoard' | 'cmdCar' | 'cmdTablet' | 'cmdManual' | 'skillOrbit' | 'skillComm' | 'none';
+  kind: LeaderEffectId | 'skillOrbit' | 'skillComm' | 'none';
   /** 권역 번호 (수호자 기술) */
   ri: number;
 }
@@ -717,23 +707,33 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     const mounts = new Map<number, { aim: number; fired: number; follow: number; followAt: number }>();
     let watchRevision = 0;
     const watchRoads = { revision: -1, cam: -1, rank: -1, lanes: new Path2D(), coverage: new Path2D(), former: [] as Path2D[] };
+    const traceLabels: Pt[] = [];
     const signals: { at: number; key: number; uid: number; lat: number; lon: number; assisted: boolean }[] = [];
     // One contact per station at a time, at most two on the entire map.
     const signalContact = (key: number, uid: number, lat: number, lon: number, at: number, assisted: boolean): boolean => {
       const old = signals.find(s => s.key === key && at - s.at < 780);
       if (old) {
-        if (old.uid === uid && assisted) {
+        if (assisted && !old.assisted) {
+          if (old.uid !== uid) {
+            old.uid = uid;
+            old.at = at;
+          }
           old.assisted = true;
           old.lat = lat; old.lon = lon;
         }
         return false;
       }
-      if (signals.length >= 2) return false;
+      if (signals.length >= 2) {
+        const ambient = assisted ? signals.findIndex(s => !s.assisted) : -1;
+        if (ambient < 0) return false;
+        signals.splice(ambient, 1);
+      }
       signals.push({ key, uid, lat, lon, at, assisted });
       return true;
     };
-    /** 회복 시설 연출의 다음 입자 시각 (열쇠 ri*4+si) */
-    const recNext = new Map<number, number>();
+    const payouts = new Map<number, number>();
+    const commUse = new Map<GuardianId, number>();
+    let dispatch: { at: number; sources: number[] } | null = null;
     /** 큰 순간의 가장자리 빛 */
     let edgeT = -1e9;
     let edgeCol: FxColor = 'gold';
@@ -1264,7 +1264,6 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           m.healthBeforeHit = m.hp = v.hp;
           m.healthChangedAt = -1e9;
           m.flags = 0;
-          m.acquiredAt = -1e9;
           m.traceLeft = m.traceMax = 0;
           m.holdLeft = m.holdMax = 0;
           m.bumpT = -1e9;
@@ -1294,7 +1293,6 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         } else if (v.hp > m.hp) m.healthBeforeHit = v.hp;
         m.hp = v.hp;
         const acquired = v.watchSource >= 0 && !(m.flags & F_DETECTED);
-        if (acquired && !restoring) m.acquiredAt = nowMs;
         if (v.traceLeft > m.traceLeft || v.detected) m.traceMax = v.traceLeft;
         m.traceLeft = v.traceLeft;
         if (v.holdLeft > m.holdLeft) m.holdMax = v.holdLeft;
@@ -1397,7 +1395,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       watchRevision++;
       signals.length = 0;
       mounts.clear();
-      recNext.clear();
+      payouts.clear(); commUse.clear(); dispatch = null;
       snapshot(w, true);
       for (const m of live) {
         m.la0 = m.la1;
@@ -1695,6 +1693,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           break;
         }
         case 'sell': {
+          if (e.kind === 'recover') payouts.delete(regionK(e.region) * 4 + e.site);
           const s = sitePt(e.region, e.site, e.road);
           if (s) ring(s.x, s.y, 16, 6, 360, 1);
           break;
@@ -1704,6 +1703,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           if (k < 0) break;
           const c0 = regXY[k];
           ring(c0.x, c0.y, 12, Math.max(60, cam.R * Math.sin(12 * RAD)), 800, 1);
+          commUse.set(e.guardian, now);
           const col = GUARD_COLOR[e.guardian];
           parts.burst(now, P_GLOW, col, c0.x, c0.y, 10, 130, 720, 6, 1.5, 0, Math.PI * 2, 2.5);
           if (e.guardian === 'orbit') big('skillOrbit', 950, k);
@@ -1736,8 +1736,11 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           break;
         }
         case 'waveStart': {
-          const cmd = skin.command?.id;
-          if (cmd) big(cmd === 'board' ? 'cmdBoard' : cmd === 'commandCar' ? 'cmdCar' : cmd === 'tablet' ? 'cmdTablet' : 'cmdManual', 1400);
+          const wave = world && LEVEL[world.cfg.level].waves[e.wave - 1];
+          if (skin.command && wave) {
+            const sources = new Set(wave.g.map(([, , route]) => geo!.routes[route].src));
+            dispatch = { at: now, sources: [...sources] };
+          }
           if (e.boss) edge('red');
           break;
         }
@@ -1747,6 +1750,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             reg.sites.forEach((f, j) => {
               const s0 = siteXY[k]?.[j];
               if (!f || f.kind !== 'recover' || !s0) return;
+              payouts.set(k * 4 + j, now);
               parts.burst(now, P_COIN, 'gold', s0.x, s0.y - 6, 4, 45, 950, 3, 2.4, -Math.PI / 2, 1.2, 1.4, 30);
               if (fieldUpgrades.has('relief')) parts.spawn(now + 180, P_COIN, 'gold', s0.x + 5, s0.y - 7, 5, -26, 690, 6, 3);
               if (f.level >= 2) parts.spawn(now + 160, P_PLUS, 'green', s0.x, s0.y - 10, 0, -26, 900, 4, 2.4);
@@ -2082,15 +2086,11 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       }
     };
 
-    /**
-     * 시설 둘레의 연출 (탐지 · 회복 칸 장비가 정한다). 멈춘 시설은 쉰다. 움직임 줄이기에서는 그리지 않는다.
-     * 칸 장비가 희귀 이상이면 시설 둘레에 그 색의 고리, 전설 이상이면 고리를 도는 빛.
-     */
-    const drawFacFx = (w: DefWorld, now: number, t: number): void => {
+    /** 감시소의 평상시 탐지 동작. 실제 포착 신호는 위협 위에 따로 그린다. */
+    const drawStationSweep = (w: DefWorld, t: number): void => {
       if (still) return;
       const c = ctx;
       const det = skin.detect?.id ?? '';
-      const rec = skin.recover?.id ?? '';
       const headY = stationSignalY(fieldUpgrades.get('radar') ?? 0);
       c.lineCap = 'round';
       for (let k = 0; k < siteXY.length; k++) {
@@ -2098,273 +2098,125 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         if (!reg) continue;
         for (let j = 0; j < siteXY[k].length; j++) {
           const f = reg.sites[j];
-          if (!f || f.stun > 0 || f.kind === 'block') continue;
+          if (!f || f.stun > 0 || f.kind !== 'detect') continue;
           const ic = siteXY[k][j];
           const ph = t + k * 0.37 + j * 0.61;
-          const gear = skin[f.kind];
-          if (gear && gear.tier >= 1 && f.kind === 'recover') {
-            const col: FxColor = 'green';
-            c.globalAlpha = 0.55;
-            c.lineWidth = 1;
-            c.strokeStyle = FX.solid[colorIndex(col)];
-            c.beginPath();
-            c.arc(ic.x, ic.y, 16, 0, TAU);
-            c.stroke();
-            if (gear.tier >= 2) {
-              const a = ph * 1.4;
-              c.globalAlpha = 0.95;
-              flash(c, col, ic.x + Math.cos(a) * 16, ic.y + Math.sin(a) * 16, 4.5);
-            }
-            c.globalAlpha = 1;
-          }
-          if (f.kind === 'detect') {
-            const tru = siteTru[k]?.[j] ?? ic;
-            const deg = facRange.get(k * 4 + j) ?? 0;
-            const R = deg > 0 ? Math.max(16, cam.R * Math.sin(deg * RAD)) : 40;
-            const site = geo!.regions[k].sites[j];
-            switch (det) {
-              case 'thermalCam': {
-                // 회전 부채꼴 훑기 (주황, 희귀 이상이면 보라 꼬리)
-                const a = ph * 2.2;
-                c.fillStyle = FX.a('orange', 0.12);
+          const tru = siteTru[k]?.[j] ?? ic;
+          const deg = facRange.get(k * 4 + j) ?? 0;
+          const R = deg > 0 ? Math.max(16, cam.R * Math.sin(deg * RAD)) : 40;
+          const site = geo!.regions[k].sites[j];
+          switch (det) {
+            case 'thermalCam': {
+              // 회전 부채꼴 훑기 (주황, 희귀 이상이면 보라 꼬리)
+              const a = ph * 2.2;
+              c.fillStyle = FX.a('orange', 0.12);
+              c.beginPath();
+              c.moveTo(ic.x, ic.y + headY);
+              c.arc(tru.x, tru.y, R, a - 0.55, a);
+              c.closePath();
+              c.fill();
+              if ((skin.detect?.tier ?? 0) >= 1) {
+                c.fillStyle = FX.a('purple', 0.07);
                 c.beginPath();
                 c.moveTo(ic.x, ic.y + headY);
-                c.arc(tru.x, tru.y, R, a - 0.55, a);
+                c.arc(tru.x, tru.y, R, a - 1.1, a - 0.55);
                 c.closePath();
                 c.fill();
-                if ((skin.detect?.tier ?? 0) >= 1) {
-                  c.fillStyle = FX.a('purple', 0.07);
-                  c.beginPath();
-                  c.moveTo(ic.x, ic.y + headY);
-                  c.arc(tru.x, tru.y, R, a - 1.1, a - 0.55);
-                  c.closePath();
-                  c.fill();
-                }
-                c.strokeStyle = FX.a('yellow', 0.6);
-                c.lineWidth = 1.2;
-                c.beginPath();
-                c.moveTo(ic.x, ic.y + headY);
-                c.lineTo(tru.x + Math.cos(a) * R, tru.y + Math.sin(a) * R);
-                c.stroke();
-                break;
               }
-              case 'drone': {
-                // 위를 도는 작은 무인기 (희귀 이상이면 둘)
-                const ro = Math.min(R * 0.6, 44);
-                c.setLineDash([2, 4]);
-                c.strokeStyle = FX.a('teal', 0.3);
-                c.lineWidth = 1;
-                c.beginPath();
-                c.arc(tru.x, tru.y, ro, 0, TAU);
-                c.stroke();
-                c.setLineDash([]);
-                const n = (skin.detect?.tier ?? 0) >= 1 ? 2 : 1;
-                for (let q = 0; q < n; q++) {
-                  const a = ph * 1.1 + q * Math.PI;
-                  droneAt(tru.x + Math.cos(a) * ro, tru.y + Math.sin(a) * ro, ph * 9);
-                }
-                break;
-              }
-              case 'sewageKit': {
-                // 물방울 파문 (납작한 타원 셋)
-                c.strokeStyle = FX.solid[colorIndex('water')];
-                c.lineWidth = 1.2;
-                for (let q = 0; q < 3; q++) {
-                  const u = (ph / 2.4 + q / 3) % 1;
-                  const rr = 8 + u * R * 0.75;
-                  c.globalAlpha = (1 - u) * 0.4;
-                  c.beginPath();
-                  c.ellipse(tru.x, tru.y, rr, rr * 0.5, 0, 0, TAU);
-                  c.stroke();
-                }
-                c.globalAlpha = 1;
-                break;
-              }
-              case 'diagKit': {
-                // 맥박 고리: 짧게 두 번
-                c.strokeStyle = FX.solid[colorIndex('teal')];
-                c.lineWidth = 1.4;
-                const u0 = (ph / 1.8) % 1;
-                for (let q = 0; q < 2; q++) {
-                  const u = u0 - q * 0.12;
-                  if (u < 0) continue;
-                  c.globalAlpha = (1 - u) * 0.38;
-                  c.save();
-                  c.translate((ic.x - tru.x) * (1 - u), (ic.y + headY - tru.y) * (1 - u));
-                  if (deg > 0 && auraPath(c, site.lat, site.lon, deg * (.15 + u * .85))) c.stroke();
-                  c.restore();
-                }
-                c.globalAlpha = 1;
-                break;
-              }
-              default: {
-                // 기본: 옅은 탐지 고리 하나
-                const u = (ph / 2.6) % 1;
-                c.strokeStyle = FX.solid[colorIndex('teal')];
-                c.lineWidth = 1;
-                c.globalAlpha = (1 - u) * 0.2;
-                c.beginPath();
-                c.arc(tru.x, tru.y, 12 + u * (R - 12), 0, TAU);
-                c.stroke();
-                c.globalAlpha = 1;
-              }
+              c.strokeStyle = FX.a('yellow', 0.6);
+              c.lineWidth = 1.2;
+              c.beginPath();
+              c.moveTo(ic.x, ic.y + headY);
+              c.lineTo(tru.x + Math.cos(a) * R, tru.y + Math.sin(a) * R);
+              c.stroke();
+              break;
             }
-          } else if (f.kind === 'recover') {
-            const key = k * 4 + j;
-            switch (rec) {
-              case 'generator': {
-                // 깜박이는 전기 아크 둘
-                const seed = Math.floor(t * 7) + key * 13;
-                c.strokeStyle = FX.solid[colorIndex('yellow')];
-                c.lineWidth = 1.2;
-                c.globalAlpha = 0.85;
+            case 'drone': {
+              // 위를 도는 작은 무인기 (희귀 이상이면 둘)
+              const ro = Math.min(R * 0.6, 44);
+              c.setLineDash([2, 4]);
+              c.strokeStyle = FX.a('teal', 0.3);
+              c.lineWidth = 1;
+              c.beginPath();
+              c.arc(tru.x, tru.y, ro, 0, TAU);
+              c.stroke();
+              c.setLineDash([]);
+              const n = (skin.detect?.tier ?? 0) >= 1 ? 2 : 1;
+              for (let q = 0; q < n; q++) {
+                const a = ph * 1.1 + q * Math.PI;
+                droneAt(tru.x + Math.cos(a) * ro, tru.y + Math.sin(a) * ro, ph * 9);
+              }
+              break;
+            }
+            case 'sewageKit': {
+              // 물방울 파문 (납작한 타원 셋)
+              c.strokeStyle = FX.solid[colorIndex('water')];
+              c.lineWidth = 1.2;
+              for (let q = 0; q < 3; q++) {
+                const u = (ph / 2.4 + q / 3) % 1;
+                const rr = 8 + u * R * 0.75;
+                c.globalAlpha = (1 - u) * 0.4;
                 c.beginPath();
-                for (let q = 0; q < 2; q++) {
-                  const a = ((seed * 2.39 + q * 3.1) % TAU) - Math.PI;
-                  let px = ic.x + Math.cos(a) * 13;
-                  let py = ic.y + Math.sin(a) * 13;
-                  c.moveTo(px, py);
-                  for (let z = 1; z <= 3; z++) {
-                    const jit = ((seed * (z + 3) * 7.13) % 1) * 6 - 3;
-                    px += Math.cos(a) * 3.5 - Math.sin(a) * jit;
-                    py += Math.sin(a) * 3.5 + Math.cos(a) * jit;
-                    c.lineTo(px, py);
-                  }
-                }
+                c.ellipse(tru.x, tru.y, rr, rr * 0.5, 0, 0, TAU);
                 c.stroke();
-                c.globalAlpha = 1;
-                break;
               }
-              case 'rations': {
-                // 보급 꾸러미가 내려온다
-                if (now >= (recNext.get(key) ?? 0)) {
-                  recNext.set(key, now + 2300 + (key % 5) * 170);
-                  parts.spawn(now, P_SQUARE, 'amber', ic.x + ((key * 7) % 9) - 4, ic.y - 34, 0, 30, 1100, 2.3, 2);
-                }
-                break;
+              c.globalAlpha = 1;
+              break;
+            }
+            case 'diagKit': {
+              // 맥박 고리: 짧게 두 번
+              c.strokeStyle = FX.solid[colorIndex('teal')];
+              c.lineWidth = 1.4;
+              const u0 = (ph / 1.8) % 1;
+              for (let q = 0; q < 2; q++) {
+                const u = u0 - q * 0.12;
+                if (u < 0) continue;
+                c.globalAlpha = (1 - u) * 0.38;
+                c.save();
+                c.translate((ic.x - tru.x) * (1 - u), (ic.y + headY - tru.y) * (1 - u));
+                if (deg > 0 && auraPath(c, site.lat, site.lon, deg * (.15 + u * .85))) c.stroke();
+                c.restore();
               }
-              case 'purifier': {
-                c.strokeStyle = FX.solid[colorIndex('water')];
-                c.lineWidth = 1.2;
-                for (let q = 0; q < 2; q++) {
-                  const u = (ph / 2 + q / 2) % 1;
-                  c.globalAlpha = (1 - u) * 0.45;
-                  c.beginPath();
-                  c.arc(ic.x, ic.y, 13 + u * 14, 0, TAU);
-                  c.stroke();
-                }
-                c.globalAlpha = 1;
-                break;
-              }
-              case 'tent': {
-                // 따뜻한 빛 무리가 피어오른다
-                if (now >= (recNext.get(key) ?? 0)) {
-                  recNext.set(key, now + 460);
-                  parts.spawn(now, P_GLOW, 'warm', ic.x + (((now / 97 + key) % 1) - 0.5) * 18, ic.y + 4, 0, -15, 1400, 4, 1.5, 0.4);
-                }
-                break;
-              }
-              default: {
-                const u = (ph / 3) % 1;
-                c.strokeStyle = FX.solid[colorIndex('green')];
-                c.lineWidth = 1.2;
-                c.globalAlpha = (1 - u) * 0.32;
-                c.beginPath();
-                c.arc(ic.x, ic.y, 13 + u * 10, 0, TAU);
-                c.stroke();
-                c.globalAlpha = 1;
-              }
+              c.globalAlpha = 1;
+              break;
+            }
+            default: {
+              // 기본: 옅은 탐지 고리 하나
+              const u = (ph / 2.6) % 1;
+              c.strokeStyle = FX.solid[colorIndex('teal')];
+              c.lineWidth = 1;
+              c.globalAlpha = (1 - u) * 0.2;
+              c.beginPath();
+              c.arc(tru.x, tru.y, 12 + u * (R - 12), 0, TAU);
+              c.stroke();
+              c.globalAlpha = 1;
             }
           }
         }
       }
     };
 
-    /** 통신 칸 장비: 수호자 둘레의 연출 */
-    const drawComm = (gd: Guard, x: number, y: number, t: number): void => {
-      const id = skin.comm?.id;
-      if (!id || still || gd.away) return;
+    /** The dispatch desk marks only the entrances that supply this wave. */
+    const drawDispatch = (now: number): void => {
+      if (!dispatch || !skin.command) return;
+      const u = (now - dispatch.at) / 1450;
+      if (u < 0 || u >= 1) return;
       const c = ctx;
-      c.lineCap = 'round';
-      switch (id) {
-        case 'walkie': {
-          // 짧은 전파 호 (양옆)
-          c.strokeStyle = FX.solid[colorIndex('teal')];
-          c.lineWidth = 1.5;
-          for (let q = 0; q < 2; q++) {
-            const u = (t * 1.2 + q * 0.5) % 1;
-            c.globalAlpha = (1 - u) * 0.9;
-            const rr = 18 + u * 9;
-            c.beginPath();
-            c.arc(x, y, rr, -0.5, 0.5);
-            c.stroke();
-            c.beginPath();
-            c.arc(x, y, rr, Math.PI - 0.5, Math.PI + 0.5);
-            c.stroke();
-          }
-          break;
-        }
-        case 'satPhone': {
-          // 하늘에서 내려오는 신호
-          const u = (t / 2.2) % 1;
-          if (u < 0.4) {
-            const k = u / 0.4;
-            c.globalAlpha = 1 - k;
-            c.strokeStyle = FX.solid[colorIndex('frost')];
-            c.lineWidth = 2;
-            c.beginPath();
-            c.moveTo(x, y - 90 + k * 64);
-            c.lineTo(x, y - 17);
-            c.stroke();
-            flash(c, 'frost', x, y - 16, 9);
-          }
-          break;
-        }
-        case 'megaphone': {
-          // 퍼지는 음파 (위쪽으로)
-          c.strokeStyle = FX.solid[colorIndex('amber')];
-          c.lineWidth = 1.5;
-          for (let q = 0; q < 3; q++) {
-            const u = (t * 0.9 + q / 3) % 1;
-            c.globalAlpha = (1 - u) * 0.85;
-            c.beginPath();
-            c.arc(x, y, 17 + u * 24, -Math.PI / 2 - 0.55, -Math.PI / 2 + 0.55);
-            c.stroke();
-          }
-          break;
-        }
-        case 'hotline': {
-          // 수호자와 주변 효과 안의 시설을 잇는 선
-          const rr = cam.R * Math.sin(gd.aura * RAD);
-          const w = world;
-          if (!w || rr <= 0) break;
-          c.setLineDash([3, 5]);
-          c.lineDashOffset = -t * 22;
-          c.strokeStyle = FX.a('teal', 0.65);
-          c.lineWidth = 1.3;
-          c.beginPath();
-          for (const gate of roadSites(w)) {
-            if (!w.regions[gate.ri].sites[checkpointSite(w, gate.ri, gate.key)] || Math.hypot(gate.x - x, gate.y - y) > rr) continue;
-            c.moveTo(x, y); c.lineTo(gate.x, gate.y);
-          }
-          for (let k = 0; k < siteTru.length; k++)
-            for (let j = 0; j < siteTru[k].length; j++) {
-              const facility = w.regions[k]?.sites[j];
-              if (!facility || facility.kind === 'block') continue;
-              const q = siteTru[k][j];
-              if (Math.hypot(q.x - x, q.y - y) > rr) continue;
-              c.moveTo(x, y);
-              c.lineTo(siteXY[k][j].x, siteXY[k][j].y);
-            }
-          c.stroke();
-          c.setLineDash([]);
-          c.lineDashOffset = 0;
-          break;
-        }
-        default:
-          break;
+      c.save();
+      c.globalAlpha = still ? 1 : Math.min(1, (1 - u) * 4);
+      for (const [index, source] of dispatch.sources.entries()) {
+        const p = srcXY[source];
+        if (!p) continue;
+        const dx = p.x < area.x + area.w / 2 ? 1 : -1;
+        const dy = p.y < area.y + 27 ? 1 : -1;
+        c.beginPath(); c.moveTo(p.x + dx * 8, p.y + dy * 8);
+        c.lineTo(p.x + dx * 14, p.y + dy * 15); c.lineTo(p.x + dx * 19, p.y + dy * 15);
+        c.lineCap = 'round';
+        c.strokeStyle = S.base90; c.lineWidth = 3.8; c.stroke();
+        c.strokeStyle = S.gold; c.lineWidth = 1.5; c.stroke();
+        if (index === 0) drawFieldDevice(c, skin.command.id, p.x + dx * 25, p.y + dy * 16, -1, still);
       }
-      c.globalAlpha = 1;
+      c.restore();
     };
 
     /** 대응 시설의 탄 (대응 칸 장비): 날아가는 동안 · 맞은 자리 */
@@ -2440,7 +2292,6 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     const drawBigs = (now: number): void => {
       if (still) return;
       const c = ctx;
-      const cmdTier = skin.command?.tier ?? 0;
       for (const b of bigs) {
         const age = now - b.t0;
         if (age < 0 || age >= b.life) continue;
@@ -2522,94 +2373,6 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             c.moveTo(area.x, yy);
             c.lineTo(area.x + area.w, yy);
             c.stroke();
-            break;
-          }
-          case 'cmdBoard': {
-            // 전술 격자가 왼쪽에서 오른쪽으로 훑고 지나간다
-            const bw = 90 + cmdTier * 30;
-            const bx = area.x - bw + (area.w + bw * 2) * u;
-            c.save();
-            c.beginPath();
-            c.rect(bx - bw / 2, area.y, bw, area.h);
-            c.clip();
-            c.strokeStyle = FX.a('teal', 0.32);
-            c.lineWidth = 1;
-            c.beginPath();
-            for (let xx = Math.floor((bx - bw) / 18) * 18; xx < bx + bw; xx += 18) {
-              c.moveTo(xx, area.y);
-              c.lineTo(xx, area.y + area.h);
-            }
-            for (let yy = area.y; yy < area.y + area.h; yy += 18) {
-              c.moveTo(bx - bw / 2, yy);
-              c.lineTo(bx + bw / 2, yy);
-            }
-            c.stroke();
-            c.restore();
-            c.globalAlpha = fade;
-            c.strokeStyle = FX.solid[colorIndex('teal')];
-            c.lineWidth = 1.8;
-            c.beginPath();
-            c.moveTo(bx + bw / 2, area.y);
-            c.lineTo(bx + bw / 2, area.y + area.h);
-            c.stroke();
-            break;
-          }
-          case 'cmdCar': {
-            // 도시에서 퍼지는 레이더 원 + 도는 바늘
-            const maxR = Math.min(W, H) * (0.42 + cmdTier * 0.06);
-            c.strokeStyle = FX.solid[colorIndex('teal')];
-            for (const q of targetsXY()) {
-              c.lineWidth = 2 * (1 - u) + 0.6;
-              c.beginPath();
-              c.arc(q.x, q.y, maxR * ease, 0, TAU);
-              c.stroke();
-              const a = u * TAU * 1.3 - Math.PI / 2;
-              c.lineWidth = 1.4;
-              c.beginPath();
-              c.moveTo(q.x, q.y);
-              c.lineTo(q.x + Math.cos(a) * maxR * ease, q.y + Math.sin(a) * maxR * ease);
-              c.stroke();
-            }
-            break;
-          }
-          case 'cmdTablet': {
-            // 발원마다 홀로그램 표식 (모서리 꺾쇠가 좁혀 들어온다)
-            const sz = 30 - 14 * ease;
-            c.strokeStyle = FX.solid[colorIndex('teal')];
-            c.lineWidth = 1.6;
-            c.beginPath();
-            for (const q of srcXY) {
-              for (let z = 0; z < 4; z++) {
-                const sx = z % 2 ? 1 : -1;
-                const sy = z < 2 ? -1 : 1;
-                c.moveTo(q.x + sx * sz, q.y + sy * (sz - 6));
-                c.lineTo(q.x + sx * sz, q.y + sy * sz);
-                c.lineTo(q.x + sx * (sz - 6), q.y + sy * sz);
-              }
-              c.moveTo(q.x, q.y - sz - 10);
-              c.lineTo(q.x + 4, q.y - sz - 6);
-              c.lineTo(q.x, q.y - sz - 2);
-              c.lineTo(q.x - 4, q.y - sz - 6);
-              c.closePath();
-            }
-            c.stroke();
-            break;
-          }
-          case 'cmdManual': {
-            // 체크 표시가 차례로 켜진다 (도시 위)
-            c.strokeStyle = FX.solid[colorIndex('green')];
-            c.lineWidth = 2.2;
-            for (const q of targetsXY())
-              for (let z = 0; z < 3; z++) {
-                if (u < z * 0.16) continue;
-                const cx = q.x + (z - 1) * 14;
-                const cy = q.y - domePx() - 18;
-                c.beginPath();
-                c.moveTo(cx - 4, cy);
-                c.lineTo(cx - 1, cy + 3.5);
-                c.lineTo(cx + 5, cy - 4);
-                c.stroke();
-              }
             break;
           }
           case 'skillOrbit': {
@@ -2767,7 +2530,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       if (needCache) paintCache();
       const g = geo;
       const c = ctx;
-      const p = paths();
+      const guardIcons = guardPaths();
       const t = now / 1000;
       const props = pr.current;
       c.setTransform(1, 0, 0, 1, 0, 0);
@@ -2986,7 +2749,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       }
 
       // 시설 둘레의 연출 (탐지 훑기 · 회복의 빛 · 장비 등급 고리)
-      drawFacFx(w, now, t);
+      drawStationSweep(w, t);
 
       const blockRank = fieldUpgrades.get('checkpoint') ?? 0;
       const visibleRoads = roadSites(w);
@@ -3050,26 +2813,6 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         c.beginPath(); c.moveTo(-3, 0); c.lineTo(3, 0); c.moveTo(0, -3); c.lineTo(0, 3); c.stroke();
         c.restore();
       }
-      for (let i = signals.length - 1; i >= 0; i--) {
-        const pulse = signals[i], age = now - pulse.at;
-        if (age >= 760 || !watchRanges.has(pulse.key)) { signals.splice(i, 1); continue; }
-        if (age < 0) continue;
-        const from = siteXY[Math.floor(pulse.key / 4)]?.[pulse.key % 4];
-        if (!from) continue;
-        const contact = byUid.get(pulse.uid);
-        let x: number, y: number;
-        if (contact?.vis && (contact.flags & F_DETECTED)) {
-          x = contact.x0 + (contact.x1 - contact.x0) * a;
-          y = contact.y0 + (contact.y1 - contact.y0) * a;
-        } else {
-          if (!project(pulse.lat, pulse.lon)) continue;
-          x = P.x; y = P.y;
-        }
-        const sensorRank = fieldUpgrades.get('radar') ?? 0;
-        drawWatchSignal(c, { x: from.x, y: from.y + stationSignalY(sensorRank) }, x, y, age, watchTint(skin.detect?.id, FX), still, pulse.assisted,
-          skin.detect?.id, sensorRank);
-      }
-
       // 건설 자리
       const budget = w.budget;
       const afford = budget >= minCost;
@@ -3121,14 +2864,11 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
               const lit = f.kind === 'detect' && signals.some(pulse => pulse.key === key && now >= pulse.at && now - pulse.at < 500);
               drawFieldStructure(c, skin[f.kind]?.id, f.kind === 'detect', x, y, aim, since, t * 1.4 + key, lit, stun, still, fieldUpgrades.get(FACILITY_UPGRADE[f.kind]) ?? 0);
             } else {
-              c.beginPath(); c.arc(x, y, 13, 0, Math.PI * 2);
-              c.fillStyle = S.base90; c.fill();
-              c.lineWidth = 1.4 + f.level * 0.5;
-              c.strokeStyle = stun ? S.ink30 : f.level === 3 ? S.gold : S.hum; c.stroke();
-              glyph(p.fac[f.kind], x, y, 15, stun ? S.ink45 : S.ink, 2);
+              drawReliefStructure(c, skin.recover?.id, x, y, fieldUpgrades.get('relief') ?? 0,
+                stun, now - (payouts.get(k * 4 + j) ?? -Infinity), still);
             }
             const field = FACILITY_UPGRADE[f.kind];
-            if (fieldUpgrades.has(field)) drawFieldRank(c, roadside ? x + 7 : x, roadside ? y + 20 : y, fieldTint(field, FX), fieldUpgrades.get(field));
+            if (fieldUpgrades.has(field)) drawFieldRank(c, x + 7, y + 20, fieldTint(field, FX), fieldUpgrades.get(field));
             else if (stun && fieldUpgrades.has('insulation')) drawFieldRank(c, x, y, fieldTint('insulation', FX));
             // 단계 점
             c.fillStyle = stun ? S.ink30 : S.hum;
@@ -3171,6 +2911,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         drawMob(m, x, y, zoom, now, t);
       }
       // 덧그림 (붙잡힘 · 표시 · 드러남)을 한꺼번에
+      let traceCount = 0;
       c.lineWidth = 1.4;
       for (const m of live) {
         if (!m.vis || !(m.flags & (F_HELD | F_MARK | F_REVEAL | F_SEAL))) continue;
@@ -3194,42 +2935,38 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           c.arc(x, y, r + 1.5, 0, Math.PI * 2);
           c.stroke();
         }
+        if (m.flags & F_DETECTED) {
+          // The active station draws its full target lock above the effects. Other
+          // contacts carry one small receiver lamp instead of a stack of halos.
+          const dx = x - r * .55, dy = y - r * .65;
+          c.beginPath(); c.moveTo(dx, dy - 2.3); c.lineTo(dx + 2.3, dy); c.lineTo(dx, dy + 2.3); c.lineTo(dx - 2.3, dy); c.closePath();
+          c.fillStyle = FX.solid[colorIndex(m.flags & F_THERMAL ? 'orange' : 'teal')]; c.fill();
+          c.strokeStyle = S.base90; c.lineWidth = 1; c.stroke(); c.lineWidth = 1.4;
+          continue;
+        }
         if (m.flags & F_MARK) {
           c.strokeStyle = S.gold60;
-          c.beginPath();
-          c.arc(x, y, r, 0, Math.PI * 2);
-          c.stroke();
-        }
-        if (m.flags & F_DETECTED && (now - m.acquiredAt < 650 || now - m.hitT < 260)) {
-          const strength = effectPower(skin.detect, fieldUpgrades.get('radar') ?? 0);
-          const p = still ? 1 : Math.min(1, (now - m.acquiredAt) / 220);
-          const d = r + 2 + (1 - p) * 5;
-          const tick = 2.5 + strength * .85;
-          c.strokeStyle = FX.solid[colorIndex(m.flags & F_THERMAL ? 'orange' : 'teal')];
-          c.lineWidth = 1.3 + strength * .45;
-          c.beginPath();
-          for (let side = -1; side <= 1; side += 2) {
-            c.moveTo(x + side * (d - tick), y - tick); c.lineTo(x + side * d, y); c.lineTo(x + side * (d - tick), y + tick);
-          }
-          c.stroke();
-          c.lineWidth = 1.4;
+          c.beginPath(); c.arc(x, y, r, -.8, .8); c.stroke();
         }
         if (m.flags & F_REVEAL) {
-          if ((m.flags & F_TRACK) && !(m.flags & F_DETECTED)) {
-            drawTraceClock(c, x, y, r + 3, m.traceLeft, m.traceMax, watchTint('sewageKit', FX));
-            continue;
-          }
-          if (m.flags & (F_TRACK | F_THERMAL)) {
-            c.save();
-            c.translate(x, y);
-            c.strokeStyle = FX.solid[colorIndex(m.flags & F_THERMAL ? 'orange' : 'water')];
-            c.lineWidth = 1.6;
-            c.beginPath();
-            for (let corner = 0; corner < 4; corner++) {
-              c.moveTo(-r, -r + 3); c.lineTo(-r, -r); c.lineTo(-r + 3, -r);
-              c.rotate(Math.PI / 2);
+          if (m.flags & F_TRACK) {
+            // Adjacent camouflaged contacts share screen space. Keep one detailed
+            // timer per cluster. Each neighbour keeps its own remaining-time bar.
+            let nearby = false;
+            for (let i = 0; i < traceCount; i++) {
+              const q = traceLabels[i];
+              if (Math.abs(x - q.x) < 2 * r && Math.abs(y - q.y) < 2 * r) { nearby = true; break; }
             }
-            c.stroke(); c.restore();
+            const tint = watchTint('sewageKit', FX);
+            if (nearby) {
+              c.fillStyle = S.base90; c.fillRect(x - 4, y - r, 8, 2.6);
+              c.fillStyle = tint; c.fillRect(x - 4, y - r, 8 * Math.min(1, m.traceLeft / Math.max(1, m.traceMax)), 1.6);
+            } else {
+              const label = traceLabels[traceCount] ??= { x, y };
+              label.x = x; label.y = y; traceCount++;
+              drawTraceClock(c, x, y, r + 3, m.traceLeft, m.traceMax, tint);
+            }
+            continue;
           }
           c.setLineDash([2, 2.5]);
           c.strokeStyle = S.ink70;
@@ -3240,6 +2977,11 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         }
       }
 
+      // A command post carries the radio for missions without a deployed guardian.
+      if (!guards.length && skin.comm) {
+        const base = regXY[geo.regions.findIndex(r => r.target)];
+        if (base) drawFieldDevice(c, skin.comm.id, base.x - 15, base.y + 8, -1, still);
+      }
       // 수호자 (주변 효과는 위협 아래에 먼저 그렸다)
       guards.forEach((gd, k) => {
         const x = gd.x0 + (gd.x1 - gd.x0) * a;
@@ -3254,10 +2996,10 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         c.strokeStyle = gd.away ? S.ink45 : picked ? S.gold : S.hum;
         c.stroke();
         c.setLineDash([]);
-        glyph(p.guard[gd.id], x, y, 16, gd.away ? S.ink45 : S.hum, 2);
+        glyph(guardIcons[gd.id], x, y, 16, gd.away ? S.ink45 : S.hum, 2);
         if (!gd.away) {
           drawGuardMotif(c, gd.id, x, y, 14, t + k * 1.3, FX, still);
-          drawComm(gd, x, y, t + k * 0.7);
+          if (skin.comm) drawFieldDevice(c, skin.comm.id, x - 13, y + 8, (now - (commUse.get(gd.id) ?? -Infinity)) / 900, still);
           if (fieldUpgrades.has('coordination')) drawFieldRank(c, x, y, fieldTint('coordination', FX));
         }
       });
@@ -3278,8 +3020,29 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         c.stroke();
       }
       c.globalAlpha = 1;
+      for (let i = signals.length - 1; i >= 0; i--) {
+        const pulse = signals[i], age = now - pulse.at;
+        if (age >= 760 || !watchRanges.has(pulse.key)) { signals.splice(i, 1); continue; }
+        if (age < 0) continue;
+        const from = siteXY[Math.floor(pulse.key / 4)]?.[pulse.key % 4];
+        if (!from) continue;
+        const contact = byUid.get(pulse.uid);
+        let x: number, y: number;
+        if (contact?.vis && (contact.flags & F_DETECTED)) {
+          x = contact.x0 + (contact.x1 - contact.x0) * a;
+          y = contact.y0 + (contact.y1 - contact.y0) * a;
+        } else {
+          if (!project(pulse.lat, pulse.lon)) continue;
+          x = P.x; y = P.y;
+        }
+        const sensorRank = fieldUpgrades.get('radar') ?? 0;
+        drawWatchSignal(c, { x: from.x, y: from.y + stationSignalY(sensorRank) }, x, y, age, watchTint(skin.detect?.id, FX), still, pulse.assisted,
+          skin.detect?.id, sensorRank);
+      }
+
       // 지도 전체의 큰 연출 (지도자 능력 · 지휘 장비 · 수호자 기술)
       drawBigs(now);
+      drawDispatch(now);
 
       // 떠오르는 '+N'
       c.font = FONT_NUM;

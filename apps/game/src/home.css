@@ -694,7 +694,7 @@
 .stage-loot.survival-loot ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); }
 .survival-loot .stage-prize-face { width: min(100%, 48px); }
 .survival-prize-art { position: relative; display: grid; place-items: center; color: var(--gr, var(--ink)); }
-.survival-prize-art i { position: absolute; bottom: 0; right: -6px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 4px; background: var(--panel); }
+.survival-prize-art i { position: absolute; top: -3px; left: -6px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 4px; background: var(--panel); }
 .stage-prize .survival-prize-art i .glyph { width: 12px; height: 12px; }
 .stab2.hard .mode-seg button.on {
   box-shadow: inset 0 0 0 1.5px var(--fam-war);

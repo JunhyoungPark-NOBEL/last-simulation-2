@@ -11,6 +11,7 @@ import { VulnerabilityCollection } from '../components/VulnerabilityCollection';
 import { selectedLevel } from '../defenseStore';
 import { Glyph } from '../components/Glyphs';
 import { Art } from '../components/ItemArt';
+import { ITEM_ROLES, RoleMark, roleName } from '../components/ItemRole';
 import { Icon } from '../components/Icons';
 import { CostLine, FillBar, GradeChip, GradeFrame, ItemTile, LevelBar, StatDiff } from '../components/Loot';
 import { CurrencyIcon } from '../components/ShopGoodsArt';
@@ -110,7 +111,7 @@ function tileLabel(it: ItemView, benched = false): string {
   return `${head} · 레벨 ${it.level}${it.stars ? ` · 별 ${it.stars}개` : ''}${eq}${it.locked ? ' · 잠김' : ''}`;
 }
 
-const EQ_LABEL: Record<ItemFamily, string> = { gear: '✓', scientist: '출전', leader: '지도자' };
+const EQ_LABEL: Record<ItemFamily, string> = { gear: '장착', scientist: '출전', leader: '지도자' };
 
 /** benched: 출전 목록에 있지만 이 레벨의 자리가 모자라 나가지 않는 과학자 */
 function BagTile({ it, benched, onOpen }: { it: ItemView; benched: boolean; onOpen: (uid: string) => void }) {
@@ -123,6 +124,7 @@ function BagTile({ it, benched, onOpen }: { it: ItemView; benched: boolean; onOp
       stars={it.owned ? (it.stars ?? undefined) : undefined}
       equipped={it.equipped}
       eqLabel={benched ? '대기' : EQ_LABEL[it.family]}
+      statusIcon={benched ? 'waiting' : 'active'}
       locked={it.locked}
       shards={!it.owned ? it.shards : null}
       dim={!it.owned}
@@ -387,6 +389,10 @@ export function Armory({ showCollection = false }: { showCollection?: boolean })
               </button>
             </div>
           )}
+          {!browsingCollection && <details className="arm-role-key">
+            <summary>아이템 기호</summary>
+            <ul>{ITEM_ROLES.map(role => <li key={role}><RoleMark role={role}/>{roleName(role)}</li>)}</ul>
+          </details>}
         </div>
       </section>
 
@@ -423,7 +429,7 @@ function GearSlot({ s, baseId, onOpen }: { s: SlotView; baseId?: FacilityModelId
         </button>
       ) : (
         <button className="arm-empty" onClick={onOpen} aria-label={`${s.name} 칸 비어 있음${s.count ? ` · 낄 수 있는 장비 ${s.count}개` : ''}`}>
-          <Glyph name={s.icon} size={24} />
+          <RoleMark role={s.id} size={24} />
           {s.better && <i className="tile-dot" aria-hidden="true" />}
         </button>
       )}
@@ -464,7 +470,7 @@ function GearPicker({ role, onClose, onInfo, onError, onSupply }: {
     <section className="sheet sheet-center arm-sheet facility-picker" role="dialog" aria-modal="true"
       aria-label={`${SLOT[role].name} 선택`} onClick={e => e.stopPropagation()}>
       <header className="sheet-head">
-        <h2>{SLOT[role].name}</h2>
+        <h2 className="arm-role-heading"><RoleMark role={role}/>{SLOT[role].name}</h2>
         <button ref={closeButton} className="icon-btn" onClick={onClose} aria-label="닫기" data-back="close" data-sfx="close"><Icon name="close" /></button>
       </header>
       <div className="sheet-body">

@@ -19,7 +19,7 @@ import {
   sciFundsAt,
   sciNotesAt,
 } from './data';
-import type { CharId, CharState, Cost, GearItem, GradeIndex } from './types';
+import type { CharId, CharState, Cost, GearEffect, GearItem, GradeIndex, Mod } from './types';
 
 /**
  * 순수한 셈: 주 능력치, 최고 레벨, 레벨 비용, 들인 비용, 별 비용.
@@ -28,6 +28,17 @@ import type { CharId, CharState, Cost, GearItem, GradeIndex } from './types';
 // ───────── 장비 ─────────
 
 export const gearMaxLevel = (g: GradeIndex): number => GEAR_MAX_LEVEL[g];
+
+export function activeGearMod(effect: GearEffect, grade: GradeIndex): Mod | null {
+  if (grade >= effect.unlock) return effect.mod;
+  return effect.starting ? { ...effect.mod, v: effect.starting } : null;
+}
+
+/** Only the increase is gained at the unlock grade. */
+export function gearUnlockMod(effect: GearEffect): Mod {
+  if (!effect.starting) return effect.mod;
+  return { ...effect.mod, v: Math.round((effect.mod.v - effect.starting) * 10000) / 10000 };
+}
 
 /** 장비의 주 능력치 (비율, 0.155 = 15.5%). 통신은 신뢰 손실을 줄이는 양 */
 export function gearMain(def: string, grade: GradeIndex, level: number): number {

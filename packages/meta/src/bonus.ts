@@ -1,6 +1,6 @@
 import { FACILITY_FAMILIES, GUARDIANS, noBonus, type DefenseBonus } from '@lr/defense';
 import { CAP, GEAR_DEF, LEADER, LEADER_IDS, SCIENTIST, SCIENTIST_IDS, SLOT, SLOT_FAM, SLOT_IDS } from './data';
-import { gearMain, guardianBase, leaderBase } from './rules';
+import { activeGearMod, gearMain, guardianBase, leaderBase } from './rules';
 import { findGear } from './state';
 import { modIsMinus, modLabel, pctNum } from './text';
 import type { Fam, Mod, MetaState, ScientistId, Trait } from './types';
@@ -123,7 +123,10 @@ export function collect(s: MetaState): Acc {
     if (fam) a.power[fam] += v;
     else if (def.slot === 'comm') a.leak += v;
     else a.income += v;
-    for (const e of def.effects) if (item.grade >= e.unlock) applyMod(a, e.mod);
+    for (const effect of def.effects) {
+      const mod = activeGearMod(effect, item.grade);
+      if (mod) applyMod(a, mod);
+    }
   }
   // 과학자: 보유 효과는 늘, 출전 효과와 레벨·별은 그 수호자에게
   for (const id of SCIENTIST_IDS) {

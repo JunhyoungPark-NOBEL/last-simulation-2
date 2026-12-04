@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { withJosa } from '@lr/content';
 import { Glyph } from './Glyphs';
 import { Art } from './ItemArt';
+import { itemRole, roleName } from './ItemRole';
 import { CurrencyIcon } from './ShopGoodsArt';
 import { t } from '../i18n/locale';
 
@@ -150,6 +151,7 @@ export function LootCard({
 export function LootFace({
   glyph,
   art,
+  compact,
   name,
   gradeName,
   kind,
@@ -161,6 +163,7 @@ export function LootFace({
   glyph: string;
   /** 고유 그림의 id (장비 · 인물). 없으면 선 아이콘 */
   art?: string;
+  compact?: boolean;
   name: string;
   gradeName: string;
   kind?: string;
@@ -176,7 +179,7 @@ export function LootFace({
         {tag && <span className={`lf-tag ${tagTone ?? ''}`}>{tag}</span>}
       </span>
       <span className={`lf-glyph${art ? ' has-art' : ''}`}>
-        <Art id={art} icon={glyph} size={art ? 58 : 30} />
+        <Art id={art} icon={glyph} size={art ? 58 : 30} compact={compact}/>
       </span>
       <b className="lf-name">{name}</b>
       {amount !== undefined && amount > 1 && <span className="lf-amt">×{fmt(amount)}</span>}
@@ -198,6 +201,7 @@ export function ItemTile({
   stars,
   equipped,
   eqLabel = '장착',
+  statusIcon,
   locked,
   shards,
   selected,
@@ -215,6 +219,7 @@ export function ItemTile({
   stars?: number;
   equipped?: boolean;
   eqLabel?: string;
+  statusIcon?: 'active' | 'waiting';
   locked?: boolean;
   shards?: { have: number; need: number } | null;
   selected?: boolean;
@@ -224,12 +229,14 @@ export function ItemTile({
   label: string;
   onClick?: () => void;
 }) {
+  const role = itemRole(art);
   return (
     <button
       type="button"
       className={`tile gr-${grade}${selected ? ' sel' : ''}${dim ? ' dim' : ''}${equipped ? ' eq' : ''}`}
       onClick={onClick}
       aria-label={label}
+      aria-description={role && t(roleName(role))}
       aria-pressed={selected}
     >
       <span className={`tile-glyph${art ? ' has-art' : ''}`}>
@@ -249,7 +256,13 @@ export function ItemTile({
           <i style={{ width: `${Math.min(1, shards.need > 0 ? shards.have / shards.need : 0) * 100}%` }} />
         </span>
       )}
-      {equipped && <span className="tile-eq">{eqLabel}</span>}
+      {equipped && <span className="tile-eq" data-status={statusIcon} title={t(eqLabel)}>
+        {statusIcon ? <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true">
+          {statusIcon === 'waiting'
+            ? <path d="M4 3h3v10H4Zm5 0h3v10H9Z" fill="currentColor"/>
+            : <path d="m3 8 3.2 3.2L13 4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/>}
+        </svg> : eqLabel}
+      </span>}
       {locked && (
         <span className="tile-lock" aria-hidden="true">
           <Glyph name="lock" size={12} stroke={2.2} />

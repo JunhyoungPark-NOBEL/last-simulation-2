@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { FACILITY_MODELS, combatCard, combatModel, mobileSupportEvery, modelCardChange } from '@lr/defense';
 import type { CombatUpgradeId, DefWorld, FacilityModels } from '@lr/defense';
 import { ItemArt } from '../components/ItemArt';
+import { itemRole, RoleStamp } from '../components/ItemRole';
 
 // Short card faces and the confirmation share one description of the change.
 export const FIELD_EFFECT = {
@@ -48,7 +49,9 @@ function FieldEmblem({ id, size, models }: { id: CombatUpgradeId; size: number; 
       </g>
     </svg>
   );
-  return <ItemArt id={combatModel(id, models) ?? EMBLEM[id]} size={size} />;
+  // These are scenes and upgrade emblems. A ration illustrated on a budget
+  // card is a prop; an inventory stamp there would imply it equips rations.
+  return <ItemArt id={combatModel(id, models) ?? EMBLEM[id]} size={size} showRole={false} />;
 }
 
 const SETTING = {
@@ -60,6 +63,7 @@ const SETTING = {
 
 function FieldIllustration({ id, models }: { id: CombatUpgradeId; models?: FacilityModels }) {
   const scene = SETTING[id];
+  const role = itemRole(combatModel(id, models));
   return <svg className="def-field-art" viewBox="0 0 172 98" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <rect width="172" height="98" fill="var(--sky)" />
     {scene === 'road' && <g><circle cx="140" cy="24" r="16" fill="#ffe2a6"/>
@@ -119,6 +123,7 @@ function FieldIllustration({ id, models }: { id: CombatUpgradeId; models?: Facil
           <path d="m74 73 9-2m-4-3 4 3-2 5" stroke="#faf0cd" strokeWidth="2"/>
         </g>}
     </g> : <g transform={scene === 'road' ? 'translate(42,5)' : 'translate(43,0)'}><FieldEmblem id={id} size={90} models={models}/></g>}
+    {role && <RoleStamp role={role} transform="translate(148 69)"/>}
   </svg>;
 }
 

@@ -99,7 +99,11 @@ export function drawWatchSignal(c: CanvasRenderingContext2D, start: Point, x: nu
         c.arc(x, y, radius, angle, angle + .94);
       }
     }
-    c.stroke();
+    // A narrow keyline keeps the one confirmed contact readable over other
+    // enemies and the responding team's bright hit effects in a late wave.
+    const width = c.lineWidth;
+    c.strokeStyle = '#263740'; c.lineWidth = width + 2; c.stroke();
+    c.strokeStyle = tint; c.lineWidth = width; c.stroke();
   }
   c.restore();
 }

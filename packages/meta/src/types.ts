@@ -119,9 +119,11 @@ export interface SlotDef {
 }
 
 export interface GearEffect {
-  /** 이 등급부터 켜진다 (3 영웅 · 4 전설 · 5 신화) */
+  /** 이 등급에서 mod의 전체 수치에 도달한다. */
   unlock: 3 | 4 | 5;
   mod: Mod;
+  /** 지원 장비를 처음 장착할 때부터 적용되는 몫 */
+  starting?: number;
 }
 
 export interface GearDef {

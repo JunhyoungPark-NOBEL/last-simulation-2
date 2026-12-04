@@ -78,6 +78,18 @@
 .tile.dim .tile-glyph.has-art {
   filter: grayscale(0.85);
 }
+.tile.eq .tile-glyph.has-art,
+.tile:has(.tile-shards) .tile-glyph.has-art {
+  bottom: max(20%, 21px);
+}
+.arm-role-heading { display: inline-flex; align-items: center; gap: 7px; }
+.arm-role-key { margin-top: 12px; color: var(--ink-70); font-size: 12px; }
+.arm-role-key summary { width: fit-content; cursor: pointer; padding-block: 5px; }
+.arm-role-key ul {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  gap: 8px 10px; margin: 5px 0 0; padding: 8px 0; list-style: none;
+}
+.arm-role-key li { display: flex; align-items: center; gap: 6px; color: var(--ink); }
 /* 그림 위에서도 숫자가 읽히게 */
 .tile-lv,
 .tile-eq {

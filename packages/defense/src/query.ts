@@ -785,6 +785,19 @@ export interface WaveForecast {
   bySource: ForecastSource[];
 }
 
+/** 전체 이동 경로 중 이 검문소를 실제로 지나는 무리만 센다. */
+export function checkpointTraffic(levelId: string, key: number, upcoming: WaveForecast): number {
+  const { routes } = levelGeo(levelId);
+  let count = 0;
+  for (const { route, groups } of upcoming.byRoute) {
+    const { nodes } = routes[route];
+    if (nodes.some((to, i) => i > 0 && checkpointKey(nodes[i - 1], to) === key)) {
+      for (const group of groups) count += group.count;
+    }
+  }
+  return count;
+}
+
 const traitsOfKind = (kind: EnemyId): TraitId[] => traitList(ENEMIES[kind].traits.reduce((m, t) => m | TRAIT_BIT[t], 0));
 
 function groupsOf(by: Map<EnemyId, number>): ForecastGroup[] {
