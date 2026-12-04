@@ -365,6 +365,39 @@ describe('보급', () => {
     expect(r1.results.map((x) => [x.grade, x.defId])).toEqual(r2.results.map((x) => [x.grade, x.defId]));
   });
 
+  it('기존 장착 UID와 성장 기록으로 같은 시설을 꺼내고, 해제하면 기본 시설로 돌아간다', () => {
+    const old = fresh(391);
+    const facility = grantGear(old, 'sequencer', 3).item;
+    facility.level = 13;
+    facility.locked = true;
+    old.equip.respond = facility.uid;
+    const saved = JSON.stringify(old);
+    const loaded = loadMeta(JSON.parse(saved));
+    expect(loaded).toEqual(old);
+    const bonus = computeBonus(loaded);
+    expect(defense.facilityModel(bonus, 'respond')).toBe('sequencer');
+    expect(itemView(loaded, facility.uid)).toMatchObject({
+      name: defense.FACILITY_MODELS.sequencer.name, slot: 'respond', grade: 3, level: 13, equipped: true, locked: true,
+    });
+    const dismounted = ok(unequip(loaded, facility.uid)).state;
+    expect(defense.facilityModel(computeBonus(dismounted), 'respond')).toBe(defense.DEFAULT_FACILITY_MODELS.respond);
+    expect(dismounted.gear).toEqual(old.gear);
+    expect(dismounted.wallet).toEqual(old.wallet);
+  });
+
+  it('보급으로 얻는 12개 시설이 아이템 화면과 전투에서 같은 역할과 이름을 쓴다', () => {
+    const odds = boxOdds('gear').grades.flatMap(grade => grade.items);
+    for (const [id, model] of Object.entries(defense.FACILITY_MODELS)) {
+      expect(odds.some(item => item.defId === id && item.name === model.name)).toBe(true);
+      const s = fresh();
+      const { item } = grantGear(s, id, 0);
+      const active = ok(equip(s, item.uid)).state;
+      expect(defense.facilityModel(computeBonus(active), model.role)).toBe(id);
+      expect(itemView(active, item.uid)).toMatchObject({ name: model.name, blurb: model.detail, slot: model.role });
+      expect(GEAR_DEF[id].slot).toBe(model.role);
+    }
+  });
+
   it('JSON 으로 저장했다 읽어도 같은 상태, 같은 다음 결과', () => {
     let s = rich(11);
     s = ok(pull(s, 'gear', 10)).state;
@@ -1056,7 +1089,7 @@ describe('화면용 자료', () => {
     const p = previewMerge(s, a);
     if ('ok' in p) throw new Error(p.reason);
     expect(p.fodder.filter(Boolean)).toHaveLength(1);
-    expect(p.block).toBe('대응 칸의 영웅 장비가 1개 더 있어야 합니다.');
+    expect(p.block).toBe('대응팀 칸의 영웅 장비가 1개 더 있어야 합니다.');
     expect(p.result.gradeName).toBe('전설');
     expect(p.result.unlock?.text).toBe('시작 예산 +25');
     expect(p.result.maxLevel).toEqual({ from: 40, to: 50 });

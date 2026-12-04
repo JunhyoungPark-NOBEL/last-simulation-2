@@ -1,7 +1,8 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { OpenShop } from '../shopNavigation';
 import { shopEnabled } from '../pay';
-import { CURRENCY, num } from '@lr/meta';
+import { DEFAULT_FACILITY_MODELS, FACILITY_MODELS, type FacilityModelId, type ModelRole } from '@lr/defense';
+import { CURRENCY, SLOT, num } from '@lr/meta';
 import type { CostLine as Cost, EffectView, ItemFamily, ItemView, LeaderId, ScientistId, SlotView } from '@lr/meta';
 import { sfx } from '../audio';
 import { CODEX_STORAGE_KEY } from '../codex';
@@ -144,6 +145,8 @@ export function Armory({ showCollection = false }: { showCollection?: boolean })
     return () => window.removeEventListener('storage', sync);
   }, []);
   const [sel, setSel] = useState<string | null>(null);
+  const [modelSlot, setModelSlot] = useState<ModelRole | null>(null);
+  const facilityGroup = useRef<HTMLDivElement>(null);
   const [sheet, setSheet] = useState<'mergeAll' | 'bonus' | null>(null);
   const [toast, showToast] = useToast();
   const power = useTween(lo.power);
@@ -162,13 +165,19 @@ export function Armory({ showCollection = false }: { showCollection?: boolean })
   const chosen = lo.guardians.some(Boolean);
   const benched = new Set(lo.guardians.slice(team.seats).map((g) => g?.uid));
   const mAll = fam === 'gear' ? port.mergeAllPlan() : null;
-  const left = lo.slots.slice(0, 3);
-  const right = lo.slots.slice(3, 6);
+  const fieldRoles = ['respond', 'detect', 'block'] as const;
+  const right = lo.slots.filter(s => !(s.id in DEFAULT_FACILITY_MODELS));
   const tabDot: Record<ItemFamily, boolean> = { gear: al.gear, scientist: al.scientist, leader: al.leader };
   const count =
     fam === 'gear' ? `장비 ${num(items.length)}개` : `${items.filter((i) => i.owned).length}/${items.length}명 영입`;
   // 모음 보상: 닿았는데 아직 받지 않은 것 (장비 몇 종 · 인물 몇 명)
   const colReady = port.collection().steps.filter((x) => x.reached && !x.claimed);
+
+  function closeFacilityPicker(): void {
+    const role = modelSlot;
+    setModelSlot(null);
+    requestAnimationFrame(() => facilityGroup.current?.querySelector<HTMLButtonElement>(`[data-model-slot="${role}"] button`)?.focus({ preventScroll: true }));
+  }
 
   function openCollection(): void {
     setFam('vulnerabilities');
@@ -228,10 +237,12 @@ export function Armory({ showCollection = false }: { showCollection?: boolean })
             자동 장착
           </button>
         </div>
-        <div className="arm-col">
-          {left.map((s) => (
-            <GearSlot key={s.id} s={s} onOpen={setSel} onEmpty={() => setFam('gear')} />
-          ))}
+        <div ref={facilityGroup} className="arm-col" role="group" aria-label="전투 시설">
+          {fieldRoles.map(role => {
+            const slot = lo.slots.find(s => s.id === role)!;
+            return <GearSlot key={role} s={slot} baseId={DEFAULT_FACILITY_MODELS[role]}
+              onOpen={() => setModelSlot(role)} onEmpty={() => setModelSlot(role)} />;
+          })}
         </div>
         <div className="arm-center">
           <LeaderCard it={lo.leader} onOpen={setSel} onEmpty={() => setFam('leader')} />
@@ -300,7 +311,7 @@ export function Armory({ showCollection = false }: { showCollection?: boolean })
             })}
           </div>
         </div>
-        <div className="arm-col">
+        <div className="arm-col" role="group" aria-label="지원 장비">
           {right.map((s) => (
             <GearSlot key={s.id} s={s} onOpen={setSel} onEmpty={() => setFam('gear')} />
           ))}
@@ -375,6 +386,7 @@ export function Armory({ showCollection = false }: { showCollection?: boolean })
         </div>
       </section>
 
+      {modelSlot && !sel && <FacilityPicker role={modelSlot} onClose={closeFacilityPicker} onInfo={setSel} onError={showToast} />}
       {sel && <ItemSheet key={sel} uid={sel} onClose={() => setSel(null)} onToast={showToast} />}
       {sheet === 'mergeAll' && <MergeAllSheet onClose={() => setSheet(null)} onToast={showToast} />}
       {sheet === 'bonus' && <BonusSheet onClose={() => setSheet(null)} />}
@@ -382,15 +394,16 @@ export function Armory({ showCollection = false }: { showCollection?: boolean })
   );
 }
 
-function GearSlot({ s, onOpen, onEmpty }: { s: SlotView; onOpen: (uid: string) => void; onEmpty: () => void }) {
+function GearSlot({ s, baseId, onOpen, onEmpty }: { s: SlotView; baseId?: FacilityModelId; onOpen: (uid: string) => void; onEmpty: () => void }) {
   const it = s.item;
+  const label = baseId ? it?.name ?? FACILITY_MODELS[baseId].name : s.name;
   return (
-    <div className="arm-slot">
+    <div className="arm-slot" data-model-slot={baseId ? s.id : undefined}>
       {it ? (
         <ItemTile
           grade={it.grade}
           glyph={it.icon}
-      art={it.defId}
+          art={it.defId}
           level={it.level}
           locked={it.locked}
           badge={!s.better && it.canUp ? '▲' : undefined}
@@ -398,15 +411,67 @@ function GearSlot({ s, onOpen, onEmpty }: { s: SlotView; onOpen: (uid: string) =
           label={`${s.name} 칸: ${tileLabel(it)}${s.better ? ' · 더 좋은 장비가 있음' : ''}`}
           onClick={() => onOpen(it.uid)}
         />
+      ) : baseId ? (
+        <button className="arm-empty arm-base-model" onClick={onEmpty} aria-label={`${label} · 기본 시설`} data-sfx="open">
+          <Art id={baseId} icon={s.icon} size={50} />
+          <span>기본</span>
+          {s.better && <i className="tile-dot" aria-hidden="true" />}
+        </button>
       ) : (
         <button className="arm-empty" onClick={onEmpty} aria-label={`${s.name} 칸 비어 있음${s.count ? ` · 낄 수 있는 장비 ${s.count}개` : ''}`}>
           <Glyph name={s.icon} size={24} />
           {s.better && <i className="tile-dot" aria-hidden="true" />}
         </button>
       )}
-      <small>{s.name}</small>
+      <small className={baseId ? 'arm-model-name' : undefined}>{label}</small>
     </div>
   );
+}
+
+function FacilityPicker({ role, onClose, onInfo, onError }: {
+  role: ModelRole; onClose: () => void; onInfo: (uid: string) => void; onError: (message: string) => void;
+}) {
+  useEscape(onClose);
+  const port = metaPort();
+  const pieces = port.items('gear').filter(item => item.slot === role);
+  const base = DEFAULT_FACILITY_MODELS[role];
+  const deployed = pieces.find(item => item.equipped);
+  const current = deployed?.defId ?? base;
+  const closeButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => { closeButton.current?.focus({ preventScroll: true }); }, []);
+  function choose(piece?: ItemView) {
+    if (piece?.equipped) { onInfo(piece.uid); return; }
+    const result = piece ? port.equip(piece.uid) : deployed ? port.unequip(deployed.uid) : undefined;
+    if (!result) return;
+    if (result.ok) { sfx('place'); onClose(); }
+    else { sfx('deny'); onError(result.reason); onClose(); }
+  }
+  return <div className="scrim" onClick={onClose}>
+    <section className="sheet sheet-center arm-sheet facility-picker" role="dialog" aria-modal="true"
+      aria-label={`${SLOT[role].name} 선택`} onClick={e => e.stopPropagation()}>
+      <header className="sheet-head">
+        <h2>{SLOT[role].name}</h2>
+        <button ref={closeButton} className="icon-btn" onClick={onClose} aria-label="닫기" data-back="close" data-sfx="close"><Icon name="close" /></button>
+      </header>
+      <div className="sheet-body">
+        {Object.entries(FACILITY_MODELS).filter(([, model]) => model.role === role).map(([id, model]) => {
+          const piece = deployed?.defId === id ? deployed : pieces.find(item => item.defId === id);
+          const active = current === id;
+          const available = !!piece || id === base;
+          const action = piece?.equipped ? '상세' : piece || (available && !active) ? '사용하기' : '';
+          return <div key={id} className={`model-option${active ? ' active' : ''}`}>
+            <span className={`model-art gr-${piece?.grade ?? 0}`}><Art id={id} icon={SLOT[role].icon} size={56}/></span>
+            <div className="model-info">
+              <h3>{model.name}</h3>
+              <p>{model.detail}</p>
+              <small>{piece ? <>{piece.gradeName} · Lv.{piece.level}</> : id === base ? '기본' : '보급에서 획득'}{active && <> · 사용 중</>}</small>
+            </div>
+            {action && <button className="btn model-choose" onClick={() => choose(piece)}>{action}</button>}
+          </div>;
+        })}
+      </div>
+    </section>
+  </div>;
 }
 
 function LeaderCard({ it, onOpen, onEmpty }: { it: ItemView | null; onOpen: (uid: string) => void; onEmpty: () => void }) {

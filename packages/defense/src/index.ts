@@ -10,6 +10,7 @@
  * balance.ts 는 개발용 명령줄 도구라 여기서 내보내지 않는다.
  */
 export * from './bonus';
+export * from './facilityModels';
 export * from './types';
 export * from './data';
 export * from './leaders';

@@ -1,6 +1,8 @@
 import { nextFloat, seedState } from '@lr/sim-core';
 import { ENEMY_MASK, TRAIT_BIT } from './data';
 import { LEVEL } from './levels';
+import { FACILITY_MODELS, facilityModel, modelLevel } from './facilityModels';
+import type { FacilityModels } from './facilityModels';
 import type { CombatState, CombatUpgradeId, DefWorld, FacilityId, TraitId } from './types';
 
 // 한 판에서 3, 20, 52, 105, 185번째 위협을 막았을 때 선택한다.
@@ -27,6 +29,46 @@ export const COMBAT_UPGRADES: Record<CombatUpgradeId, CombatUpgrade> = {
   interceptor: { name: '분산 대응', detail: '분열형 위협과 소형 봇·드론에게 주는 피해가 18% 늘어납니다.', facility: null, needs: 'split' },
   heavy: { name: '대형 위협 추적', detail: '보스를 포함한 대형 위협에게 주는 피해가 18% 늘어납니다.', facility: null, needs: 'big' },
 };
+
+export function combatModel(id: CombatUpgradeId, models?: FacilityModels) {
+  const role = COMBAT_UPGRADES[id].facility;
+  return role ? facilityModel({ models }, role) : null;
+}
+
+export function combatCard(id: CombatUpgradeId, models?: FacilityModels): CombatUpgrade {
+  const base = COMBAT_UPGRADES[id];
+  const modelId = combatModel(id, models);
+  if (!modelId) return base;
+  const model = FACILITY_MODELS[modelId];
+  return { ...base, name: model.cardName, detail: model.cardDetail };
+}
+
+/** Show the lowest-level installed facility when different levels are present. */
+export function cardFacilityLevel(w: DefWorld, id: CombatUpgradeId): 1 | 2 | 3 {
+  const role = COMBAT_UPGRADES[id].facility;
+  let level: 1 | 2 | 3 | null = null;
+  for (const region of w.regions) for (const site of region.sites) {
+    if (site && site.kind === role && (!level || site.level < level)) level = site.level;
+  }
+  return level ?? 1;
+}
+
+/** A forecast and its receipt use exactly the same battle stats. index points to a past pick. */
+export function modelCardChange(w: DefWorld, id: CombatUpgradeId, index = w.combat.picked.length) {
+  const role = COMBAT_UPGRADES[id].facility;
+  if (!role || role === 'recover') return null;
+  const model = facilityModel(w.cfg.bonus, role);
+  if (!['sequencer', 'thermalCam', 'drone', 'airFilter'].includes(model)) return null;
+  const level = index < w.combat.picked.length ? w.combat.pickedLevels?.[index] ?? 1 : cardFacilityLevel(w, id);
+  const rank = w.combat.picked.slice(0, index).filter(pick => pick === id).length;
+  const value = (n: number) => {
+    const st = modelLevel(w.cfg.bonus, role, level, n);
+    if (model === 'sequencer') return st.chain!;
+    if (model === 'airFilter') return st.slow!;
+    return st.mark! * w.cfg.bonus.power.detect + (st.camoMark ?? 0) + (st.extraMark ?? 0);
+  };
+  return { level: model === 'sequencer' ? null : level, before: Math.round(value(rank) * 100), after: Math.round(value(rank + 1) * 100) };
+}
 
 export function newCombat(seed: number): CombatState {
   return { level: 1, xp: 0, next: COMBAT_XP[0], offer: null, picked: [], rng: seedState(seed ^ 0x3e16b757), readyAt: 0 };
@@ -62,9 +104,10 @@ export function drawCombatOffer(w: DefWorld): CombatUpgradeId[] {
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
   const selected = new Set<CombatUpgradeId>();
-  const facility = pool.find(id => COMBAT_UPGRADES[id].facility);
+  const facilities = pool.filter(id => COMBAT_UPGRADES[id].facility && COMBAT_UPGRADES[id].facility !== 'recover');
   const special = pool.find(id => COMBAT_UPGRADES[id].needs) ?? pool.find(id => !COMBAT_UPGRADES[id].facility);
-  if (facility) selected.add(facility);
+  for (const id of facilities.slice(0, 2)) selected.add(id);
+  if (!facilities.length && pool.includes('relief')) selected.add('relief');
   if (special) selected.add(special);
   for (const id of pool) {
     if (selected.size === 4) break;

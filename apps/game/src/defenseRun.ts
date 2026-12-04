@@ -8,6 +8,7 @@ import {
   defHud,
   defStep,
   enemyViews,
+  facilityModel,
   forecast,
   guardianViews,
   judgeDefense,
@@ -303,9 +304,13 @@ const DISCRETE: Partial<Record<DefEvent['type'], true>> = {
 
 function sound(e: DefEvent): void {
   switch (e.type) {
-    case 'fire':
-      sfx('zap', { gain: 0.32, pitch: 0.92 + Math.random() * 0.16 });
+    case 'fire': {
+      const model = D.world ? facilityModel(D.world.cfg.bonus, 'respond') : null;
+      const cue = model === 'vaccine' ? 'heavyShot' : model === 'sequencer' ? (e.from ? 'relayHop' : 'relayShot')
+        : model === 'ambulance' ? 'waveShot' : 'zap';
+      sfx(cue, { gain: .46, pitch: .97 + Math.random() * .06 });
       break;
+    }
     case 'kill':
       sfx('hit', { gain: 0.5, pitch: 0.9 + Math.random() * 0.2 });
       if (e.xp > 0) sfx('fieldXP', { gain: 0.46 });

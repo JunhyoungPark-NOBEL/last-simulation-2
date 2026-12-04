@@ -111,6 +111,14 @@ html:has(.with-hub-nav) { overscroll-behavior-x:none; }
 .category-dot[aria-current] i { width:24px; background:var(--fam); }
 .stage-cover { grid-area:scn; align-self:center; width:100%; min-width:0; flex:none; }
 .stage-cover .scn-art { height:clamp(160px,58svh,500px); }
+.stage-map-label {
+  position:absolute; z-index:1; transform:translateX(-50%); max-width:calc(100% - 12px);
+  padding:3px 8px; border-radius:5px; border:1px solid var(--line-2); background:var(--panel);
+  color:var(--ink); font-size:clamp(11px,2.8vw,13px); font-weight:750; line-height:1.25;
+  box-shadow:0 2px 6px #0003; text-align:center; pointer-events:none;
+}
+.stage-map-label::after { content:''; position:absolute; top:100%; left:calc(50% + var(--pin-offset,0px)); height:4px; border-left:1px solid var(--ink-70); }
+.stage-map-label.below::after { top:auto; bottom:100%; }
 @media(max-width:899px) and (min-height:521px) {
   .stage-cover .scn-art { height:clamp(135px,24svh,210px); }
 }

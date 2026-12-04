@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest';
+import {
+  FACILITY_MODELS, build, chooseCombatUpgrade, combatCard, createDefense, ctxOf, defTick, drawCombatOffer, enemyViews,
+  facilityModel, levelGeo, modelCardChange, modelLevel, siteOptions, spawnEnemy, upgrade,
+} from './index';
+import type { CombatUpgradeId, FacilityModels, FacilityModelId, ModelRole } from './index';
+
+const roleCard: Record<ModelRole, CombatUpgradeId> = { respond: 'firepower', detect: 'radar', block: 'checkpoint' };
+
+function field(models: FacilityModels, role: ModelRole) {
+  const w = createDefense({ level: 'c1-01', seed: 13, noWaves: true, bonus: { models } });
+  const route = levelGeo(w.cfg.level).routes[0];
+  const ri = route.wr[1];
+  const edge = route.legs[0].len;
+  expect(build(w, ri, 0, role).ok).toBe(true);
+  w.guardians = [];
+  w.dome.fill(0);
+  return { w, ri, edge };
+}
+
+describe('장착한 시설과 전투 레벨 카드', () => {
+  it('기본 시설을 복구하고, 잘못된 종류의 설계도를 무시한다', () => {
+    const w = createDefense({ level: 'c1-01', seed: 1, bonus: {models: { respond: 'drone', detect: 'not-a-model' }} });
+    expect(facilityModel(w.cfg.bonus, 'respond')).toBe('firstAid');
+    expect(facilityModel(w.cfg.bonus, 'detect')).toBe('diagKit');
+    expect(facilityModel(w.cfg.bonus, 'block')).toBe('suit');
+    expect(w.cfg.bonus.models).toBeUndefined();
+  });
+
+  it('모든 기종은 저장·복원 후에도 건설 이름, 전용 카드와 실제 능력이 맞는다', () => {
+    const names = new Set<string>();
+    for (const [id, model] of Object.entries(FACILITY_MODELS)) {
+      const { w, ri } = field({[model.role]:id}, model.role);
+      const copy = JSON.parse(JSON.stringify(w));
+      expect(siteOptions(copy, ri, 0)?.facility?.name).toBe(model.name);
+      expect(drawCombatOffer(copy)).toContain(roleCard[model.role]);
+      const card = combatCard(roleCard[model.role], copy.cfg.bonus.models);
+      expect(card.name).toBe(model.cardName);
+      names.add(card.name);
+      const before = ctxOf(copy).fac[0];
+      copy.combat.picked = [roleCard[model.role]];
+      const after = ctxOf(copy).fac[0];
+      expect([after.st, after.range, after.power], id).not.toEqual([before.st, before.range, before.power]);
+    }
+    expect(names.size).toBe(12);
+  });
+
+  it('같은 두 위협을 놓아도 기종에 따라 표적, 추가 타격 위치, 범위 피해가 달라진다', () => {
+    function fire(model: FacilityModelId, upgrade = false) {
+      const { w, edge } = field({ respond:model }, 'respond');
+      if (upgrade) w.combat.picked = ['firepower'];
+      const front = spawnEnemy(w, 'swarm', 0, { d: edge - 1, hp: 60 });
+      const back = spawnEnemy(w, 'swarm', 0, { d: edge - 3, hp: 90 });
+      front.spd = back.spd = 0;
+      defTick(w);
+      const events = w.events.filter(e => e.type === 'fire');
+      return { a: front.maxHp-front.hp, b: back.maxHp-back.hp, events, front, back };
+    }
+    const rapid = fire('firstAid');
+    expect(rapid.a).toBeGreaterThan(0);
+    expect(rapid.b).toBe(0);
+    const heavy = fire('vaccine');
+    expect(heavy.a).toBe(0);
+    expect(heavy.b).toBeGreaterThan(rapid.a);
+    const relay = fire('sequencer');
+    expect(relay.events).toHaveLength(2);
+    expect(relay.events[1]).toMatchObject({uid: relay.back.uid, from:{lat:relay.events[0].lat,lon:relay.events[0].lon}});
+    expect(relay.b / relay.a).toBeCloseTo(.6);
+    const boosted = fire('sequencer', true);
+    expect(boosted.b / boosted.a).toBeCloseTo(.85);
+    const wave = fire('ambulance');
+    expect(wave.events).toHaveLength(1);
+    expect(wave.events[0].splash).toBe(5);
+    expect(wave.b).toBeGreaterThan(0);
+    expect(fire('ambulance', true).events[0].splash).toBe(6.25);
+  });
+
+  it('연쇄·표식·감속의 예고, 적용 수치와 기록이 맞고 나중에 시설을 올려도 과거 값이 보존된다', () => {
+    for (const [model, role, card, before, after] of [
+      ['sequencer', 'respond', 'firepower', 60, 85],
+      ['thermalCam', 'detect', 'radar', 33, 45],
+      ['drone', 'detect', 'radar', 10, 18],
+      ['airFilter', 'block', 'checkpoint', 33, 41],
+    ] as const) {
+      const { w, ri } = field({[role]:model},role);
+      w.budget = 500;
+      const preview = modelCardChange(w,card);
+      expect(preview).toMatchObject({before,after});
+      w.combat.offer = [card]; w.combat.xp = 3;
+      chooseCombatUpgrade(w,card);
+      expect(modelCardChange(w,card)?.before).toBe(after);
+      upgrade(w,ri,0);
+      expect(modelCardChange(w,card,0)).toEqual(preview);
+      expect(modelCardChange(JSON.parse(JSON.stringify(w)),card,0)).toEqual(preview);
+    }
+    const {w} = field({block:'airFilter'},'block');
+    w.combat.picked = Array(7).fill('checkpoint');
+    expect(modelCardChange(w,'checkpoint')).toMatchObject({before:85,after:85});
+  });
+
+  it('추적 감시소만 범위 밖에서도 위장을 유지해서 드러내고, 화면 조회가 추적 시간을 늘리지 않는다', () => {
+    const { w, edge } = field({detect:'sewageKit'}, 'detect');
+    const stealth = spawnEnemy(w, 'swarm', 0, { d: edge-1, camo:true });
+    stealth.spd = 0;
+    expect(enemyViews(w)).toHaveLength(1);
+    expect(stealth.tracked).toBeUndefined();
+    defTick(w);
+    expect(stealth.tracked).toBe(3);
+    w.regions.forEach(r => r.sites.fill(null));
+    expect(enemyViews(w)[0].tracked).toBe(true);
+    for (let i = 0; i < 31; i++) defTick(w);
+    expect(enemyViews(w)).toHaveLength(0);
+  });
+
+  it('위장형 표식·탐지 범위·검문 회피·두 차로·감속 범위가 전투 계산에 반영된다', () => {
+    const { w, edge } = field({ detect:'thermalCam' }, 'detect');
+    const hidden = spawnEnemy(w,'swarm',0,{d:edge-1,camo:true});
+    const normal = spawnEnemy(w,'swarm',0,{d:edge-1,camo:false});
+    expect(ctxOf(w).mark[0] - ctxOf(w).mark[1]).toBeCloseTo(.18);
+    expect(enemyViews(w).find(e=>e.uid===hidden.uid)?.thermal).toBe(true);
+    expect(enemyViews(w).find(e=>e.uid===normal.uid)?.thermal).toBe(false);
+    const radar = modelLevel(w.cfg.bonus,'detect',1,0);
+    expect(modelLevel({...w.cfg.bonus, models:{detect:'drone'}},'detect',1,0).range).toBeGreaterThan(radar.range);
+    function block(id: string, kind: 'swarm'|'agent', count: number) {
+      const {w, edge} = field({block:id}, 'block');
+      for (let i=0;i<count;i++) spawnEnemy(w,kind,0,{d:edge-.001});
+      defTick(w);
+      return w.events.filter(e=>e.type==='held').length;
+    }
+    expect(block('suit','swarm',5)).toBe(3);
+    expect(block('gate','swarm',5)).toBe(5);
+    expect(block('suit','agent',1)).toBe(0);
+    expect(block('netSwitch','agent',1)).toBe(1);
+    const slow = field({block:'airFilter'}, 'block');
+    const base = field({block:'suit'}, 'block');
+    expect(ctxOf(slow.w).fac[0].st.slow).toBeGreaterThan(ctxOf(base.w).fac[0].st.slow!);
+    expect(ctxOf(slow.w).fac[0].range).toBeGreaterThan(ctxOf(base.w).fac[0].range);
+  });
+});

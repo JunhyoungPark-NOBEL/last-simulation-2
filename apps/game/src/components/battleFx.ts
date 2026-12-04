@@ -1,11 +1,12 @@
-import type { EnemyId, GuardianId, ThreatFamily } from '@lr/defense';
+import { facilityModel } from '@lr/defense';
+import type { DefenseBonus, EnemyId, GuardianId, ThreatFamily } from '@lr/defense';
 import { getMeta } from '../metaStore';
 import type { Theme } from '../settings';
 
 /*
  * 살아남기 전투의 연출 재료 (기획서/12_디자인_아트.md 5절). 그리는 순서와 때는 DefenseMap 이 정한다.
  *
- * - 방어선 규칙에는 장비 id 가 없다. 성장 체계의 착용 목록을 읽어 모양만 고른다 (readSkin). 규칙 · 수치는 그대로다.
+ * - 세 시설은 판이 시작될 때 확정된 기종으로 그린다. 등급은 섬광과 잔상의 강도에만 쓰인다.
  * - 프레임마다 새 객체 · 문자열을 만들지 않는다: 입자는 고정 크기 풀(Particles)을 돌려 쓰고,
  *   빛은 미리 그린 스프라이트(glow)를 찍는다 (shadowBlur 를 쓰지 않는다).
  * - 어두운 화면에서는 빛을 더하고(lighter), 밝은 화면에서는 진한 색을 그냥 얹는다.
@@ -29,7 +30,7 @@ export type Skin = Record<SlotKey, Gear | null>;
 export const NO_SKIN: Skin = { detect: null, block: null, respond: null, recover: null, comm: null, command: null };
 
 /** 지금 낀 장비 (판을 시작할 때 한 번 읽는다). 읽지 못하면 기본 모양 */
-export function readSkin(): Skin {
+export function readSkin(bonus: DefenseBonus): Skin {
   const out: Skin = { ...NO_SKIN };
   try {
     const m = getMeta();
@@ -40,6 +41,10 @@ export function readSkin(): Skin {
     }
   } catch {
     // 성장 상태가 없으면(시험 화면 등) 기본 모양
+  }
+  for (const role of ['respond', 'detect', 'block'] as const) {
+    const id = facilityModel(bonus, role);
+    if (out[role]?.id !== id) out[role] = { id, grade: 0, tier: 0 };
   }
   return out;
 }
@@ -778,21 +783,6 @@ export const famColor = (f: ThreatFamily): FxColor => f;
 export type DomeStyle = 'glass' | 'hex' | 'bars' | 'circuit' | 'flow';
 
 /** 차단 칸의 장비가 방어막의 무늬를 정한다 (2장 표) */
-export function domeStyle(skin: Skin): DomeStyle {
-  switch (skin.block?.id) {
-    case 'suit':
-      return 'hex';
-    case 'gate':
-      return 'bars';
-    case 'netSwitch':
-      return 'circuit';
-    case 'airFilter':
-      return 'flow';
-    default:
-      return 'glass';
-  }
-}
-
 const domeCache = new Map<string, HTMLCanvasElement>();
 
 /**
@@ -1086,35 +1076,120 @@ export function drawGuardMotif(c: CanvasRenderingContext2D, id: GuardianId, x: n
 
 // ───────── 대응 시설의 탄 (대응 칸 장비) ─────────
 
-export type ShotStyle = 'beam' | 'orb' | 'needle' | 'helix' | 'siren';
+export type ShotStyle = 'beam' | 'bolt' | 'heavy' | 'relay' | 'wave';
 
 export function shotStyle(skin: Skin): ShotStyle {
   switch (skin.respond?.id) {
     case 'firstAid':
-      return 'orb';
+      return 'bolt';
     case 'vaccine':
-      return 'needle';
+      return 'heavy';
     case 'sequencer':
-      return 'helix';
+      return 'relay';
     case 'ambulance':
-      return 'siren';
+      return 'wave';
     default:
       return 'beam';
   }
 }
 
-/** 탄 색 (구급차는 두 색을 번갈아) */
-export function shotColor(style: ShotStyle, n: number): FxColor {
+/** The same accent identifies a facility on its portrait and in the field. */
+export function shotColor(style: ShotStyle): FxColor {
   switch (style) {
-    case 'orb':
+    case 'bolt':
+      return 'amber';
+    case 'heavy':
+      return 'orange';
+    case 'relay':
       return 'teal';
-    case 'needle':
-      return 'frost';
-    case 'helix':
+    case 'wave':
       return 'purple';
-    case 'siren':
-      return n % 2 ? 'amber' : 'teal';
     default:
       return 'teal';
   }
+}
+
+/** Motion is drawn in the shot's local coordinate system, including the relay's real second segment. */
+export function drawFacilityShot(c: CanvasRenderingContext2D, fx: FxStyle, style: ShotStyle,
+  sx: number, sy: number, ex: number, ey: number, u: number, tier: number) {
+  const dx = ex - sx, dy = ey - sy;
+  const length = Math.hypot(dx, dy);
+  const head = length * u;
+  const color = shotColor(style);
+  c.save();
+  c.translate(sx, sy);
+  c.rotate(Math.atan2(dy, dx));
+  c.strokeStyle = fx.solid[colorIndex(color)];
+  c.fillStyle = c.strokeStyle;
+  c.lineJoin = 'round';
+  if (style === 'relay') {
+    const steps = Math.max(2, Math.min(12, Math.ceil(length / 7)));
+    c.beginPath();
+    c.moveTo(0, 0);
+    for (let j = 1; j < steps && j * length / steps < head; j++) {
+      const y = (j % 2 ? -1 : 1) * Math.sin(j / steps * Math.PI) * 3.4;
+      c.lineTo(j * length / steps, y);
+    }
+    c.lineTo(head, 0);
+    c.lineWidth = 4 + tier;
+    c.globalAlpha = .32;
+    c.stroke();
+    c.globalAlpha = 1;
+    c.lineWidth = 1.5;
+    c.stroke();
+    c.fillRect(head - 1.8, -1.8, 3.6, 3.6);
+  } else if (style === 'wave') {
+    for (let j = 0; j < 3; j++) {
+      const x = head - j * 4.5;
+      if (x < 0) break;
+      c.globalAlpha = 1 - j * .28;
+      c.lineWidth = j === 0 ? 2.4 : 1.3;
+      c.beginPath();
+      c.ellipse(x, 0, 2 + j * .5, 4 + 1.5 * j, 0, 0, TAU);
+      c.stroke();
+    }
+  } else {
+    const heavy = style === 'heavy';
+    const len = Math.min(head, heavy ? 21 : 12);
+    c.globalAlpha = .28;
+    c.lineWidth = heavy ? 7 + tier : 4;
+    c.beginPath(); c.moveTo(head - len, 0); c.lineTo(head, 0); c.stroke();
+    c.globalAlpha = 1;
+    c.beginPath();
+    c.moveTo(head + 2, 0); c.lineTo(head - 4, heavy ? -2.6 : -1.5);
+    c.lineTo(head - len, 0); c.lineTo(head - 4, heavy ? 2.6 : 1.5);
+    c.closePath(); c.fill();
+    if (heavy && head > 5) {
+      c.strokeStyle = fx.solid[colorIndex('warm')];
+      c.lineWidth = 1;
+      c.beginPath(); c.moveTo(head - len * .7, 0); c.lineTo(head - 1, 0); c.stroke();
+    }
+  }
+  c.restore();
+}
+
+/** A curved afterimage connects both actual contacts, even when they occupy nearly the same pixel. */
+export function drawRelayLink(c: CanvasRenderingContext2D, fx: FxStyle, sx: number, sy: number, ex: number, ey: number, progress: number, opacity: number) {
+  const dx = ex - sx, dy = ey - sy;
+  const length = Math.hypot(dx, dy);
+  const bend = Math.max(11, Math.min(22, length * .38));
+  const cx = (sx + ex) / 2 - (length > 1 ? dy / length : .6) * bend;
+  const cy = (sy + ey) / 2 + (length > 1 ? dx / length : -.8) * bend;
+  const midX = sx + (cx - sx) * progress, midY = sy + (cy - sy) * progress;
+  const hx = midX + (cx + (ex - cx) * progress - midX) * progress;
+  const hy = midY + (cy + (ey - cy) * progress - midY) * progress;
+  c.save();
+  c.strokeStyle = fx.solid[colorIndex('teal')];
+  c.beginPath(); c.moveTo(sx, sy); c.quadraticCurveTo(midX, midY, hx, hy);
+  c.globalAlpha = opacity * .36; c.lineWidth = 4.8; c.stroke();
+  c.globalAlpha = opacity; c.lineWidth = 1.6; c.stroke();
+  c.beginPath(); c.arc(sx, sy, 4.3, 0, TAU); c.stroke();
+  if (progress >= 1) {
+    c.strokeStyle = fx.solid[colorIndex('water')];
+    c.beginPath(); c.moveTo(ex, ey - 6); c.lineTo(ex + 5, ey); c.lineTo(ex, ey + 6); c.lineTo(ex - 5, ey); c.closePath(); c.stroke();
+  } else {
+    c.fillStyle = fx.solid[colorIndex('frost')];
+    c.beginPath(); c.arc(hx, hy, 2.1, 0, TAU); c.fill();
+  }
+  c.restore();
 }

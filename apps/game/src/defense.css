@@ -829,6 +829,13 @@ html:is(:lang(en), :lang(es)) .def-opt-name {
   outline: 2px solid var(--gold);
   outline-offset: 2px;
 }
+.def-portrait.coach-action, .def-card.coach-action .def-card-ic {
+  outline: 2px solid var(--gold); outline-offset: 3px;
+  box-shadow: 0 0 14px var(--gold-50);
+}
+.def-controls-help { margin-block: 12px; border-block: 1px solid var(--line-2); }
+.def-controls-help summary { padding: 12px 2px; font-size: 14px; font-weight: 750; cursor: pointer; }
+.def-controls-help .def-list { margin-bottom: 12px; }
 .def-guard.moving .def-move {
   background: var(--gold);
   border-color: transparent;
@@ -1722,3 +1729,4 @@ html:is(:lang(en), :lang(es)) .def-opt-name {
     animation: none;
   }
 }
+.def-fac-tactic { color:var(--ink); font-size:12px; line-height:1.4; margin:4px 0; }

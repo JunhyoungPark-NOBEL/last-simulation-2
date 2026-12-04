@@ -3,7 +3,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { geoCircle, geoGraticule10, geoOrthographic, geoPath } from 'd3-geo';
 import { feature } from 'topojson-client';
 import landTopo from 'world-atlas/land-110m.json';
-import { COMBAT_UPGRADES, ENEMIES, FACILITY_IDS, HUD_TEXT, LEVEL, TUNE, alphaOf, domeMaxOf, enemyViews, forecast, guardianViews, levelMapView, siteViews, stepCost } from '@lr/defense';
+import { COMBAT_UPGRADES, ENEMIES, FACILITY_IDS, FACILITY_MODELS, HUD_TEXT, LEVEL, TUNE, alphaOf, domeMaxOf, enemyViews, forecast, guardianViews, levelMapView, siteViews, stepCost } from '@lr/defense';
 import type { CombatUpgradeId, DefEvent, DefWorld, EnemyId, FacilityId, GuardianId, LeaderEffectId, ThreatFamily } from '@lr/defense';
 import { D, onDefEvent, setDefDraw } from '../defenseRun';
 import { Settings } from '../settings';
@@ -23,8 +23,9 @@ import {
   Particles,
   colorIndex,
   domeBody,
-  domeStyle,
   drawEnemy,
+  drawFacilityShot,
+  drawRelayLink,
   drawGuardMotif,
   fxStyle,
   glow,
@@ -35,6 +36,7 @@ import {
 import type { DomeStyle, FxColor, FxStyle, ShotStyle, Skin } from './battleFx';
 import { FACILITY_UPGRADE, FIELD_INSTALL_MS, drawFieldInstall, drawFieldRank, fieldTint } from './fieldUpgradeFx';
 import { Icon } from './Icons';
+import { ItemArt } from './ItemArt';
 
 /*
  * 살아남기의 지도. 캔버스 하나에 정사영 지구를 그린다.
@@ -316,6 +318,8 @@ const F_STUN = 2;
 const F_SEAL = 4;
 const F_MARK = 8;
 const F_REVEAL = 16;
+const F_TRACK = 32;
+const F_THERMAL = 64;
 
 interface Mob {
   uid: number;
@@ -373,6 +377,7 @@ interface Beam {
   /** 탄 색 (구급차는 번갈아) · 광역이면 맞는 곳의 반지름 (px) */
   col: FxColor;
   splash: number;
+  link: boolean;
   boosted: boolean;
   targetBonus: CombatUpgradeId | null;
 }
@@ -469,6 +474,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
   const wrap = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const free = useRef<HTMLDivElement>(null);
+  const portraits = useRef<HTMLDivElement>(null);
   const pr = useRef(props);
   pr.current = props;
   const [offFit, setOffFit] = useState(false);
@@ -490,6 +496,15 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     const cache = document.createElement('canvas');
     const cctx = cache.getContext('2d')!;
     const still = reducedMotion();
+    // Rasterize the same portraits used on supply and selection cards once, then blit them during play.
+    const modelImages = new Map<string, HTMLImageElement>();
+    for (const tile of portraits.current!.children) {
+      const svg = tile.firstElementChild;
+      if (!svg) continue;
+      const img = new Image();
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+      modelImages.set(tile.getAttribute('data-model')!, img);
+    }
 
     // 크기 · 카메라
     let W = 0;
@@ -572,7 +587,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     let minCost = Infinity;
 
     // 효과
-    const beams: Beam[] = Array.from({ length: BEAM_N }, () => ({ t0: -1e9, x0: 0, y0: 0, x1: 0, y1: 0, col: 'teal' as FxColor, splash: 0, boosted: false, targetBonus: null }));
+    const beams: Beam[] = Array.from({ length: BEAM_N }, () => ({ t0: -1e9, x0: 0, y0: 0, x1: 0, y1: 0, col: 'teal' as FxColor, splash: 0, link: false, boosted: false, targetBonus: null }));
     const rings: Ring[] = Array.from({ length: RING_N }, () => ({ t0: -1e9, life: 1, x: 0, y: 0, r0: 0, r1: 0, kind: 0 as const }));
     const floats: Floater[] = Array.from({ length: FLOAT_N }, () => ({ t0: -1e9, x: 0, y: 0, xp: 0 }));
     let bi = 0;
@@ -588,7 +603,6 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     let FX: FxStyle = fxStyle(theme);
     let shot: ShotStyle = 'beam';
     let dome: DomeStyle = 'glass';
-    let shotN = 0;
     const parts = new Particles();
     parts.on = !still;
     const bigs: Big[] = Array.from({ length: BIG_N }, () => ({ t0: -1e9, life: 1, kind: 'none' as Big['kind'], ri: -1 }));
@@ -1139,7 +1153,8 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         else if (lo - m.lo0 < -180) lo += 360;
         m.lo1 = lo;
         m.hp = v.hp;
-        m.flags = (v.held ? F_HELD : 0) | (v.stunned ? F_STUN : 0) | (v.sealed ? F_SEAL : 0) | (v.marked ? F_MARK : 0) | (v.revealed ? F_REVEAL : 0);
+        m.flags = (v.held ? F_HELD : 0) | (v.stunned ? F_STUN : 0) | (v.sealed ? F_SEAL : 0) | (v.marked ? F_MARK : 0) | (v.revealed ? F_REVEAL : 0)
+          | (v.tracked ? F_TRACK : 0) | (v.thermal ? F_THERMAL : 0);
         m.stamp = stamp;
         reprojectMob(m);
         const dx = m.x1 - m.x0;
@@ -1208,10 +1223,10 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       fieldInstall = null;
       leakT = -1e9;
       edgeT = -1e9;
-      skin = readSkin();
+      skin = readSkin(w.cfg.bonus);
       // 움직임 줄이기: 날아가는 탄 대신 원래의 짧은 사격선
       shot = still ? 'beam' : shotStyle(skin);
-      dome = domeStyle(skin);
+      dome = fieldUpgrades.has('recharge') ? 'hex' : 'glass';
       domeHitT = w.regions.map(() => -1e9);
       domeHitA = w.regions.map(() => -Math.PI / 2);
       domeUpT = w.regions.map(() => -1e9);
@@ -1276,6 +1291,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
 
     const beginFieldInstall = (id: CombatUpgradeId, now: number): void => {
       fieldUpgrades.add(id);
+      if (id === 'recharge') dome = 'hex';
       if (!world || !geo) return;
       // Collected XP is already reflected in the new level. Keep its floating text off the installation cue.
       for (const f of floats) f.t0 = -1e9;
@@ -1322,15 +1338,23 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       switch (e.type) {
         case 'fire': {
           const s = sitePt(e.region, e.site);
-          if (!s || !project(e.lat, e.lon)) break;
+          if (!s) break;
+          let x0 = s.x, y0 = s.y;
+          if (e.from) {
+            if (!project(e.from.lat, e.from.lon)) break;
+            x0 = P.x;
+            y0 = P.y;
+          }
+          if (!project(e.lat, e.lon)) break;
           const b = beams[bi];
           bi = (bi + 1) % BEAM_N;
-          b.t0 = now;
-          b.x0 = s.x;
-          b.y0 = s.y;
+          b.t0 = now + (e.from && !still ? SHOT_FLY : 0);
+          b.link = !!e.from;
+          b.x0 = x0;
+          b.y0 = y0;
           b.x1 = P.x;
           b.y1 = P.y;
-          b.col = shotColor(shot, shotN++);
+          b.col = shotColor(shot);
           b.splash = e.splash > 0 ? Math.max(14, cam.R * Math.sin(e.splash * RAD)) : 0;
           // 맞는 순간(탄이 닿을 때): 하얗게 번쩍 + 불티. 등급이 높으면 불티가 늘고 고리가 하나 더
           const fly = shot === 'beam' ? 0 : SHOT_FLY;
@@ -1338,13 +1362,17 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           b.boosted = fieldUpgrades.has('firepower');
           b.targetBonus = m && fieldUpgrades.has('heavy') && m.big ? 'heavy'
             : m && fieldUpgrades.has('interceptor') && bonusTarget('interceptor', m.kind, m.big) ? 'interceptor' : null;
-          if (m) m.hitT = now + fly;
+          if (m) m.hitT = b.t0 + fly;
           const tier = skin.respond?.tier ?? 0;
-          const a = Math.atan2(P.y - s.y, P.x - s.x);
-          parts.burst(now + fly, P_SPARK, b.col, P.x, P.y, 2 + tier, 80, 260, 1.3, 0.5, a, 1.7, 5);
-          if (tier >= 2) parts.spawn(now + fly, P_RING, b.col, P.x, P.y, 0, 0, 320, 3, 13);
-          if (b.boosted) parts.burst(now + fly, P_SPARK, 'orange', P.x, P.y, 3, 90, 240, 1.7, 0.7, a, 1.1, 4);
-          if (b.splash > 0) ring(P.x, P.y, 4, b.splash, 420, 0);
+          const a = Math.atan2(P.y - y0, P.x - x0);
+          const impact = b.t0 + fly;
+          parts.burst(impact, P_SPARK, b.col, P.x, P.y, (shot === 'heavy' ? 6 : 2) + tier, shot === 'heavy' ? 112 : 80, 260, 1.3, 0.5, a, 1.7, 5);
+          if (tier >= 2) parts.spawn(impact, P_RING, b.col, P.x, P.y, 0, 0, 320, 3, 13);
+          if (b.boosted) parts.burst(impact, P_SPARK, b.col, P.x, P.y, 3, 90, 240, 1.7, 0.7, a, 1.1, 4);
+          if (b.splash > 0) {
+            parts.spawn(impact, P_RING, b.col, P.x, P.y, 0, 0, 380, 3, b.splash);
+            if (shot === 'wave') parts.spawn(impact + 50, P_RING, b.col, P.x, P.y, 0, 0, 320, 3, b.splash * .74);
+          }
           break;
         }
         case 'kill': {
@@ -1403,7 +1431,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           const r = domePx();
           const hx = c0.x + Math.cos(a) * r;
           const hy = c0.y + Math.sin(a) * r;
-          const tier = skin.block?.tier ?? 0;
+          const tier = fieldUpgrades.has('recharge') ? 1 : 0;
           const col: FxColor = dome === 'circuit' ? 'yellow' : dome === 'flow' ? 'frost' : 'teal';
           parts.burst(now, P_SPARK, col, hx, hy, 6 + tier * 2, 130, 400, 1.5, 0.5, a, 2, 4);
           parts.spawn(now, P_GLOW, col, hx, hy, 0, 0, 340, 15 + tier * 3, 4);
@@ -1435,9 +1463,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           const m = byUid.get(e.uid);
           if (!m) break;
           const id = skin.block?.id;
-          if (id === 'netSwitch') parts.burst(now, P_SPARK, 'yellow', m.x1, m.y1, 6, 95, 320, 1.2, 0.5);
-          else if (id === 'airFilter') parts.burst(now, P_GLOW, 'frost', m.x1, m.y1, 4, 28, 520, 4, 1, 0, Math.PI * 2, 1.5);
-          else if (id === 'suit') parts.spawn(now, P_RING, 'teal', m.x1, m.y1, 0, 0, 400, 4, 15);
+          if (id === 'netSwitch') parts.burst(now, P_SPARK, 'teal', m.x1, m.y1, 6, 95, 320, 1.2, 0.5);
+          else if (id === 'airFilter') parts.burst(now, P_GLOW, 'purple', m.x1, m.y1, 4, 28, 520, 4, 1, 0, Math.PI * 2, 1.5);
+          else if (id === 'suit') parts.spawn(now, P_RING, 'amber', m.x1, m.y1, 0, 0, 400, 4, 15);
           else if (id === 'gate') parts.burst(now, P_SQUARE, 'amber', m.x1, m.y1, 4, 55, 380, 1.3, 0.6);
           break;
         }
@@ -1589,6 +1617,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       c.strokeStyle = S.hum;
       switch (skin.block?.id) {
         case 'suit': {
+          c.strokeStyle = FX.solid[colorIndex('amber')];
           c.beginPath();
           for (let q = 0; q <= 6; q++) {
             const a = (q / 6) * TAU + Math.PI / 6;
@@ -1599,6 +1628,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           return;
         }
         case 'gate': {
+          c.strokeStyle = FX.solid[colorIndex('amber')];
           c.beginPath();
           c.moveTo(x - r, y - r);
           c.lineTo(x + r, y - r);
@@ -1613,7 +1643,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         }
         case 'netSwitch': {
           c.strokeRect(x - r, y - r, r * 2, r * 2);
-          c.fillStyle = FX.solid[colorIndex('yellow')];
+          c.fillStyle = FX.solid[colorIndex('teal')];
           const on = still ? 0 : Math.floor(t * 8) % 4;
           for (let q = 0; q < 4; q++) {
             const px = q % 2 ? x + r : x - r;
@@ -1625,6 +1655,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           return;
         }
         case 'airFilter': {
+          c.strokeStyle = FX.solid[colorIndex('purple')];
           const a = still ? 0 : t * 4;
           c.beginPath();
           c.arc(x, y, r + 1, a, a + 2.2);
@@ -1723,7 +1754,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       const r = domePx();
       const body = domeBody(dome, theme, r, dpr);
       const half = body.width / dpr / 2;
-      const tier = skin.block?.tier ?? 0;
+      const tier = fieldUpgrades.has('recharge') ? 1 : 0;
       const hum = colorIndex('teal');
       for (let k = 0; k < g.regions.length; k++) {
         if (!g.regions[k].target || !regXY[k]) continue;
@@ -1864,7 +1895,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           const gear = skin[f.kind];
           if (gear && gear.tier >= 1) {
             const col: FxColor =
-              f.kind === 'respond' ? shotColor(shot, 0) : f.kind === 'recover' ? 'green' : f.kind === 'detect' && det === 'thermalCam' ? 'orange' : 'teal';
+              f.kind === 'respond' ? shotColor(shot) : f.kind === 'recover' ? 'green' : f.kind === 'detect' && det === 'thermalCam' ? 'orange' : 'teal';
             c.globalAlpha = 0.55;
             c.lineWidth = 1;
             c.strokeStyle = FX.solid[colorIndex(col)];
@@ -1976,6 +2007,17 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
                 c.stroke();
                 c.globalAlpha = 1;
               }
+            }
+          } else if (f.kind === 'block' && skin.block?.id === 'airFilter') {
+            const radius = facRange.get(k * 4 + j) ?? 0;
+            const pos = geo!.regions[k].sites[j];
+            if (radius && auraPath(c, pos.lat, pos.lon, radius)) {
+              c.fillStyle = FX.a('purple', .055);
+              c.fill();
+              c.strokeStyle = FX.a('purple', .33);
+              c.lineWidth = 1;
+              c.setLineDash([2, 5]);
+              c.stroke(); c.setLineDash([]);
             }
           } else if (f.kind === 'recover') {
             const key = k * 4 + j;
@@ -2137,7 +2179,14 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
       c.lineCap = 'round';
       for (const b of beams) {
         const age = now - b.t0;
-        if (age < 0 || age >= BEAM_LIFE) continue;
+        const life = b.link ? 420 : BEAM_LIFE;
+        if (age < 0 || age >= life) continue;
+        if (b.link) {
+          const u = still ? 1 : Math.min(1, age / SHOT_FLY);
+          const opacity = 1 - Math.max(0, age - SHOT_FLY) / (life - SHOT_FLY);
+          drawRelayLink(c, FX, b.x0, b.y0, b.x1, b.y1, u, opacity);
+          continue;
+        }
         const ci = colorIndex(b.col);
         const fly = shot === 'beam' ? 0 : SHOT_FLY;
         if (b.boosted && age < 125) {
@@ -2155,75 +2204,7 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
         }
         if (age < fly) {
           const u = age / fly;
-          const hx = b.x0 + (b.x1 - b.x0) * u;
-          const hy = b.y0 + (b.y1 - b.y0) * u;
-          switch (shot) {
-            case 'orb': {
-              // 맥박 구슬 (희귀 이상이면 잔상 둘)
-              if (tier >= 1)
-                for (let q = 1; q <= 2; q++) {
-                  const v = Math.max(0, u - q * 0.14);
-                  c.globalAlpha = 0.5 / q;
-                  flash(c, b.col, b.x0 + (b.x1 - b.x0) * v, b.y0 + (b.y1 - b.y0) * v, 5);
-                }
-              c.globalAlpha = 1;
-              flash(c, b.col, hx, hy, 7 + tier);
-              break;
-            }
-            case 'needle': {
-              // 가는 바늘: 긴 꼬리 (희귀 이상이면 흰 심)
-              const v = Math.max(0, u - (0.32 + tier * 0.12));
-              c.strokeStyle = FX.solid[ci];
-              c.lineWidth = 1.6;
-              c.beginPath();
-              c.moveTo(b.x0 + (b.x1 - b.x0) * v, b.y0 + (b.y1 - b.y0) * v);
-              c.lineTo(hx, hy);
-              c.stroke();
-              if (tier >= 1) {
-                c.strokeStyle = FX.solid[colorIndex('white')];
-                c.lineWidth = 0.7;
-                c.stroke();
-              }
-              break;
-            }
-            case 'helix': {
-              // 꼬인 두 줄 광선
-              const dx = b.x1 - b.x0;
-              const dy = b.y1 - b.y0;
-              const L = Math.hypot(dx, dy) || 1;
-              const nx = -dy / L;
-              const ny = dx / L;
-              for (let side = -1; side <= 1; side += 2) {
-                c.strokeStyle = FX.solid[colorIndex(side > 0 ? 'purple' : 'teal')];
-                c.lineWidth = 1.3 + tier * 0.2;
-                c.beginPath();
-                for (let q = 0; q <= 12; q++) {
-                  const v = (q / 12) * u;
-                  const off = side * 3.4 * Math.sin(v * L * 0.16 + age * 0.03);
-                  const px = b.x0 + dx * v + nx * off;
-                  const py = b.y0 + dy * v + ny * off;
-                  if (q) c.lineTo(px, py);
-                  else c.moveTo(px, py);
-                }
-                c.stroke();
-              }
-              break;
-            }
-            case 'siren': {
-              // 두 색을 번갈아 쏘는 짧은 토막
-              const v = Math.max(0, u - 0.24);
-              c.strokeStyle = FX.solid[ci];
-              c.lineWidth = 2.3;
-              c.beginPath();
-              c.moveTo(b.x0 + (b.x1 - b.x0) * v, b.y0 + (b.y1 - b.y0) * v);
-              c.lineTo(hx, hy);
-              c.stroke();
-              flash(c, b.col, hx, hy, 5 + tier);
-              break;
-            }
-            default:
-              break;
-          }
+          drawFacilityShot(c, FX, shot, b.x0, b.y0, b.x1, b.y1, u, tier);
           // 쏘는 자리의 섬광
           if (age < 70) {
             c.globalAlpha = 1 - age / 70;
@@ -2831,7 +2812,12 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
             c.lineWidth = 1.4 + f.level * 0.5;
             c.strokeStyle = stun ? S.ink30 : f.level === 3 ? S.gold : S.hum;
             c.stroke();
-            glyph(p.fac[f.kind], x, y, 15, stun ? S.ink45 : S.ink, 2);
+            const portrait = f.kind === 'recover' ? undefined : modelImages.get(skin[f.kind]?.id ?? '');
+            if (portrait?.complete && portrait.naturalWidth > 0) {
+              c.globalAlpha = stun ? .45 : 1;
+              c.drawImage(portrait, x - 13, y - 13, 26, 26);
+              c.globalAlpha = 1;
+            } else glyph(p.fac[f.kind], x, y, 15, stun ? S.ink45 : S.ink, 2);
             const field = FACILITY_UPGRADE[f.kind];
             if (fieldUpgrades.has(field)) drawFieldRank(c, x, y, fieldTint(field, FX));
             else if (stun && fieldUpgrades.has('insulation')) drawFieldRank(c, x, y, fieldTint('insulation', FX));
@@ -2903,6 +2889,18 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
           c.stroke();
         }
         if (m.flags & F_REVEAL) {
+          if (m.flags & (F_TRACK | F_THERMAL)) {
+            c.save();
+            c.translate(x, y);
+            c.strokeStyle = FX.solid[colorIndex(m.flags & F_THERMAL ? 'orange' : 'water')];
+            c.lineWidth = 1.6;
+            c.beginPath();
+            for (let corner = 0; corner < 4; corner++) {
+              c.moveTo(-r, -r + 3); c.lineTo(-r, -r); c.lineTo(-r + 3, -r);
+              c.rotate(Math.PI / 2);
+            }
+            c.stroke(); c.restore();
+          }
           c.setLineDash([2, 2.5]);
           c.strokeStyle = S.ink70;
           c.beginPath();
@@ -3317,6 +3315,9 @@ export const DefenseMap = forwardRef<DefenseMapHandle, Props>(function DefenseMa
     <div className="def-map" ref={wrap}>
       <canvas ref={canvas} className="def-canvas" onContextMenu={(e) => e.preventDefault()} />
       <div className="def-free" ref={free} aria-hidden="true" />
+      <div ref={portraits} hidden aria-hidden="true">{Object.keys(FACILITY_MODELS).map(id =>
+        <span data-model={id} key={id}><ItemArt id={id} size={64}/></span>
+      )}</div>
       {offFit && (
         <button className="def-fit icon-btn" onClick={() => api.current?.fit()} aria-label="지도 맞추기">
           <Icon name="fit" />

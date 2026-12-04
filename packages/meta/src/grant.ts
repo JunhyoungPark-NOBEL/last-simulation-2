@@ -2,11 +2,11 @@ import {
   CURRENCY,
   DUP_SHARDS,
   GEAR_DEF,
+  gearKind,
   LEADER,
   OVERFLOW_LDR,
   OVERFLOW_SCI,
   SCIENTIST,
-  SLOT,
   charGrade,
   isScientist,
 } from './data';
@@ -80,7 +80,7 @@ export function charFamily(id: CharId): ItemFamily {
 export function label(family: ItemFamily, defId: string): { name: string; icon: IconKey; kind: string; uid: string | null } {
   if (family === 'gear') {
     const d = GEAR_DEF[defId];
-    return { name: d.name, icon: d.icon, kind: `장비 · ${SLOT[d.slot].name}`, uid: null };
+    return { name: d.name, icon: d.icon, kind: gearKind(d.slot), uid: null };
   }
   if (family === 'scientist') {
     const d = SCIENTIST[defId as keyof typeof SCIENTIST];

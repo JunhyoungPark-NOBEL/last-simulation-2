@@ -19,6 +19,7 @@ import {
   dismantle,
   equip,
   gearMain,
+  gearKind,
   inventory,
   isScientist,
   itemView,
@@ -136,7 +137,7 @@ function pickInfo(s: MetaState, o: SparkOption): string {
 function defLabel(family: ItemFamily, defId: string): { icon: string; kind: string; blurb: string } {
   if (family === 'gear') {
     const d = GEAR_DEF[defId];
-    return { icon: d.icon, kind: `장비 · ${SLOT[d.slot].name}`, blurb: d.blurb };
+    return { icon: d.icon, kind: gearKind(d.slot), blurb: d.blurb };
   }
   if (family === 'scientist' && isScientist(defId)) {
     const d = SCIENTIST[defId];

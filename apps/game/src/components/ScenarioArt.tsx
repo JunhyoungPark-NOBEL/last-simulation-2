@@ -5,6 +5,7 @@ import type { Family, RegionDef, StageDef } from '@lr/sim-core';
 import { content } from '@lr/content';
 import { MAP, type LevelDef } from '@lr/defense';
 import { Settings } from '../settings';
+import { t, useLocale } from '../i18n/locale';
 
 /**
  * 시나리오 그림: 천천히 도는 지구 위에 갈래마다 다른 흔적을 얹는다.
@@ -125,10 +126,11 @@ function firstWaveOrigin(level: LevelDef): string {
 }
 
 export function StageCover(props: { stage: StageDef } | { level: LevelDef }) {
+  const locale = useLocale();
   const selection = 'stage' in props ? props.stage : props.level;
   const regionId = 'stage' in props ? props.stage.region : firstWaveOrigin(props.level);
   const focus = content.regions.find(r => r.id === regionId);
-  return <section className="stage-cover" role="img" aria-label={focus && `출발 권역 · ${focus.name}`}>
+  return <section className="stage-cover" role="img" aria-label={focus && t(`출발 권역 · ${focus.name}`, locale)}>
     <ScenarioArt family={selection.family} guard={'level' in props} focus={focus} selectionId={selection.id} />
   </section>;
 }
@@ -142,6 +144,8 @@ export function ScenarioArt({ family, still = false, guard = false, focus, selec
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
+  const label = useRef<HTMLSpanElement>(null);
+  const locale = useLocale();
   const lastCenter = useRef<LonLat | null>(null);
   const theme = Settings.theme;
 
@@ -369,6 +373,19 @@ export function ScenarioArt({ family, still = false, guard = false, focus, selec
           ctx.fill();
         }
         const target = proj(destination);
+        if (label.current) {
+          const tag = label.current;
+          tag.hidden = !target || !front(destination);
+          if (target && !tag.hidden) {
+            const halfWidth = tag.offsetWidth / 2;
+            const tagX = Math.max(halfWidth + 4, Math.min(w - halfWidth - 4, target[0]));
+            const below = target[1] < tag.offsetHeight + 20;
+            tag.style.left = `${tagX}px`;
+            tag.style.top = `${below ? target[1] + 13 : target[1] - 13 - tag.offsetHeight}px`;
+            tag.style.setProperty('--pin-offset', `${target[0] - tagX}px`);
+            tag.classList.toggle('below', below);
+          }
+        }
         if (target && front(destination)) {
           const [x, y] = target;
           const r = Math.min(10, Math.max(6, R * .065));
@@ -467,11 +484,12 @@ export function ScenarioArt({ family, still = false, guard = false, focus, selec
       document.removeEventListener('visibilitychange', updateMotion);
       motion.removeEventListener('change', updateMotion);
     };
-  }, [family, still, guard, theme, focus, selectionId]);
+  }, [family, still, guard, theme, focus, selectionId, locale]);
 
   return (
     <div ref={wrap} className="scn-art" aria-hidden="true">
       <canvas ref={cv} />
+      {focus && <span ref={label} className="stage-map-label" hidden>{t(focus.name, locale)}</span>}
     </div>
   );
 }

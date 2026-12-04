@@ -1,5 +1,5 @@
 import { CARDS, CARD_FX, ENEMIES, FACILITIES, GUARDIAN_DEFS, GUARDIAN_FX, NORM_FX, TRAIT_BIT, TUNE } from './data';
-import { combatPaused, COMBAT_XP } from './combat';
+import { cardFacilityLevel, combatPaused, COMBAT_XP } from './combat';
 import { LEADER, LEADER_FX } from './leaders';
 import { angleDeg, cosDeg, dot } from './map';
 import type { Vec } from './map';
@@ -171,6 +171,7 @@ export function chooseCombatUpgrade(w: DefWorld, id: CombatUpgradeId): CmdResult
   const c = w.combat;
   if (!c.offer?.includes(id)) return no('combatUpgrade');
   c.offer = null;
+  (c.pickedLevels ??= c.picked.map(() => 1 as const)).push(cardFacilityLevel(w, id));
   c.picked.push(id);
   c.xp -= c.next;
   c.level++;

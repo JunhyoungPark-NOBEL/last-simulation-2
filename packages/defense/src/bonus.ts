@@ -38,6 +38,8 @@ export interface GuardianBonus {
 }
 
 export interface DefenseBonus {
+  /** Equipped facility blueprints, captured when the run starts. */
+  models?: import('./facilityModels').FacilityModels;
   /** 시설 갈래별 위력 배율 (탐지 표시 · 차단 붙잡는 시간 · 대응 피해 · 회복 예산과 신뢰) */
   power: Record<FacilityFamilyId, number>;
   /** 시설 갈래별 사거리 배율 (회복은 사거리가 없다) */

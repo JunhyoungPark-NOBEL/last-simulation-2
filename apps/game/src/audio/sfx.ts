@@ -32,6 +32,10 @@ export type Sfx =
   | 'fieldReady'
   | 'fieldPick'
   | 'zap'
+  | 'heavyShot'
+  | 'relayShot'
+  | 'relayHop'
+  | 'waveShot'
   | 'leak'
   | 'wave'
   | 'boss'
@@ -55,7 +59,8 @@ export type Sfx =
   | 'star';
 
 /** 같은 소리가 너무 촘촘히 겹치지 않게 (디펜스에서 명중음이 수십 번 날 때) */
-const GAP: Partial<Record<Sfx, number>> = { shield: 0.09, hit: 0.075, fieldXP: 0.16, zap: 0.09, coin: 0.05, tap: 0.03, leak: 0.12, reveal: 0.1, flip: 0.035, rattle: 0.05 };
+const GAP: Partial<Record<Sfx, number>> = { shield: 0.09, hit: 0.075, fieldXP: 0.16, zap: 0.09,
+  heavyShot: .12, relayShot: .10, relayHop: .10, waveShot: .12, coin: 0.05, tap: 0.03, leak: 0.12, reveal: 0.1, flip: 0.035, rattle: 0.05 };
 const last: Partial<Record<Sfx, number>> = {};
 
 export interface SfxOpt {
@@ -108,7 +113,7 @@ const RECIPE: Record<Sfx, Recipe> = {
     tone(b, d, { t: t + 0.02, f: 520, f2: 780, dur: 0.16, gain: 0.04 * k, attack: 0.03 });
   },
   scan: (b, d, t, k) => {
-    // 입력 릴레이, 판독 중의 낮은 음, 스캔선이 끝에 닿을 때의 응답음.
+    // 판독음 아래로 떨어져 나오는 조각이 좌우로 지나간다.
     noise(b, d, { t, dur: 0.024, gain: 0.045 * k, f: 1350, q: 1.2 });
     tone(b, d, { t, f: 410, dur: 0.045, gain: 0.08 * k, type: 'triangle' });
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -116,6 +121,11 @@ const RECIPE: Record<Sfx, Recipe> = {
     if (!reduced) {
       tone(b, d, { t: t + .09, f: 165, f2: 247, dur: delay - .09, attack: .12, gain: .027 * k });
       noise(b, d, { t: t + .1, dur: delay - .14, f: 540, f2: 1900, q: 1.2, attack: .13, gain: .014 * k });
+      for (const [i, pan] of [-.38, .52, -.78, .88].entries()) {
+        const onset = t + delay * (.36 + i * .24);
+        noise(b, d, { t: onset, dur: .26, attack: .06, gain: .022 * k, f: 1050 + i * 105, f2: 430, q: 1.5, pan });
+        tone(b, d, { t: onset, f: 440 - i * 38, f2: 270 - i * 22, dur: .105, gain: .016 * k, type: 'triangle', pan });
+      }
     }
     tone(b, d, { t: t + delay, f: 660, dur: 0.082, attack: 0.009, gain: 0.085 * k });
   },
@@ -197,7 +207,22 @@ const RECIPE: Record<Sfx, Recipe> = {
   },
   // 연구·감시 시설의 빔
   zap: (b, d, t, k, p, pan) => {
-    tone(b, d, { t, f: 1800 * p, f2: 600 * p, dur: 0.09, gain: 0.045 * k, type: 'sawtooth', lp: 3000, pan });
+    tone(b, d, { t, f: 940 * p, f2: 380 * p, dur: .055, gain: .066 * k, type: 'triangle', pan });
+    noise(b, d, { t, dur: .019, f: 2100, f2: 1200, gain: .032 * k, pan });
+  },
+  heavyShot: (b,d,t,k,p,pan) => {
+    tone(b,d,{ t, f: 186*p, f2: 76*p, dur: .13, gain: .13*k, type: 'triangle', pan });
+    noise(b,d,{ t, f: 1550, f2: 490, dur: .052, gain: .055*k, pan });
+  },
+  relayShot: (b,d,t,k,p,pan) => {
+    tone(b,d,{ t, f: 620*p, f2: 830*p, dur: .071, gain: .075*k, type: 'triangle', pan });
+  },
+  relayHop: (b,d,t,k,p,pan) => {
+    tone(b,d,{ t:t+.105, f: 970*p, f2: 740*p, dur:.08, gain:.066*k, type:'sine',pan });
+  },
+  waveShot: (b,d,t,k,p,pan) => {
+    tone(b,d,{ t, f: 325*p, f2: 158*p, dur: .17, gain: .095*k, type: 'sine', pan });
+    tone(b,d,{ t:t+.06, f: 400*p, f2: 210*p, dur:.12, gain:.034*k, type:'triangle',pan });
   },
   // 위협이 권역에 닿음: 둔탁한 충격
   leak: (b, d, t, k, _p, pan) => {

@@ -84,6 +84,14 @@ export interface FacLevel {
   rate?: number;
   /** 범위 피해 반경 (도) */
   splash?: number;
+  /** Follow-up hit on the nearest visible neighbour, as a fraction of primary damage. */
+  chain?: number;
+  heavyFirst?: boolean;
+  /** How long a previously spotted threat remains exposed outside coverage. */
+  trace?: number;
+  camoMark?: number;
+  extraMark?: number;
+  gateHold?: number;
   // 차단
   /** 붙잡는 시간 (초) */
   hold?: number;
@@ -145,6 +153,8 @@ export interface CombatState {
   next: number;
   offer: CombatUpgradeId[] | null;
   picked: CombatUpgradeId[];
+  /** Facility level used to illustrate each choice when made. Older runs use level 1. */
+  pickedLevels?: (1 | 2 | 3)[];
   /** 카드 추첨은 위협의 생성 난수와 별개다. */
   rng: number;
   readyAt: number;
@@ -365,6 +375,8 @@ export interface Enemy {
   seal: number;
   /** 위장이 벗겨진 남은 시간 */
   reveal: number;
+  /** Tracking station contact; persists outside detection radius. Older snapshots omit it. */
+  tracked?: number;
   markT: number;
   markK: number;
   /** 맞지 않은 시간 (재생) */
@@ -565,7 +577,7 @@ export interface DefWorld {
 // ───────── 사건 (화면 효과·소리용) ─────────
 
 export type DefEventBody =
-  | { type: 'fire'; region: string; site: number; uid: number; lat: number; lon: number; splash: number }
+  | { type: 'fire'; region: string; site: number; uid: number; lat: number; lon: number; splash: number; from?: { lat: number; lon: number } }
   | { type: 'held'; uid: number; region: string; site: number }
   | { type: 'kill'; uid: number; enemy: EnemyId; lat: number; lon: number; bounty: number; xp: number }
   | { type: 'split'; uid: number; enemy: EnemyId; n: number }

@@ -54,7 +54,10 @@ describe('뒤로 가기 표시', () => {
     expect(count('components/Hud.tsx', 'data-back="step"')).toBe(1);
     expect(count('components/Hud.tsx', 'data-back="menu"')).toBe(1);
     // 강화 창과 보급 창, 두 모드에서 선택해서 여는 튜토리얼
-    expect(count('screens/Armory.tsx', 'data-back="close"')).toBe(3);
+    // 장비 상세 · 시설 선택 · 일괄 합성 · 전력 보너스 창
+    expect(count('screens/Armory.tsx', 'data-back="close"')).toBe(4);
+    const picker = ui.get('screens/Armory.tsx')!.split('function FacilityPicker(')[1].split('function LeaderCard(')[0];
+    expect(picker).toContain('data-back="close"');
     expect(count('components/VulnerabilityCollection.tsx', 'data-back="close"')).toBe(1);
     expect(count('screens/Armory.tsx', 'data-back="step"')).toBe(1);
     expect(count('screens/Supply.tsx', 'data-back="close"')).toBe(2);

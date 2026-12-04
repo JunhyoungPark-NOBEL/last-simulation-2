@@ -65,29 +65,6 @@ const pt = (a: number, r: number, cx = 32, cy = 31): [number, number] => [cx + r
 
 // ───────── 장비 부품 ─────────
 
-function tube(x: number, top: number, liquidTop: number, liquid: string, cap: string): ReactElement {
-  return (
-    <g>
-      <rect x={x} y={top} width={7} height={50 - top} rx={3.5} fill={C.glass} fillOpacity={0.75} />
-      <rect x={x + 1.2} y={liquidTop} width={4.6} height={48.5 - liquidTop} rx={2.3} fill={liquid} {...N} />
-      <path d={`M${x + 2} ${top + 6} V${top + 14}`} stroke="#fff" strokeWidth={1.2} opacity={0.8} />
-      <rect x={x - 1} y={top - 3} width={9} height={5} rx={1.5} fill={cap} />
-    </g>
-  );
-}
-
-function vial(x: number, top: number, cap: string): ReactElement {
-  return (
-    <g>
-      <rect x={x + 2} y={top + 2} width={5} height={5} fill={C.glass} />
-      <rect x={x} y={top + 6} width={9} height={46 - top} rx={2.5} fill={C.glass} />
-      <rect x={x + 1.5} y={top + 15} width={6} height={36 - top} rx={1.5} fill={C.teal} opacity={0.85} {...N} />
-      <path d={`M${x + 2.4} ${top + 9} V${top + 20}`} stroke="#fff" strokeWidth={1.3} opacity={0.85} />
-      <rect x={x - 0.5} y={top - 2} width={10} height={5} rx={1.5} fill={cap} />
-    </g>
-  );
-}
-
 function can(x: number, y: number, w: number, h: number, band: string): ReactElement {
   return (
     <g>
@@ -225,219 +202,158 @@ function arrowIn(a: number): ReactElement {
 
 // ───────── 그림 40 ─────────
 
+/** A lit electronics cabin below the three fixed observation heads. */
+function lookoutBase(accent: string): ReactElement {
+  return <g>
+    {shadow(24)}
+    <path d="M10 42 23 34 50 39 54 47 40 54 10 49Z" fill={C.steel} />
+    <path d="M10 42 40 47 54 40 54 49 41 56 10 51Z" fill={C.darkL} />
+    <path d="M40 47 54 40 54 49 40 56Z" fill={C.dark} />
+    <path d="m14 46 8 1.4m3 .5 5 .9" stroke={accent} strokeWidth="2.6" />
+    <path d="M24 38 27 28 35 26 39 39 33 43Z" fill={C.steelD} />
+    <path d="m28 30 4-2 2 11-4 1Z" fill={C.steelL} {...N} />
+  </g>;
+}
+
+function responseRover(livery: string, stripe: string): ReactElement {
+  return <g>
+    {shadow(24)}
+    <path d="m6 38 7-8 21-3 8 4 9 1 7 12-3 4-30 5-19-5Z" fill={livery} />
+    <path d="m7 39 19 5 31-5 1 7-32 7-20-5Z" fill={C.darkL} />
+    <path d="m36 28 9 1 9 10-18 3-10-3 3-9Z" fill={C.steelL} />
+    <path d="m36 30 7-.4 6 7-13 2Z" fill={C.scr} />
+    <path d="m29 31 4-1v9l-6-2Z" fill={C.bluL} />
+    <path d="m10 40 14 3.5m19-.7 10-2" stroke={stripe} strokeWidth="2.5" />
+    {wheel(15,48,5.6)}{wheel(45,47,6.3)}
+    <path d="m52 40 4-.6 1.4 2.4-5 .8Z" fill={C.yelL} {...N} />
+  </g>;
+}
+
+function checkpointDeck(): ReactElement {
+  return <g>
+    {shadow(26)}
+    <path d="m5 45 17-10 37 8-16 13-38-6Z" fill={C.steelD} />
+    <path d="m5 47 37 6 17-11v5L43 59 5 53Z" fill={C.dark} />
+    <path d="m16 47 11 2m6 1 7 1" stroke={C.steelL} strokeWidth="1.4" />
+  </g>;
+}
+
 const ART: Record<string, () => ReactElement> = {
-  // ── 탐지
-  diagKit: () => (
-    <>
-      {shadow(14)}
-      <path d="M29 18 V5.5 Q32 1 35 5.5 V18 Z" fill={C.steelD} />
-      <path d="M30 8.5 H34 M30 12 H34" stroke={C.tealL} />
-      <rect x={19} y={15} width={26} height={40} rx={7} fill={C.steel} />
-      <rect x={22} y={19} width={3.6} height={32} rx={1.8} fill={C.steelL} {...N} />
-      <rect x={40} y={20} width={2.6} height={30} rx={1.3} fill={C.steelD} {...N} />
-      <rect x={24} y={21} width={16} height={14} rx={2.5} fill={C.scr} />
-      <polyline points="25.5,29 28.5,29 30.5,24.5 33,33 35,27.5 38.5,27.5" fill="none" stroke={C.teal} strokeWidth={1.6} />
-      <circle cx={27.5} cy={42} r={2.6} fill={C.dark} />
-      <circle cx={36.5} cy={42} r={2.6} fill={C.tealD} />
-      <path d="M27 49 H37" stroke={C.steelD} strokeWidth={1.4} />
-    </>
-  ),
-  sewageKit: () => (
-    <>
-      {shadow(22)}
-      {tube(13, 13, 30, '#8FA34A', C.grn)}
-      {tube(28.5, 9, 24, C.org, C.orgD)}
-      {tube(44, 15, 34, C.teal, C.blu)}
-      <rect x={8} y={26} width={48} height={6} rx={2} fill={C.darkL} />
-      <rect x={6} y={42} width={52} height={12} rx={3} fill={C.dark} />
-      <rect x={8.5} y={44} width={47} height={2.6} rx={1.3} fill={C.darkL} {...N} />
-      <path d="M54 4 C56.5 7.5 57.5 9.5 57.5 11 A3.5 3.5 0 0 1 50.5 11 C50.5 9.5 51.5 7.5 54 4 Z" fill={C.tealL} />
-    </>
-  ),
-  thermalCam: () => (
-    <>
-      {shadow(21)}
-      <rect x={19} y={11} width={16} height={8} rx={2} fill={C.dark} />
-      <rect x={7} y={18} width={34} height={24} rx={5} fill={C.dark} />
-      <rect x={9.5} y={20.5} width={29} height={3.6} rx={1.8} fill={C.darkL} {...N} />
-      <rect x={11} y={27} width={14} height={9.5} rx={1.5} fill={C.scr} />
-      <circle cx={18} cy={31.8} r={2.6} fill={C.org} {...N} />
-      <circle cx={18} cy={31.8} r={1.1} fill={C.yelL} {...N} />
-      <rect x={13} y={41} width={11} height={14} rx={3} fill={C.darkD} />
-      <circle cx={44} cy={30} r={14.5} fill={C.darkD} />
-      <circle cx={44} cy={30} r={11} fill="#4B2380" />
-      <circle cx={44.8} cy={30.8} r={8} fill="#E0407A" {...N} />
-      <circle cx={45.4} cy={31.4} r={5.4} fill={C.org} {...N} />
-      <circle cx={46} cy={32} r={2.8} fill="#FFE066" {...N} />
-      <circle cx={39.8} cy={25.4} r={2.3} fill="#fff" opacity={0.75} {...N} />
-    </>
-  ),
-  drone: () => (
-    <>
-      <ellipse cx={34} cy={59} rx={17} ry={2.6} fill="#000" opacity={0.24} {...N} />
-      <path d="M15 15 L49 49 M49 15 L15 49" stroke={OL} strokeWidth={7.5} />
-      <path d="M15 15 L49 49 M49 15 L15 49" stroke={C.darkL} strokeWidth={4.4} />
-      {[
-        [14, 14],
-        [50, 14],
-        [14, 50],
-        [50, 50],
-      ].map(([x, y]) => (
-        <g key={`${x}-${y}`}>
-          <circle cx={x} cy={y} r={9.5} fill={C.bluL} fillOpacity={0.3} stroke={C.steelL} strokeWidth={1.2} />
-          <path d={`M${x - 8} ${y + 2.2} L${x + 8} ${y - 2.2}`} stroke={C.steelL} strokeWidth={2.2} />
-          <circle cx={x} cy={y} r={2.4} fill={C.dark} />
-        </g>
-      ))}
-      <rect x={23} y={23} width={18} height={18} rx={6} fill={C.steel} />
-      <rect x={25.5} y={25} width={7} height={3.4} rx={1.7} fill={C.steelL} {...N} />
-      <circle cx={32} cy={33} r={4.3} fill={C.scr} />
-      <circle cx={32} cy={33} r={1.8} fill={C.teal} {...N} />
-    </>
-  ),
-  // ── 차단
-  suit: () => (
-    <>
-      {shadow(21)}
-      <path d="M8 58 C9 46 14 40 22 37 L42 37 C50 40 55 46 56 58 Z" fill={C.yel} />
-      <path d="M45 39.5 C51.5 43.5 54.8 50 55.5 57.5 L46 57.5 Z" fill={C.yelD} opacity={0.45} {...N} />
-      <path d="M32 39 V58" stroke={C.yelD} strokeWidth={1.6} />
-      <path d="M15 44 L29 48 M35 48 L49 44" stroke={C.wht} strokeWidth={3} fill="none" />
-      <path d="M18 34 C17 18 23 8 32 8 C41 8 47 18 46 34 C42 38 22 38 18 34 Z" fill={C.yel} />
-      <path d="M39 11 C44 15 46.5 22 45.8 31" stroke={C.yelD} strokeWidth={2.4} opacity={0.4} fill="none" />
-      <rect x={21} y={15} width={22} height={14} rx={6.5} fill="#1B2733" />
-      <path d="M24.5 18.6 H31" stroke={C.tealL} strokeWidth={2} opacity={0.85} />
-      <circle cx={26} cy={35} r={3.4} fill={C.dark} />
-      <circle cx={38} cy={35} r={3.4} fill={C.dark} />
-      <circle cx={26} cy={35} r={1.2} fill={C.darkL} {...N} />
-      <circle cx={38} cy={35} r={1.2} fill={C.darkL} {...N} />
-    </>
-  ),
-  gate: () => (
-    <>
-      <rect x={5} y={53} width={54} height={5} rx={1.5} fill={C.darkD} />
-      <rect x={9} y={13} width={9} height={41} rx={2} fill={C.steel} />
-      <rect x={46} y={13} width={9} height={41} rx={2} fill={C.steel} />
-      <rect x={10.6} y={15} width={2.4} height={37} fill={C.steelL} {...N} />
-      <rect x={47.6} y={15} width={2.4} height={37} fill={C.steelL} {...N} />
-      <rect x={6} y={7} width={52} height={8} rx={2.5} fill={C.dark} />
-      <rect x={27} y={9} width={10} height={4} rx={1.5} fill={C.grnL} {...N} />
-      <rect x={18} y={30} width={28} height={7} rx={2} fill={C.yel} />
-      <path d="M23 30 L20 37 M30 30 L27 37 M37 30 L34 37 M44 30 L41 37" stroke="#1B2230" strokeWidth={3} strokeLinecap="butt" />
-      <rect x={18} y={30} width={28} height={7} rx={2} fill="none" />
-      <circle cx={13.5} cy={23.5} r={2.3} fill={C.grn} />
-      <circle cx={50.5} cy={23.5} r={2.3} fill={C.red} />
-    </>
-  ),
-  netSwitch: () => (
-    <>
-      <path d="M22 50 V62" stroke={OL} strokeWidth={5.6} />
-      <path d="M42 50 V62" stroke={OL} strokeWidth={5.6} />
-      <path d="M22 50 V62" stroke={C.org} strokeWidth={3.2} />
-      <path d="M42 50 V62" stroke={C.teal} strokeWidth={3.2} />
-      <rect x={11} y={8} width={42} height={44} rx={5} fill={C.dark} />
-      <rect x={14} y={11} width={36} height={38} rx={3} fill={C.darkD} {...N} />
-      {[
-        [15.5, 12.5],
-        [48.5, 12.5],
-        [15.5, 47.5],
-        [48.5, 47.5],
-      ].map(([x, y]) => (
-        <circle key={`${x}-${y}`} cx={x} cy={y} r={1.4} fill={C.steelD} {...N} />
-      ))}
-      <rect x={17} y={38} width={9} height={7} rx={1.5} fill={C.steel} />
-      <rect x={38} y={38} width={9} height={7} rx={1.5} fill={C.steel} />
-      <path d="M29 42 L31 38.5 L33 42 L35 38.5" stroke={C.yel} strokeWidth={1.5} fill="none" />
-      <path d="M42 41 L22 16" stroke={OL} strokeWidth={7} />
-      <path d="M42 41 L22 16" stroke={C.steelL} strokeWidth={4} />
-      <circle cx={42} cy={41} r={3.6} fill={C.steel} />
-      <rect x={14} y={9} width={12} height={9} rx={3} fill={C.red} transform="rotate(-38 20 13.5)" />
-    </>
-  ),
-  airFilter: () => (
-    <>
-      {shadow(18, 58)}
-      <path d="M7 14 C13 6 22 3.5 29 4.5" stroke={C.teal} strokeWidth={2.2} fill="none" />
-      <path d="M57 48 C53 54 47 57.5 40 58" stroke={C.teal} strokeWidth={2.2} fill="none" />
-      <circle cx={32} cy={31} r={24} fill={C.steel} />
-      <path d="M14 22 A20 20 0 0 1 32 9" stroke={C.steelL} strokeWidth={3} fill="none" />
-      <circle cx={32} cy={31} r={19} fill={C.darkD} />
-      <circle cx={32} cy={31} r={14.5} fill="none" stroke={C.darkL} strokeWidth={1} />
-      <circle cx={32} cy={31} r={9} fill="none" stroke={C.darkL} strokeWidth={1} />
-      {[0, 120, 240].map((a) => (
-        <path key={a} d="M32 31 C33.5 22 40.5 17.5 46 20.5 C42 23.5 38 27.5 32 31 Z" fill={C.tealL} transform={`rotate(${a} 32 31)`} />
-      ))}
-      <circle cx={32} cy={31} r={4.2} fill={C.steel} />
-      {[45, 135, 225, 315].map((a) => {
-        const [x, y] = pt(a, 21.6);
-        return <circle key={a} cx={x} cy={y} r={1.4} fill={C.steelD} {...N} />;
-      })}
-    </>
-  ),
-  // ── 대응
-  firstAid: () => (
-    <>
-      {shadow(22)}
-      <path d="M23 21 V15 A3 3 0 0 1 26 12 H38 A3 3 0 0 1 41 15 V21" fill="none" stroke={OL} strokeWidth={5.4} />
-      <path d="M23 21 V15 A3 3 0 0 1 26 12 H38 A3 3 0 0 1 41 15 V21" fill="none" stroke={C.darkL} strokeWidth={2.6} />
-      <rect x={7} y={20} width={50} height={35} rx={7} fill={C.grn} />
-      <path d="M8.5 27 H55.5" stroke={C.grnD} strokeWidth={1.4} />
-      <path d="M11 24 H53" stroke={C.grnL} strokeWidth={1.2} strokeDasharray="2 2" />
-      <rect x={10} y={46} width={44} height={6.4} rx={3} fill={C.grnD} opacity={0.5} {...N} />
-      <path d="M28 31 H36 V37 H42 V45 H36 V51 H28 V45 H22 V37 H28 Z" fill={C.wht} />
-    </>
-  ),
-  vaccine: () => (
-    <>
-      {shadow(23)}
-      {vial(13, 18, C.blu)}
-      {vial(27.5, 10, C.vio)}
-      {vial(42, 22, C.org)}
-      <rect x={6} y={40} width={52} height={15} rx={4} fill={C.wht} />
-      <rect x={7.4} y={41.4} width={49.2} height={3.4} rx={1.7} fill={C.bluL} {...N} />
-      {[
-        [15, 49],
-        [49, 49],
-      ].map(([x, y]) => (
-        <path key={x} d={`M${x - 3} ${y} H${x + 3} M${x} ${y - 3} V${y + 3} M${x - 2} ${y - 2} L${x + 2} ${y + 2} M${x + 2} ${y - 2} L${x - 2} ${y + 2}`} stroke={C.blu} strokeWidth={1.1} />
-      ))}
-      <rect x={24} y={47} width={16} height={4} rx={2} fill={C.bluL} opacity={0.7} {...N} />
-    </>
-  ),
-  sequencer: () => (
-    <>
-      {shadow(23)}
-      <rect x="10" y="6" width="44" height="32" rx="4" fill={C.darkL} />
-      <rect x="13" y="9" width="38" height="24" rx="2" fill={C.scr} />
-      <path d="M16 16 H48 M16 24 H48 M24 11 V30 M32 11 V30 M40 11 V30" stroke={C.steel} opacity=".4" />
-      <path d="M16 18 H21 L24 13 L28 22 L31 16 H38 L42 12 L45 18 H48" fill="none" stroke={C.tealL} strokeWidth="2" />
-      <path d="M16 27 H26 L30 24 L34 29 L39 23 L43 26 H48" fill="none" stroke={C.org} strokeWidth="1.8" />
-      <rect x={8} y={34} width={48} height={21} rx={4} fill={C.steelL} />
-      <rect x={8} y={47} width={48} height={8} rx={4} fill={C.steel} {...N} />
-      <ellipse cx={32} cy={35.2} rx={14} ry={2.6} fill={C.tealL} {...N} />
-      <rect x={13} y={40} width={38} height={8.5} rx={2} fill={C.scr} />
-      {[C.teal, C.org, C.vio, C.grn, C.teal, C.org, C.vio].map((c, i) => (
-        <rect key={i} x={15.5 + i * 5} y={42.6 + (i % 3)} width={3} height={3.6 - (i % 3)} rx={0.6} fill={c} {...N} />
-      ))}
-      <circle cx={51.5} cy={51} r={1.5} fill={C.grn} {...N} />
-    </>
-  ),
-  ambulance: () => (
-    <>
-      <ellipse cx={32} cy={56} rx={27} ry={2.6} fill="#000" opacity={0.26} {...N} />
-      <path d="M5 26 A3 3 0 0 1 8 23 H44 V48 H5 Z" fill={C.wht} />
-      <path d="M44 28 H51 L58 37 V48 H44 Z" fill={C.wht} />
-      <path d="M46 31 H50.4 L55 37 H46 Z" fill="#2A4766" />
-      <rect x={5.8} y={37} width={51.6} height={4.4} fill={C.teal} {...N} />
-      <rect x={15} y={17} width={18} height={6} rx={2} fill={C.dark} />
-      <rect x={16.5} y={18.3} width={7} height={3.4} rx={1.2} fill={C.teal} {...N} />
-      <rect x={24.5} y={18.3} width={7} height={3.4} rx={1.2} fill={C.org} {...N} />
-      <path d="M22 26 H26 V28.5 H28.5 V32.5 H26 V35 H22 V32.5 H19.5 V28.5 H22 Z" fill={C.grn} strokeWidth={1} />
-      <rect x={32} y={27} width={9} height={7} rx={1} fill="#2A4766" />
-      {wheel(15, 48)}
-      {wheel(47, 48)}
-    </>
-  ),
+  // 감시소 — 회전 레이더, 추적 안테나, 열영상 렌즈, 비행 갑판.
+  diagKit: () => <>
+    {lookoutBase(C.tealL)}
+    <path d="M29 35V25l6-3 2 13-5 3Z" fill={C.dark} />
+    <path d="M9 10c-2 17 8 25 20 24 11-.9 17-6 20-13Z" fill={C.steelD} />
+    <ellipse cx="29" cy="16" rx="22" ry="6.6" transform="rotate(17 29 16)" fill={C.tealD} />
+    <path d="M12 11c9 4 22 7 33 8m-26-6 12 10m6-5-7 5" stroke={C.tealL} fill="none" strokeWidth="1.2" />
+    <path d="M27 24 34 7" stroke={C.steelL} strokeWidth="2.7" />
+    <circle cx="34.5" cy="6.5" r="2.6" fill={C.yel} />
+  </>,
+  sewageKit: () => <>
+    {lookoutBase(C.tealL)}
+    <path d="m19 35 3-19 6-2 2 22Zm16-1 3-25 6-2 1 28Z" fill={C.darkL} />
+    <path d="m15 16 7-5 10 2-7 6Zm15-7 8-5 11 2-8 6Z" fill={C.steelL} />
+    <path d="m16 16 9 2-2 12-9-2Zm15-7 10 2-2 13-10-2Z" fill={C.tealD} />
+    <path d="m18 19 5 1m-5 3 4 1m11-10 5 1m-6 4 5 1" stroke={C.tealL} strokeWidth="1.7" />
+    <path d="m20 37 12-4 12 3-12 6Z" fill={C.steel} />
+    <circle cx="31.5" cy="37" r="1.8" fill={C.org} {...N} />
+  </>,
+  thermalCam: () => <>
+    {lookoutBase(C.orgL)}
+    <path d="M14 29V17l13-8 19 3 6 7v12l-13 8-20-4Z" fill={C.darkL} />
+    <path d="m14 17 14-9 18 4-12 8Z" fill={C.steel} />
+    <path d="m17 20 15 3v12l-14-3Z" fill={C.steelD} />
+    <path d="m19 25 8 1.7m-8 2 8 1.7" stroke={C.dark} strokeWidth="2" />
+    <ellipse cx="42" cy="25" rx="10" ry="12" transform="rotate(19 42 25)" fill={C.darkD} />
+    <ellipse cx="42" cy="25" rx="6.8" ry="8.4" transform="rotate(19 42 25)" fill={C.org} />
+    <ellipse cx="43" cy="25" rx="3.3" ry="5" fill={C.yelL} />
+    <circle cx="39" cy="21" r="1.5" fill={C.wht} {...N} />
+  </>,
+  drone: () => <>
+    {shadow(21)}
+    <path d="m10 45 21-10 23 8-20 14-24-7Z" fill={C.darkL} />
+    <path d="m15 44 16-7 17 6-14 9Z" fill={C.bluD} />
+    <path d="m20 44 7-3m14 3-6 4" stroke={C.tealL} strokeWidth="2" />
+    <path d="m11 14 35 15m-3-17L17 31" stroke={C.darkD} strokeWidth="5.5" />
+    {[[11,14],[43,11],[16,31],[48,30]].map(([x,y]) => <g key={x}>
+      <ellipse cx={x} cy={y} rx="9" ry="3.7" fill={C.glass} fillOpacity=".8" />
+      <path d={`M${x-6} ${y+1}l12-2`} stroke={C.darkL} strokeWidth="1.4" />
+    </g>)}
+    <path d="m20 19 10-6 10 5-3 8-9 3-8-5Z" fill={C.steelL} />
+    <path d="m25 19 5-3 6 3-5 3Z" fill={C.blu} />
+    <circle cx="30.5" cy="26.5" r="2.7" fill={C.tealL} />
+  </>,
+  // 검문소 — 가동식 바, 두 차로, 식별 아치, 감속장 발생기.
+  suit: () => <>
+    {checkpointDeck()}
+    <path d="m10 43 1-25 7-4 7 3v26l-6 4Z" fill={C.steelD} />
+    <path d="m11 18 8 2v26l-9-3Z" fill={C.org} />
+    <path d="m12 18 7 2 5-3-6-3Z" fill={C.orgL} />
+    <circle cx="16" cy="24" r="2.8" fill={C.yelL} />
+    <path d="m18 29 36-6 1 6-36 7Z" fill={C.ivory} />
+    <path d="m25 29-2 6m13-8-2 6m13-8-2 6" stroke={C.orgD} strokeWidth="3" />
+    <path d="m46 42 2-7 4-1 2 9-4 2Z" fill={C.org} />
+  </>,
+  gate: () => <>
+    {checkpointDeck()}
+    <path d="M11 45V22l6-4 5 3v23l-6 4Zm20 4V19l6-3 5 2v29l-6 5Zm19-6V19l5-3 4 2v21Z" fill={C.steelD} />
+    <path d="m10 20 6-4 7 4-7 4Zm20-2 7-4 6 4-7 4Zm19 0 6-4 5 3-5 4Z" fill={C.yelL} />
+    <path d="m16 31 19 2v6l-19-2Zm20-3 18-3v6l-18 3Z" fill={C.yel} />
+    <path d="m22 32-2 5m10-4-2 5m16-11-3 6m10-8-2 6" stroke={C.dark} strokeWidth="2.6" />
+  </>,
+  netSwitch: () => <>
+    {checkpointDeck()}
+    <path d="M11 46V19l12-8 26 1 6 7v23l-6 4V25l-3-5-19-1-8 5v23Z" fill={C.tealD} />
+    <path d="m11 19 12-9 27 1 6 6-9 3-23-4-8 6Z" fill={C.steelL} />
+    <path d="M14 25v14m37-15v13" stroke={C.tealL} strokeWidth="2.3" />
+    <path d="m33 15 5 .5-1 2-5-.4Z" fill={C.scr} />
+    <path d="m29 26 6-3 6 4-1 8-5 4-6-3Z" fill={C.scr} />
+    <path d="m31 31 3 2 4-5" fill="none" stroke={C.tealL} strokeWidth="2" />
+  </>,
+  airFilter: () => <>
+    {checkpointDeck()}
+    <path d="m11 45 3-19 5-3 6 4 1 17-7 5Zm30 1 2-27 6-3 6 5v22l-8 6Z" fill={C.darkL} />
+    <path d="m12 26 3-10 6-2 4 11-6 4Zm31-7 3-11 6-2 4 12-8 4Z" fill={C.vioL} />
+    <path d="m26 30 15-3m-15 8 15-3m-15 8 15-3" stroke={C.vioL} strokeWidth="2" strokeDasharray="8 3" />
+    <path d="m14 39 8 2m22-5 8 2" stroke={C.vio} strokeWidth="2.7" />
+  </>,
+  // 대응팀 — 경차량, 중장 궤도차, 연결 송신기, 파동 발생기.
+  firstAid: () => <>
+    {responseRover(C.yel, C.yelL)}
+    <path d="m8 32 3-11 7-3 10 3-2 14-11 2Z" fill={C.org} />
+    <path d="m11 21 7-4 11 3-6 4Z" fill={C.orgL} />
+    <path d="m12 25 8 2-2 5-7-1Z" fill={C.scr} />
+    <path d="m14 17 2-6 3-1 1 8Z" fill={C.yelL} />
+    <path d="m6 40 12 3" stroke={C.yelL} strokeWidth="2.2" />
+  </>,
+  vaccine: () => <>
+    {shadow(25)}
+    <path d="m5 38 9-11 26-3 17 11v10l-9 7-32 2-11-6Z" fill={C.darkD} />
+    <path d="m10 40 28-3 16 4-6 9-30 2-8-4Z" fill={C.darkL} />
+    {[15,25,35,45].map((x,i)=><circle key={x} cx={x} cy={45-i*.5} r="3.6" fill={C.steelD} />)}
+    <path d="m6 32 10-8 13-2 6-8 10 2 8 10 6 9-9 6-32 3-13-5Z" fill={C.orgD} />
+    <path d="m7 32 13-7 11-2 12 4 9 6-25 5Z" fill={C.org} />
+    <path d="m34 23 3-6 7 1 5 7Z" fill={C.scr} />
+    <path d="m10 32 5-9 12-2 5 6-8 6Z" fill={C.steel} />
+    <path d="m14 30 4-5m1 7 4-7" stroke={C.dark} strokeWidth="2.1" />
+    <path d="m41 33 9-2" stroke={C.yelL} strokeWidth="2.7" />
+  </>,
+  sequencer: () => <>
+    {responseRover(C.tealD,C.tealL)}
+    <path d="m9 33 2-9 19-4 3 8-8 7Z" fill={C.darkL} />
+    <path d="M15 26V13m9 11V8" stroke={C.steelL} strokeWidth="3.2" />
+    <ellipse cx="15" cy="13" rx="4.4" ry="2.3" fill={C.teal} />
+    <ellipse cx="24" cy="8" rx="5.1" ry="2.6" fill={C.tealL} />
+    <path d="m30 11 8 1 2-5 7 1" fill="none" stroke={C.tealL} strokeWidth="2" />
+  </>,
+  ambulance: () => <>
+    {responseRover(C.vioD,C.vioL)}
+    <path d="m9 32 4-8 10-6 7 4 2 9-10 5Z" fill={C.steelD} />
+    <path d="M11 25c-5-3-5-9 0-12l14 5c4 3 3 11-2 14Z" fill={C.vio} />
+    <ellipse cx="24" cy="25" rx="7.7" ry="10" transform="rotate(26 24 25)" fill={C.dark} />
+    <ellipse cx="24" cy="25" rx="4" ry="6.3" transform="rotate(26 24 25)" fill={C.vioL} />
+    <path d="M35 17q4 3 3 6m1-10q7 4 5 11" fill="none" stroke={C.vioL} strokeWidth="2" />
+  </>,
   // ── 회복
   generator: () => (
     <>

@@ -4,7 +4,7 @@ import {
   ENEMIES,
   ENEMY_DESC,
   ENEMY_NAME,
-  FACILITY_DESC,
+  FACILITY_MODELS,
   FACILITY_ROLE,
   HUD_TEXT,
   LEVEL,
@@ -18,6 +18,7 @@ import {
   chooseNorm,
   combatPaused,
   eventText,
+  facilityModel,
   josa,
   leaderBlockText,
   levelMapView,
@@ -35,7 +36,7 @@ import {
   useSkill as castSkill,
   waveLabel,
 } from '@lr/defense';
-import type { CardKind, CmdResult, CombatUpgradeId, DefEvent, DefVerdict, EnemyId, FacilityId, Reason, ThreatFamily } from '@lr/defense';
+import type { CardKind, CmdResult, CombatUpgradeId, DefEvent, DefVerdict, EnemyId, FacilityId, FacilityModelId, Reason, ThreatFamily } from '@lr/defense';
 import { sfx } from '../audio';
 import { DefenseMap } from '../components/DefenseMap';
 import { drawEnemy } from '../components/battleFx';
@@ -43,9 +44,11 @@ import type { DefenseMapHandle, MapBox, MapSel } from '../components/DefenseMap'
 import { FAC_ICON, GUARD_ICON } from '../components/defenseIcons';
 import { SettingsSheet } from '../components/Hud';
 import { Icon } from '../components/Icons';
+import { ItemArt } from '../components/ItemArt';
+import { t } from '../i18n/locale';
 import { RewardList } from '../components/RewardList';
 import { PackUnlockLine } from './Shop';
-import { FIELD_EFFECT, FieldPick, FieldPicks, FieldXP } from './DefenseGrowth';
+import { fieldEffect, FieldPick, FieldPicks, FieldXP } from './DefenseGrowth';
 import { setTab } from '../session';
 import type { IconName } from '../components/Icons';
 import { backToSurvive } from '../defenseStore';
@@ -153,33 +156,31 @@ function DefenseRun() {
   const [banner, setBanner] = useState<{ key: number; text: string; boss: string | null } | null>(null);
   const [trustHit, setTrustHit] = useState(0);
   const [gain, setGain] = useState<{ key: number; n: number } | null>(null);
-  const [fieldGain, setFieldGain] = useState<{ seq: number; id: CombatUpgradeId } | null>(null);
+  const [fieldGain, setFieldGain] = useState<{ seq: number; id: CombatUpgradeId; index: number } | null>(null);
   const [camTick, setCamTick] = useState(0);
   const [showEnd, setShowEnd] = useState(false);
   const [freshOff, setFreshOff] = useState<EnemyId[]>([]);
-  const [step, setStep] = useState<'build' | 'move' | 'wave' | 'skill' | 'done'>(() => isDefenseTutorial(w) ? 'build' : 'done');
+  const [step, setStep] = useState<'build' | 'move' | 'wave' | 'actions' | 'done'>(() => isDefenseTutorial(w) ? 'build' : 'done');
+  const [triedSkill, setTriedSkill] = useState(false);
   const toastId = useRef(0);
   const jamAt = useRef(-1e9);
   /** 이 판에서 방어막이 막은 적이 있는가 (처음 한 번만 알린다) */
   const domeSeen = useRef(false);
 
-  // 첫 웨이브는 시설과 수호자를 살펴보고 직접 부른다.
+  const triedCard = w.cards.some(c => c.used > 0);
+  const hasHand = v.cards.some(c => c.active);
+  const coachingActions = step === 'actions' && w.enemies.some(e => !e.dead);
+  const practiceSkill = coachingActions && !triedSkill && v.guardians.find(g => g.ready);
+  const practiceCard = coachingActions && !practiceSkill && !triedCard && v.cards.find(c => c.active && c.ready);
   useEffect(() => {
-    setHold(HOLD_COACH, step === 'build' || step === 'move' || step === 'wave');
-  }, [step]);
+    if (step === 'actions' && triedSkill && (triedCard || !hasHand)) setStep('done');
+  }, [step, triedSkill, triedCard, hasHand]);
+  // 연습할 버튼을 실제로 쓸 수 있는 순간에만 시간을 멈춘다.
+  const holdForPractice = step === 'build' || step === 'move' || step === 'wave' || !!practiceSkill || !!practiceCard;
+  useEffect(() => {
+    setHold(HOLD_COACH, holdForPractice);
+  }, [holdForPractice]);
   useEffect(() => () => setHold(HOLD_COACH, false), []);
-  // 셋째 단계(수호자 기술)는 기술을 쓸 수 있게 된 뒤에 띄운다: 웨이브가 막 시작하면 곁에 위협이 없어 눌러도 막힌다.
-  // 한 번 띄우면 9초 뒤 닫고, 30초가 지나도 쓸 수 있게 되지 않으면 띄우지 않고 넘어간다 (새 위협 안내가 기다리지 않게)
-  const [skillCue, setSkillCue] = useState(false);
-  const skillReady = v.guardians.some((g) => g.ready);
-  useEffect(() => {
-    if (step === 'skill' && skillReady) setSkillCue(true);
-  }, [step, skillReady]);
-  useEffect(() => {
-    if (step !== 'skill') return;
-    const id = setTimeout(() => setStep('done'), skillCue ? 9000 : 30000);
-    return () => clearTimeout(id);
-  }, [step, skillCue]);
 
   // ───── 알림 ─────
   const toast = (text: string, tone: Toast['tone']): void => {
@@ -231,14 +232,14 @@ function DefenseRun() {
             let boss: string | null = null;
             if (e.boss) for (const [kind] of level.waves[e.wave - 1]?.g ?? []) if (ENEMIES[kind].boss) boss = ENEMY_NAME[kind];
             setBanner({ key: e.seq, text: waveLabel(e.wave, total), boss });
-            setStep((s) => s === 'wave' || s === 'move' ? 'skill' : s === 'build' ? 'done' : s);
+            setStep((s) => s === 'wave' || s === 'move' || s === 'build' ? 'actions' : s);
             return;
           }
           case 'build':
-            setStep((s) => s === 'build' ? (level.family === 'mixed' ? 'move' : 'wave') : s);
+            setStep((s) => s === 'build' ? 'move' : s);
             return;
           case 'skill':
-            setStep((s) => s === 'skill' ? 'done' : s);
+            setTriedSkill(true);
             break;
           case 'leak': {
             setTrustHit((k) => k + 1);
@@ -271,7 +272,7 @@ function DefenseRun() {
             break;
           }
           case 'combatUpgrade':
-            setFieldGain({ seq: e.seq, id: e.upgrade });
+            setFieldGain({ seq: e.seq, id: e.upgrade, index: e.level - 2 });
             return;
           case 'combatOffer':
           case 'pick':
@@ -327,6 +328,7 @@ function DefenseRun() {
       }
       if (ww.ended || combatPaused(ww)) return;
       if (e.key === ' ' || e.code === 'Space') {
+        if (t?.closest('button, summary')) return;
         e.preventDefault();
         setPaused(!D.paused);
       } else if (e.key === '1' || e.key === '2' || e.key === '3') setSpeed(Number(e.key) as 1 | 2 | 3);
@@ -426,7 +428,7 @@ function DefenseRun() {
   // 다음 웨이브의 새 위협 (길잡이가 떠 있거나, 수호자를 옮기거나, 자리 메뉴가 열려 있으면 미룬다.
   // 메뉴를 닫으면 fresh 가 다시 잡혀 아래 useLayoutEffect 가 자리를 새로 찾는다)
   let fresh: EnemyId | null = null;
-  if (live && h.nextIn > 0 && v.fc && step === 'done' && moving === null && menu === null) {
+  if (live && h.nextIn > 0 && v.fc && (step === 'done' || (step === 'actions' && !holdForPractice)) && moving === null && menu === null) {
     const earlier = new Set<EnemyId>();
     for (let i = 0; i < h.wave; i++) for (const [kind] of level.waves[i].g) earlier.add(kind);
     fresh = v.fc.groups.map((g) => g.kind).find((k) => level.fresh.includes(k) && !earlier.has(k) && !freshOff.includes(k)) ?? null;
@@ -467,6 +469,7 @@ function DefenseRun() {
   const trustPct = Math.max(0, Math.min(1, h.trust / h.trustMax));
   const nextFrac = h.nextIn > 0 && h.countFrom > 0 ? Math.max(0, Math.min(1, h.nextIn / h.countFrom)) : 0;
   const ringC = 2 * Math.PI * 29;
+  const confirmation = fieldGain && fieldEffect(w, fieldGain.id, fieldGain.index);
 
   return (
     <div className={`def f-${fam}${level.boss ? ' has-boss' : ''}`} data-field-gain={fieldGain?.id} ref={root}>
@@ -533,8 +536,8 @@ function DefenseRun() {
 
       {/* 알림 */}
       <div className="def-toasts" aria-live="polite" ref={toastEl}>
-        {fieldGain && <div className="def-field-confirm" key={fieldGain.seq}>
-          <Icon name="upgrade" size={14} /><span>{FIELD_EFFECT[fieldGain.id][0]}</span><b>{FIELD_EFFECT[fieldGain.id][1]}</b>
+        {fieldGain && confirmation && <div className="def-field-confirm" key={fieldGain.seq}>
+          <Icon name="upgrade" size={14} /><span>{confirmation[0]}</span><b>{confirmation[1]}</b>
         </div>}
         {toasts.map((t) => (
           <div key={t.id} className={`def-toast ${t.tone}`}>
@@ -576,6 +579,7 @@ function DefenseRun() {
         >
           {opt.build.map((b, k) => {
             const on = armed === b.kind;
+            const model = facilityModel(w.cfg.bonus, b.kind);
             return (
               <button
                 key={b.kind}
@@ -583,7 +587,7 @@ function DefenseRun() {
                 className={`def-opt o${k}${b.ok ? '' : ' off'}${on ? ' armed' : ''}${step === 'build' && b.kind === lesson.facility ? ' coach-choice' : ''}`}
                 aria-disabled={!b.ok}
                 aria-label={`${b.name} (${b.role}) ${HUD_TEXT.budget} ${b.cost}${on && b.ok ? `. ${AGAIN_TEXT.build}` : ''}`}
-                title={FACILITY_DESC[b.kind]}
+                title={b.desc}
                 data-sfx="none"
                 onPointerEnter={(e) => e.pointerType === 'mouse' && setLook(b.kind)}
                 onPointerLeave={(e) => e.pointerType === 'mouse' && setLook((l) => (l === b.kind && armed !== b.kind ? null : l))}
@@ -602,7 +606,7 @@ function DefenseRun() {
                 }}
               >
                 <span className={'def-opt-ic' + (on && b.ok ? ' confirm' : '')}>
-                  {on && b.ok ? <><Icon name="check" size={16} /><small>눌러 건설</small></> : <Icon name={FAC_ICON[b.kind]} size={24} />}
+                  {on && b.ok ? <><Icon name="check" size={16} /><small>눌러 건설</small></> : model ? <ItemArt id={model} size={36} /> : <Icon name={FAC_ICON[b.kind]} size={24} />}
                 </span>
                 <span className="def-opt-name">{b.name}</span>
                 <span className="def-opt-cost">
@@ -621,6 +625,7 @@ function DefenseRun() {
           H={H}
           ring={map.current?.rangeBox(menu.ri, menu.si, Math.max(opt.facility.range, opt.upgrade?.range ?? 0)) ?? null}
           kind={opt.facility.kind}
+          model={facilityModel(w.cfg.bonus, opt.facility.kind)}
           name={opt.facility.name}
           level={opt.facility.level}
           line={opt.facility.line}
@@ -656,7 +661,7 @@ function DefenseRun() {
             return (
               <div key={g.id} className={`def-guard${g.ready ? ' ready' : ''}${g.away > 0 ? ' away' : ''}${moving === gi ? ' moving' : ''}`}>
                 <button
-                  className="def-portrait"
+                  className={`def-portrait${practiceSkill && practiceSkill.id === g.id ? ' coach-action' : ''}`}
                   style={{ '--cd': g.away > 0 ? 1 : frac } as CSSProperties}
                   aria-disabled={!g.ready}
                   aria-label={`${g.name} · ${g.skill}. ${g.skillDesc}`}
@@ -704,7 +709,7 @@ function DefenseRun() {
             {activeCards.map((c) => (
               <button
                 key={c.id}
-                className={`def-card k-${c.kind}${c.ready ? ' ready' : ''}`}
+                className={`def-card k-${c.kind}${c.ready ? ' ready' : ''}${practiceCard && practiceCard.id === c.id ? ' coach-action' : ''}`}
                 style={{ '--cd': c.cdMax > 0 ? c.cd / c.cdMax : 0 } as CSSProperties}
                 aria-disabled={!c.ready}
                 aria-label={`${c.name}. ${c.desc}`}
@@ -759,15 +764,16 @@ function DefenseRun() {
       {freshCard}
 
       {/* 직접 따라하기를 연 판에서만 해당 레벨의 길잡이를 띄운다. */}
-      {step !== 'done' && (step !== 'skill' || skillCue) && moving === null && !menu && !D.verdict && !pickOpen && !pauseOpen && (
+      {step !== 'done' && (step !== 'actions' || practiceSkill || practiceCard) && moving === null && !menu && !D.verdict && !pickOpen && !pauseOpen && (
         <Coach
           key={step}
           step={step === 'build' ? 0 : step === 'wave' ? 1 : 2}
           text={step === 'build' ? lesson.buildCue : step === 'wave' && level.family === 'mixed' && v.fc
             ? forecastCue(v.fc) + (lesson.facility === 'detect' ? ' 대응팀도 지은 뒤 시작을 눌러요.' : ' 준비되면 시작을 눌러요.')
             : step === 'wave' ? lesson.waveCue
-            : step === 'move' ? `이번 판은 ${josa(lesson.mix, '이/가')} 겹쳐요. 수호자 아래 이동 버튼을 눌러 맡길 권역을 골라요.`
-            : '불이 켜진 수호자를 누르면 기술을 써요.'}
+            : step === 'move' ? (level.family === 'mixed' ? `이번 판은 ${josa(lesson.mix, '이/가')} 겹쳐요. ` : '') + '수호자 밑의 화살표를 누르고, 적이 지나갈 권역을 찍으세요.'
+            : practiceSkill ? t(`‘${practiceSkill.skill}’ 아이콘을 눌러 보세요.`) + ' ' + t(practiceSkill.skillDesc)
+            : practiceCard ? t(`‘${practiceCard.name}’ 카드를 눌러 보세요.`) + ' ' + t(practiceCard.desc) : ''}
           anchors={step === 'build' ? coachSites(w.cfg.level, map.current) : []}
           box={root}
           map={map}
@@ -779,7 +785,7 @@ function DefenseRun() {
 
       {/* 규범 고르기 */}
       {pickOpen && (w.combat.offer
-        ? <FieldPick level={w.combat.level + 1} offer={w.combat.offer} practice={isDefenseTutorial(w)} onPick={(id) => act(chooseCombatUpgrade(w, id))} />
+        ? <FieldPick level={w.combat.level + 1} world={w} offer={w.combat.offer} practice={isDefenseTutorial(w)} onPick={(id) => act(chooseCombatUpgrade(w, id))} />
         : <NormPick onPick={(id) => act(chooseNorm(w, id))} />)}
 
       {/* 멈춤 */}
@@ -1005,6 +1011,7 @@ function FacilityCard(p: {
   /** 사거리 원을 감싸는 네모 (강화하면 넓어질 원까지). 카드가 이것을 되도록 가리지 않는다 */
   ring: MapBox | null;
   kind: FacilityId;
+  model: FacilityModelId | null;
   name: string;
   level: 1 | 2 | 3;
   line: string;
@@ -1067,12 +1074,12 @@ function FacilityCard(p: {
     const at = best ?? { l: clamp(p.x + gap + cw <= p.W - 8 ? p.x + gap : p.x - gap - cw, 8, p.W - cw - 8), t: sideT };
     el.style.left = `${Math.round(at.l)}px`;
     el.style.top = `${Math.round(at.t)}px`;
-  }, [p.x, p.y, p.W, p.H, p.level, maxed, R?.x, R?.y, R?.w, R?.h]);
+  }, [p.x, p.y, p.W, p.H, p.level, p.model, maxed, R?.x, R?.y, R?.w, R?.h]);
   return (
     <section className="def-fac" ref={ref} role="dialog" aria-label={p.name} onPointerDown={(e) => p.onTapType(e.pointerType)}>
       <header>
         <span className="def-fac-ic">
-          <Icon name={FAC_ICON[p.kind]} size={20} />
+            {p.model ? <ItemArt id={p.model} size={34} /> : <Icon name={FAC_ICON[p.kind]} size={20} />}
         </span>
         <span className="def-fac-title">
           <b>{p.name}</b>
@@ -1085,6 +1092,7 @@ function FacilityCard(p: {
           <Icon name="close" size={16} />
         </button>
       </header>
+      {p.model && <p className="def-fac-tactic">{FACILITY_MODELS[p.model].detail}</p>}
       <p className="def-fac-line">{p.line}</p>
       {p.up ? (
         <button
@@ -1202,7 +1210,16 @@ function PauseSheet() {
               </button>
             </div>
           )}
-          <FieldPicks picked={w.combat.picked} />
+            <details className="def-controls-help">
+              <summary>하단 버튼 사용법</summary>
+              <ul className="def-list">
+                <li><Icon name="move" size={19} /><span><b>수호자 이동</b><small>화살표를 누른 뒤 지킬 권역을 찍으세요.</small></span></li>
+                {v.guardians.map(g => <li key={g.id}><Icon name={GUARD_ICON[g.id]} size={19}/><span><b>{g.skill}</b><small>{g.skillDesc}</small></span></li>)}
+                {v.leader && <li><Icon name="flag" size={19}/><span><b>{v.leader.name}</b><small>{v.leader.desc}</small></span></li>}
+                {v.cards.filter(c => c.active).map(c => <li key={c.id}><Icon name={CARD_ICON[c.kind]} size={19}/><span><b>{c.name}</b><small>{c.desc}</small></span></li>)}
+              </ul>
+            </details>
+            <FieldPicks world={w} />
           {passive.length > 0 && (
             <>
               <h3 className="sheet-sub">{HUD_TEXT.cards}</h3>
@@ -1332,6 +1349,10 @@ function ResultPanel({ v, lost, rec, rewards }: { v: DefVerdict; lost: number | 
             <PackUnlockLine rewards={rewards} />
           </div>
         )}
+        {D.world && D.world.combat.picked.length > 0 && <details className="def-controls-help">
+          <summary>이번 전투에서 고른 강화</summary>
+          <FieldPicks world={D.world} heading={false} />
+        </details>}
         <div className="def-result-btns">
           {next && (
             <button className="btn primary big" onClick={nextDefense}>

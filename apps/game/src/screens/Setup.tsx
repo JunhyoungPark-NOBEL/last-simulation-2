@@ -78,10 +78,18 @@ function LobbyHeader({ page, tab, settings }: { page: LobbyPage; tab: Tab; setti
 
 export function Setup() {
   const [settings, setSettings] = useState(false);
+  const [showHomeUnderEntry, setShowHomeUnderEntry] = useState(false);
   const [equipment, setEquipment] = useState({ key: 0, collection: false });
   const { lobbyPage: page, tab } = S;
-  const hub = page === 'home' || page === 'utility';
+  const hub = page === 'home' || page === 'utility' || page === 'entry';
   const active = tab === 'armory' || tab === 'supply' || tab === 'shop' ? tab : 'home';
+  useEffect(() => {
+    if (page !== 'entry') return;
+    // Prepare the visible home pane while the title idles. The shop and bag
+    // mount after the transition, so they cannot stall the first broken row.
+    const timer = window.setTimeout(() => setShowHomeUnderEntry(true), 250);
+    return () => window.clearTimeout(timer);
+  }, [page]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('[role="dialog"], .scrim')) return;
@@ -93,16 +101,18 @@ export function Setup() {
 
   const showSettings = () => setSettings(true);
   const sheet = settings && <SettingsSheet onClose={() => setSettings(false)}/>;
-  if (page === 'entry') return <><Entry settings={showSettings}/>{sheet}</>;
   function openEquipment(collection: boolean) {
     setEquipment(prev => ({ key: prev.key + 1, collection }));
     openHub('armory');
   }
-  return <div className={'home lobby-shell' + (hub ? ' with-hub-nav' : ' tab-' + tab + ' page-' + page)}>
-    {hub ? <HubPager active={active} navigate={openHub}>{place => <>
+  return <>
+    {page === 'entry' && <Entry settings={showSettings} prepareHome={() => setShowHomeUnderEntry(true)} />}
+    {(page !== 'entry' || showHomeUnderEntry) && <div ref={el => { if (el) el.inert = page === 'entry'; }}
+      className={'home lobby-shell' + (hub ? ' with-hub-nav' : ' tab-' + tab + ' page-' + page)}>
+    {hub ? <HubPager active={active} navigate={openHub}>{place => page === 'entry' && place !== 'home' ? null : <>
       <LobbyHeader page={place === 'home' ? 'home' : 'utility'} tab={place === 'home' ? S.mode : place} settings={showSettings}/>
       <main className="home-main">
-        {place === 'home' ? <LobbyHome equipment={openEquipment}/> : place === 'armory' ? <Armory key={equipment.key} showCollection={equipment.collection}/> :
+        {place === 'home' ? <LobbyHome equipment={openEquipment} still={page === 'entry'}/> : place === 'armory' ? <Armory key={equipment.key} showCollection={equipment.collection}/> :
           place === 'supply' ? <SupplyPage/> : <Market/>}
       </main>
     </>}</HubPager> : <>
@@ -111,8 +121,9 @@ export function Setup() {
         {page === 'categories' ? <LobbyCategories/> : tab === 'destroy' ? <DestroyTab/> : <SurviveTab/>}
       </main>
     </>}
+    </div>}
     {sheet}
-  </div>;
+  </>;
 }
 
 /* ───────── 멸망 설계: 고른 시나리오의 스테이지 ───────── */

@@ -20,6 +20,7 @@ export {
   ICONS,
   GEAR,
   GEAR_DEF,
+  gearKind,
   GEAR_IDS,
   SCIENTISTS,
   SCIENTIST,

@@ -1,3 +1,4 @@
+import { FACILITY_MODELS } from '@lr/defense';
 import type {
   BoxDef,
   BoxId,
@@ -39,9 +40,9 @@ export const MAX_GRADE: GradeIndex = 5;
 // ───────── 장비 칸 ─────────
 
 export const SLOTS: SlotDef[] = [
-  { id: 'detect', name: '탐지', main: '감시소 효과', minus: false, k: 1, icon: 'sensor', role: '감시소 범위 안의 위협이 피해를 더 받습니다.' },
-  { id: 'block', name: '차단', main: '검문소 효과', minus: false, k: 1, icon: 'shield', role: '검문소가 위협을 더 오래 붙잡습니다.' },
-  { id: 'respond', name: '대응', main: '대응팀 효과', minus: false, k: 1, icon: 'medkit', role: '대응팀의 공격이 세집니다.' },
+  { id: 'detect', name: '감시소', main: '감시소 효과', minus: false, k: 1, icon: 'sensor', role: '감시소 범위 안의 위협이 피해를 더 받습니다.' },
+  { id: 'block', name: '검문소', main: '검문소 효과', minus: false, k: 1, icon: 'shield', role: '검문소가 위협을 더 오래 붙잡습니다.' },
+  { id: 'respond', name: '대응팀', main: '대응팀 효과', minus: false, k: 1, icon: 'medkit', role: '대응팀의 공격이 세집니다.' },
   { id: 'recover', name: '회복', main: '복구 센터 효과', minus: false, k: 1, icon: 'shelter', role: '복구 센터가 예산과 신뢰를 더 보탭니다.' },
   { id: 'comm', name: '통신', main: '신뢰 손실', minus: true, k: 0.4, icon: 'radio', role: '위협을 놓쳤을 때 잃는 신뢰가 줄어듭니다.' },
   { id: 'command', name: '지휘', main: '예산 수입', minus: false, k: 0.4, icon: 'command', role: '판 중에 들어오는 예산이 늘어납니다.' },
@@ -84,9 +85,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'diagKit',
     slot: 'detect',
-    name: '휴대용 현장 센서',
+    name: FACILITY_MODELS.diagKit.name,
     icon: 'scope',
-    blurb: '현장에 들고 나가면 감시소에서 놓친 이상 신호도 확인할 수 있습니다.',
+    blurb: FACILITY_MODELS.diagKit.detail,
     effects: [
       { unlock: 3, mod: { k: 'range', fam: 'detect', v: 0.08 } },
       { unlock: 4, mod: { k: 'vs', trait: 'camo', v: 0.12 } },
@@ -96,9 +97,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'sewageKit',
     slot: 'detect',
-    name: '수질 검사 키트',
+    name: FACILITY_MODELS.sewageKit.name,
     icon: 'lab',
-    blurb: '대피소 식수를 점검해 겉으로 드러나지 않은 오염을 찾아냅니다.',
+    blurb: FACILITY_MODELS.sewageKit.detail,
     effects: [
       { unlock: 3, mod: { k: 'vs', trait: 'camo', v: 0.1 } },
       { unlock: 4, mod: { k: 'leak', v: 0.04 } },
@@ -108,9 +109,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'thermalCam',
     slot: 'detect',
-    name: '열화상 카메라',
+    name: FACILITY_MODELS.thermalCam.name,
     icon: 'sensor',
-    blurb: '연기나 어둠 속에서도 열을 감지해 구조가 필요한 곳을 찾습니다.',
+    blurb: FACILITY_MODELS.thermalCam.detail,
     effects: [
       { unlock: 3, mod: { k: 'vs', trait: 'regen', v: 0.1 } },
       { unlock: 4, mod: { k: 'power', fam: 'respond', v: 0.05 } },
@@ -120,9 +121,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'drone',
     slot: 'detect',
-    name: '관측 드론',
+    name: FACILITY_MODELS.drone.name,
     icon: 'satellite',
-    blurb: '사람이 가기 어려운 곳을 위에서 살핍니다.',
+    blurb: FACILITY_MODELS.drone.detail,
     effects: [
       { unlock: 3, mod: { k: 'range', fam: 'detect', v: 0.1 } },
       { unlock: 4, mod: { k: 'vs', trait: 'big', v: 0.12 } },
@@ -133,9 +134,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'suit',
     slot: 'block',
-    name: '구조대 보호복',
+    name: FACILITY_MODELS.suit.name,
     icon: 'shield',
-    blurb: '날리는 먼지와 잔해로부터 대원을 보호해 검문소가 계속 운영되도록 합니다.',
+    blurb: FACILITY_MODELS.suit.detail,
     effects: [
       { unlock: 3, mod: { k: 'leak', v: 0.03 } },
       { unlock: 4, mod: { k: 'power', fam: 'recover', v: 0.05 } },
@@ -145,9 +146,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'gate',
     slot: 'block',
-    name: '출입 통제 게이트',
+    name: FACILITY_MODELS.gate.name,
     icon: 'gate',
-    blurb: '드나드는 사람과 물자를 한곳에서 확인합니다.',
+    blurb: FACILITY_MODELS.gate.detail,
     effects: [
       { unlock: 3, mod: { k: 'range', fam: 'block', v: 0.08 } },
       { unlock: 4, mod: { k: 'vs', trait: 'gate', v: 0.12 } },
@@ -157,9 +158,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'netSwitch',
     slot: 'block',
-    name: '망 분리 스위치',
+    name: FACILITY_MODELS.netSwitch.name,
     icon: 'network',
-    blurb: '중요한 전산망을 바깥 인터넷과 떼어 놓습니다.',
+    blurb: FACILITY_MODELS.netSwitch.detail,
     effects: [
       { unlock: 3, mod: { k: 'vs', trait: 'jam', v: 0.12 } },
       { unlock: 4, mod: { k: 'dependency', v: 0.08 } },
@@ -169,9 +170,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'airFilter',
     slot: 'block',
-    name: '공기 정화 필터',
+    name: FACILITY_MODELS.airFilter.name,
     icon: 'filter',
-    blurb: '대피소로 들어오는 공기에서 먼지와 연기를 걸러냅니다.',
+    blurb: FACILITY_MODELS.airFilter.detail,
     effects: [
       { unlock: 3, mod: { k: 'vs', trait: 'split', v: 0.1 } },
       { unlock: 4, mod: { k: 'range', fam: 'block', v: 0.1 } },
@@ -182,9 +183,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'firstAid',
     slot: 'respond',
-    name: '구급 가방',
+    name: FACILITY_MODELS.firstAid.name,
     icon: 'medkit',
-    blurb: '응급 처치에 필요한 물품이 다 들어 있습니다.',
+    blurb: FACILITY_MODELS.firstAid.detail,
     effects: [
       { unlock: 3, mod: { k: 'range', fam: 'respond', v: 0.08 } },
       { unlock: 4, mod: { k: 'leak', v: 0.04 } },
@@ -194,9 +195,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'vaccine',
     slot: 'respond',
-    name: '응급 의약품',
+    name: FACILITY_MODELS.vaccine.name,
     icon: 'vial',
-    blurb: '현장에 약품을 미리 배치해 대응팀이 부상자를 바로 돌볼 수 있습니다.',
+    blurb: FACILITY_MODELS.vaccine.detail,
     effects: [
       { unlock: 3, mod: { k: 'vs', trait: 'regen', v: 0.12 } },
       { unlock: 4, mod: { k: 'budget0', v: 25 } },
@@ -206,9 +207,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'sequencer',
     slot: 'respond',
-    name: '신호 분석기',
+    name: FACILITY_MODELS.sequencer.name,
     icon: 'sensor',
-    blurb: '여러 감시소에서 온 신호를 나란히 띄워 어느 길에 도움이 필요한지 짚어 줍니다.',
+    blurb: FACILITY_MODELS.sequencer.detail,
     effects: [
       { unlock: 3, mod: { k: 'vs', trait: 'split', v: 0.12 } },
       { unlock: 4, mod: { k: 'power', fam: 'detect', v: 0.05 } },
@@ -218,9 +219,9 @@ export const GEAR: GearDef[] = [
   {
     id: 'ambulance',
     slot: 'respond',
-    name: '구급차',
+    name: FACILITY_MODELS.ambulance.name,
     icon: 'medkit',
-    blurb: '다친 사람을 가까운 병원으로 옮깁니다.',
+    blurb: FACILITY_MODELS.ambulance.detail,
     effects: [
       { unlock: 3, mod: { k: 'vs', trait: 'big', v: 0.1 } },
       { unlock: 4, mod: { k: 'power', fam: 'recover', v: 0.1 } },
@@ -377,6 +378,12 @@ export const GEAR: GearDef[] = [
 ];
 export const GEAR_DEF: Record<string, GearDef> = Object.fromEntries(GEAR.map((g) => [g.id, g]));
 export const GEAR_IDS: string[] = GEAR.map((g) => g.id);
+
+export function gearKind(slot: SlotId): string {
+  return slot === 'detect' || slot === 'block' || slot === 'respond'
+    ? SLOT[slot].name
+    : `지원 장비 · ${SLOT[slot].name}`;
+}
 
 // ───────── 과학자 8명 (= 방어선의 수호자) ─────────
 
@@ -623,7 +630,7 @@ export const CURRENCIES: CurrencyDef[] = [
   { id: 'funds', name: '연구비', short: '연구비', desc: '살아남기의 승리와 참가 보상으로 받습니다. 장비·과학자·지도자의 레벨을 올릴 때 씁니다.', icon: 'coin', wallet: true },
   { id: 'plans', name: '설계도', short: '설계도', desc: '살아남기에서 받습니다. 장비 레벨을 올릴 때 연구비와 함께 듭니다.', icon: 'blueprint', wallet: true },
   { id: 'notes', name: '연구 노트', short: '노트', desc: '멸망 설계에서 받습니다. 과학자 레벨을 올릴 때 연구비와 함께 씁니다.', icon: 'book', wallet: true },
-  { id: 'ticket', name: '보급권', short: '보급권', desc: '한 장으로 장비 보급이나 인재 영입을 한 번 엽니다.', icon: 'ticket', wallet: true },
+  { id: 'ticket', name: '보급권', short: '보급권', desc: '한 장으로 시설·장비 보급이나 인재 영입을 한 번 엽니다.', icon: 'ticket', wallet: true },
   { id: 'special', name: '특별 보급권', short: '특별 보급권', desc: '특별 보급을 한 번 엽니다. 보스 첫 승리, 장 별 상자, 어려움 보상, 각성·요새 S′, 취약점 18장과 장비·인물 수집으로 얻어요.', icon: 'ticket', wallet: true },
   { id: 'premium', name: '기금', short: '기금', desc: '스테이지 첫 클리어 보상이나 상점에서 받습니다. 보급 상자를 열거나 강화 재료를 살 때 씁니다.', icon: 'token', wallet: false },
   { id: 'shard', name: '조각', short: '조각', desc: '같은 인물이 또 나오면 조각이 됩니다. 모아서 영입하거나 별을 올립니다.', icon: 'shard', wallet: false },
@@ -648,8 +655,8 @@ export const PPM = 1_000_000;
 export const BOXES: BoxDef[] = [
   {
     id: 'gear',
-    name: '장비 보급',
-    blurb: '살아남기에서 쓸 장비가 나옵니다.',
+    name: '시설·장비 보급',
+    blurb: '살아남기에 배치할 시설과 지원 장비가 나옵니다.',
     cost1: { currency: 'ticket', amount: 1 },
     cost10: { currency: 'ticket', amount: 10 },
     alt1: { currency: 'premium', amount: 100 },
@@ -692,7 +699,7 @@ export const BOXES: BoxDef[] = [
   {
     id: 'special',
     name: '특별 보급',
-    blurb: '희귀 이상만 나옵니다. 장비와 인물이 함께 들어 있습니다.',
+    blurb: '희귀 이상 시설과 지원 장비, 인물이 나옵니다.',
     cost1: { currency: 'special', amount: 1 },
     cost10: { currency: 'special', amount: 10 },
     alt1: { currency: 'premium', amount: 300 },

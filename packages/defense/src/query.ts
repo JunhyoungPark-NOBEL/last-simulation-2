@@ -15,6 +15,7 @@ import {
 import type { RegionRef } from './commands';
 import { CARDS, ENEMIES, FACILITIES, FACILITY_IDS, GUARDIAN_DEFS, GUARDIAN_FX, NORM_FX, TICK, TRAIT_BIT, TUNE, traitList } from './data';
 import { LEADER } from './leaders';
+import { FACILITY_MODELS, facilityModel, modelLevel } from './facilityModels';
 import { CHAPTERS, LEVEL } from './levels';
 import { MAP_REGIONS, cosDeg, dot, latLonOf, levelGeo, slerpInto } from './map';
 import type { Vec } from './map';
@@ -65,6 +66,7 @@ import type {
   DefEnd,
   DefWorld,
   EnemyId,
+  FacLevel,
   FacilityId,
   GuardianId,
   LeaderEffectId,
@@ -181,11 +183,10 @@ interface FacilityK extends IncomeK {
 const FAC_NONE: FacilityK = { power: 1, rate: 1, income: 1, trust: 1 };
 
 /** 시설 한 단계의 한 줄 (그 단계에서 무엇이 되는지, 수치는 sim 의 계산 그대로) */
-function facilityLine(kind: FacilityId, level: 1 | 2 | 3, k: FacilityK): string {
-  const st = FACILITIES[kind].levels[level - 1];
+function facilityLine(kind: FacilityId, st: FacLevel, k: FacilityK): string {
   switch (kind) {
     case 'detect': {
-      const mark = `위협이 받는 피해 +${pct((st.mark ?? 0) * k.power)}`;
+      const mark = `위협이 받는 피해 +${pct((st.mark ?? 0) * k.power + (st.extraMark ?? 0))}`;
       return st.guard ? `${mark}, 주변 시설이 멈추지 않습니다.` : mark;
     }
     case 'block': {
@@ -211,7 +212,14 @@ function facilityK(w: DefWorld, kind: FacilityId, nm: NormMods): FacilityK {
 }
 
 function facilityText(w: DefWorld, kind: FacilityId, level: 1 | 2 | 3, nm: NormMods): string {
-  return withBonus(facilityLevelLine(kind, level), (k: FacilityK) => facilityLine(kind, level, k), facilityK(w, kind, nm), FAC_NONE);
+  const st = modelLevel(w.cfg.bonus, kind, level, kind === 'recover' ? 0 : nm.modelRanks[kind]);
+  if (st !== FACILITIES[kind].levels[level - 1]) return facilityLine(kind, st, facilityK(w, kind, nm));
+  return withBonus(facilityLevelLine(kind, level), (k: FacilityK) => facilityLine(kind, st, k), facilityK(w, kind, nm), FAC_NONE);
+}
+
+function facilityCopy(w: DefWorld, kind: FacilityId) {
+  const id = facilityModel(w.cfg.bonus, kind);
+  return id ? FACILITY_MODELS[id] : { name: FACILITY_NAME[kind], detail: FACILITY_DESC[kind] };
 }
 
 // ───────── 머리 표시 (HUD) ─────────
@@ -351,7 +359,7 @@ export interface SiteView {
  * 정밀 관측 같은 잠깐의 효과는 뺀다. 그래서 지은 뒤 siteViews 가 주는 사거리와 같다 (짓기 · 강화 미리 보기).
  */
 function rangeAt(w: DefWorld, ri: number, si: number, kind: FacilityId, level: 1 | 2 | 3, nm: NormMods): number {
-  const st = FACILITIES[kind].levels[level - 1];
+  const st = modelLevel(w.cfg.bonus, kind, level, kind === 'recover' ? 0 : nm.modelRanks[kind]);
   if (!(st.range > 0)) return 0;
   const at = levelGeo(w.cfg.level).sites[ri]?.[si]?.v;
   let rangeK = 1;
@@ -386,7 +394,7 @@ export function siteViews(w: DefWorld): SiteView[] {
         site: si,
         lat: s.lat,
         lon: s.lon,
-        facility: f ? { kind: f.kind, name: FACILITY_NAME[f.kind], level: f.level, range, stunned: f.stun > 0, kills: f.kills } : null,
+        facility: f ? { kind: f.kind, name: facilityCopy(w, f.kind).name, level: f.level, range, stunned: f.stun > 0, kills: f.kills } : null,
       });
     }),
   );
@@ -431,9 +439,9 @@ export function siteOptions(w: DefWorld, region: RegionRef, site: number): SiteO
         const reason = buildBlock(w, ri, site, kind);
         return {
           kind,
-          name: FACILITY_NAME[kind],
+          name: facilityCopy(w, kind).name,
           role: FACILITY_ROLE[kind],
-          desc: FACILITY_DESC[kind],
+          desc: facilityCopy(w, kind).detail,
           cost: stepCost(w, kind, 1, nm),
           range: rangeAt(w, ri, site, kind, 1, nm),
           ok: reason === null,
@@ -449,7 +457,7 @@ export function siteOptions(w: DefWorld, region: RegionRef, site: number): SiteO
   return {
     ...base,
     build: null,
-    facility: { kind: f.kind, name: FACILITY_NAME[f.kind], level: f.level, line: facilityText(w, f.kind, f.level, nm), range: rangeAt(w, ri, site, f.kind, f.level, nm) },
+    facility: { kind: f.kind, name: facilityCopy(w, f.kind).name, level: f.level, line: facilityText(w, f.kind, f.level, nm), range: rangeAt(w, ri, site, f.kind, f.level, nm) },
     upgrade: next
       ? { level: next, cost: stepCost(w, f.kind, next, nm), line: facilityText(w, f.kind, next, nm), ok: reason === null, reason, range: rangeAt(w, ri, site, f.kind, next, nm) }
       : null,
@@ -470,6 +478,8 @@ export interface EnemyView {
   big: boolean;
   /** 숨어 있다가 드러난 것 (위장 성질이 있는데 보인다) */
   revealed: boolean;
+  tracked: boolean;
+  thermal: boolean;
   visible: boolean;
   sealed: boolean;
   held: boolean;
@@ -508,6 +518,8 @@ export function enemyViews(w: DefWorld, alpha = alphaOf(w), all = false): EnemyV
       boss,
       big: (tr & TRAIT_BIT.big) !== 0,
       revealed: vis && (tr & TRAIT_BIT.camo) !== 0,
+      tracked: (e.tracked ?? 0) > 0,
+      thermal: (tr & TRAIT_BIT.camo) !== 0 && ctx.mark[i] > 0 && facilityModel(w.cfg.bonus, 'detect') === 'thermalCam',
       visible: vis,
       sealed: e.seal > 0,
       held: e.hold > 0,

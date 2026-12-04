@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEVEL, LEVELS, createDefense, forecast } from '@lr/defense';
+import { CARD_FX, LEVEL, LEVELS, createDefense, forecast } from '@lr/defense';
 import { defenseGuidePages, defenseLesson, forecastCue } from './defenseGuide';
 
 describe('살아남기 그림 및 플레이 튜토리얼', () => {
@@ -33,5 +33,15 @@ describe('살아남기 그림 및 플레이 튜토리얼', () => {
       expect(forecastCue(next)).toContain(`‘◆ ×${count}’`);
       expect(forecastCue(null)).toBe('');
     }
+  });
+
+  it('첫 판에 실제로 들고 가는 기술과 카드를 그림 예시로 쓴다', () => {
+    const first = createDefense({ level: 'c1-01', seed: 7 });
+    const pages = defenseGuidePages(LEVEL['c1-01']);
+    const lock = first.cards.find(c => c.id === 'sealOne');
+    expect(lock).toBeDefined();
+    expect(first.guardians.some(g => g.id === 'epi')).toBe(true);
+    expect(pages.find(p => p.picture === 'survive-hand')?.text).toContain(`${CARD_FX.sealTime(lock!.level)}초`);
+    expect(pages.find(p => p.picture === 'survive-skill')?.text).toContain('역학 조사');
   });
 });

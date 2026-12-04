@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { COMBAT_UPGRADES } from '@lr/defense';
-import type { CombatUpgradeId } from '@lr/defense';
+import { FACILITY_MODELS, combatCard, combatModel, modelCardChange } from '@lr/defense';
+import type { CombatUpgradeId, DefWorld, FacilityModels } from '@lr/defense';
 import { ItemArt } from '../components/ItemArt';
 
 // Short card faces and the confirmation share one description of the change.
@@ -13,13 +13,22 @@ export const FIELD_EFFECT = {
   interceptor: ['분열형·소형 봇·드론 대상 피해', '+18%'], heavy: ['대형 위협 대상 피해', '+18%'],
 } satisfies Record<CombatUpgradeId, [string, string]>;
 
+export function fieldEffect(w: DefWorld, id: CombatUpgradeId, index?: number): [string, string] {
+  const model = combatModel(id, w.cfg.bonus.models);
+  if (!model) return FIELD_EFFECT[id];
+  const {stat, gain} = FACILITY_MODELS[model];
+  const change = modelCardChange(w, id, index);
+  if (!change) return [stat, gain];
+  return [change.level ? `Lv.${change.level} · ${stat}` : stat, `${change.before}% → ${change.after}%`];
+}
+
 const EMBLEM = {
   firepower: 'commandCar', checkpoint: 'gate', radar: 'thermalCam', relief: 'generator',
   supplies: 'rations', procurement: 'board', coordination: 'walkie',
   repair: 'tent', insulation: 'netSwitch', interceptor: 'drone', heavy: 'satPhone',
 } satisfies Record<Exclude<CombatUpgradeId, 'recharge'>, string>;
 
-function FieldEmblem({ id, size }: { id: CombatUpgradeId; size: number }) {
+function FieldEmblem({ id, size, models }: { id: CombatUpgradeId; size: number; models?: FacilityModels }) {
   if (id === 'recharge') return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
       <g stroke="#101826" strokeWidth="2.5" strokeLinejoin="round">
@@ -29,7 +38,7 @@ function FieldEmblem({ id, size }: { id: CombatUpgradeId; size: number }) {
       </g>
     </svg>
   );
-  return <ItemArt id={EMBLEM[id]} size={size} />;
+  return <ItemArt id={combatModel(id, models) ?? EMBLEM[id]} size={size} />;
 }
 
 const SETTING = {
@@ -39,7 +48,7 @@ const SETTING = {
   recharge: 'city', repair: 'city',
 } as const;
 
-function FieldIllustration({ id }: { id: CombatUpgradeId }) {
+function FieldIllustration({ id, models }: { id: CombatUpgradeId; models?: FacilityModels }) {
   const scene = SETTING[id];
   return <svg className="def-field-art" viewBox="0 0 172 98" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
     <rect width="172" height="98" fill="var(--sky)" />
@@ -81,7 +90,7 @@ function FieldIllustration({ id }: { id: CombatUpgradeId }) {
       <path d="m87 20 38 4-5 47-38-4Z" fill="#714f38"/><path d="m90 24 31 3-4 39-30-2Z" fill="#f9e9c7"/>
       <path d="m100 21 12 1-1 6-12-1Z" fill="#7b9694"/><path d="m94 37 17 2m-18 6 17 1" stroke="#83918b"/>
       <path d="m94 55 4 4 10-9" fill="none" stroke="#26705c" strokeWidth="3"/>
-    </g> : <g transform={scene === 'road' ? 'translate(42,5)' : 'translate(43,0)'}><FieldEmblem id={id} size={90}/></g>}
+    </g> : <g transform={scene === 'road' ? 'translate(42,5)' : 'translate(43,0)'}><FieldEmblem id={id} size={90} models={models}/></g>}
   </svg>;
 }
 
@@ -97,9 +106,10 @@ export function FieldXP({ level, xp, next }: { level: number; xp: number; next: 
   );
 }
 
-export function FieldPick({ level, offer, practice, onPick }: {
-  level: number; offer: CombatUpgradeId[]; practice: boolean; onPick: (id: CombatUpgradeId) => void;
+export function FieldPick({ level, offer, practice, onPick, world }: {
+  level: number; offer: CombatUpgradeId[]; practice: boolean; onPick: (id: CombatUpgradeId) => void; world: DefWorld;
 }) {
+  const models = world.cfg.bonus.models;
   const dialog = useRef<HTMLDialogElement>(null);
   const [selected, setSelected] = useState<CombatUpgradeId | null>(null);
   const locked = useRef(false);
@@ -126,13 +136,14 @@ export function FieldPick({ level, offer, practice, onPick }: {
         : '하나를 골라 이번 전투를 강화하세요.'}</p>
       <div className="def-field-grid" data-selecting={selected ? 'true' : undefined}>
         {offer.map((id) => {
-          const card = COMBAT_UPGRADES[id];
+          const card = combatCard(id, models);
+          const [effect, amount] = fieldEffect(world, id);
           return (
             <button key={id} className="def-field-choice" data-field={card.facility ?? id} data-sky={SETTING[id]}
               data-selected={selected === id || undefined} data-sfx="none" aria-description={card.detail} onClick={() => select(id)}>
-              <FieldIllustration id={id} />
+              <FieldIllustration id={id} models={models} />
               <span className="def-field-copy"><b>{card.name}</b>
-                <span className="def-field-detail">{FIELD_EFFECT[id][0]}</span><strong>{FIELD_EFFECT[id][1]}</strong>
+                <span className="def-field-detail">{effect}</span><strong>{amount}</strong>
               </span>
             </button>
           );
@@ -142,17 +153,20 @@ export function FieldPick({ level, offer, practice, onPick }: {
   );
 }
 
-export function FieldPicks({ picked }: { picked: CombatUpgradeId[] }) {
+export function FieldPicks({ world, heading = true }: { world: DefWorld; heading?: boolean }) {
+  const picked = world.combat.picked, models = world.cfg.bonus.models;
   if (!picked.length) return null;
   return (
     <>
-      <h3 className="sheet-sub">이번 전투에서 고른 강화</h3>
+      {heading && <h3 className="sheet-sub">이번 전투에서 고른 강화</h3>}
       <ul className="def-list">
-        {picked.map((id, i) => (
-          <li key={i}><FieldEmblem id={id} size={23} />
-            <span><b>{COMBAT_UPGRADES[id].name}</b><small>{COMBAT_UPGRADES[id].detail}</small></span>
-          </li>
-        ))}
+        {picked.map((id, i) => {
+          const card = combatCard(id, models);
+          const [effect, amount] = fieldEffect(world, id, i);
+          return <li key={i}><FieldEmblem id={id} size={23} models={models} />
+            <span><b>{card.name}</b><small><span>{effect}</span> <strong>{amount}</strong></small></span>
+          </li>;
+        })}
       </ul>
     </>
   );

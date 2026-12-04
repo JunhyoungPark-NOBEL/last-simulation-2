@@ -40,7 +40,7 @@ function RankInsignia({ level, max }: { level: number; max: number }) {
   </svg>;
 }
 
-export function LobbyHome({ equipment }: { equipment: (collection: boolean) => void }) {
+export function LobbyHome({ equipment, still = false }: { equipment: (collection: boolean) => void; still?: boolean }) {
   const rank = playerProgress(getMeta());
   const collection = vulnerabilityCollection();
   const stages = families.flatMap(familyStages);
@@ -63,7 +63,7 @@ export function LobbyHome({ equipment }: { equipment: (collection: boolean) => v
     </section>
     <div className="lobby-modes" aria-label="모드 선택">
       {modes.map(m => <button key={m.mode} className={'mode-poster ' + m.mode} onClick={() => openCategories(m.mode)}>
-        <ScenarioArt family={m.family} guard={m.mode === 'survive'} />
+        <ScenarioArt family={m.family} guard={m.mode === 'survive'} still={still} />
         <span className="poster-copy"><b>{m.title}</b><span>{m.progress} <strong>{m.got} / {m.max}</strong></span></span>
         <span className="poster-go" aria-hidden="true"><Icon name="chevron" size={22} /></span>
       </button>)}

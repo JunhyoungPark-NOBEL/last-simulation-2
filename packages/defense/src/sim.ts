@@ -1,5 +1,7 @@
 import { nextFloat, seedState } from '@lr/sim-core';
 import { NO_BONUS } from './bonus';
+import { DEFAULT_FACILITY_MODELS, facilityModel, modelLevel } from './facilityModels';
+import type { ModelRole } from './facilityModels';
 import type { DefenseBonus } from './bonus';
 import { cardOffers, cardSlots, resolveLoadout } from './cards';
 import { combatPaused, drawCombatOffer, newCombat } from './combat';
@@ -166,6 +168,7 @@ export function modsOf(w: DefWorld): LevelMods {
 
 /** 고른 규범을 합친 효과. 대가(수입·건설비·기술 대기)에는 강화의 normCost 가 곱해진다 */
 export interface NormMods {
+  modelRanks: Record<ModelRole, number>;
   income: number;
   cost: number;
   respond: number;
@@ -191,6 +194,7 @@ export interface NormMods {
 export function normMods(w: DefWorld): NormMods {
   const k = Math.max(0, w.cfg.bonus.normCost);
   const m: NormMods = {
+    modelRanks: { respond: 0, detect: 0, block: 0 },
     income: 1,
     cost: 1,
     respond: 1,
@@ -265,9 +269,18 @@ export function normMods(w: DefWorld): NormMods {
   }
   for (const id of w.combat.picked) {
     switch (id) {
-      case 'firepower': m.respond *= 1.10; break;
-      case 'checkpoint': m.hold *= 1.20; break;
-      case 'radar': m.detectRange *= 1.18; break;
+      case 'firepower':
+        m.modelRanks.respond++;
+        if (facilityModel(w.cfg.bonus, 'respond') === 'firstAid') m.respond *= 1.10;
+        break;
+      case 'checkpoint':
+        m.modelRanks.block++;
+        if (facilityModel(w.cfg.bonus, 'block') === 'suit') m.hold *= 1.20;
+        break;
+      case 'radar':
+        m.modelRanks.detect++;
+        if (facilityModel(w.cfg.bonus, 'detect') === 'diagKit') m.detectRange *= 1.18;
+        break;
       case 'relief': m.recoverPay *= 1.25; break;
       case 'procurement': m.cost *= 0.93; break;
       case 'recharge': m.domeCharge *= 1.30; break;
@@ -372,6 +385,12 @@ export function mergeBonus(b: Partial<DefenseBonus> | undefined): DefenseBonus {
     dependency: num(b.dependency, 1),
     cardSlots: num(b.cardSlots, 0),
   };
+  if (b.models) {
+    for (const role of Object.keys(DEFAULT_FACILITY_MODELS) as ModelRole[]) {
+      const model = facilityModel(b, role);
+      if (b.models[role] === model) (out.models ??= {})[role] = model;
+    }
+  }
   for (const k of Object.keys(base.power) as Array<keyof DefenseBonus['power']>) {
     out.power[k] = num(b.power?.[k], 1);
     out.range[k] = num(b.range?.[k], 1);
@@ -648,6 +667,7 @@ function timers(w: DefWorld, dt: number): void {
     if (e.stun > 0) e.stun = Math.max(0, e.stun - dt);
     if (e.seal > 0) e.seal = Math.max(0, e.seal - dt);
     if (e.reveal > 0) e.reveal = Math.max(0, e.reveal - dt);
+    if (e.tracked) e.tracked = Math.max(0, e.tracked - dt);
     if (e.markT > 0) e.markT = Math.max(0, e.markT - dt);
     if (e.boostT > 0) e.boostT = Math.max(0, e.boostT - dt);
   }
@@ -762,7 +782,7 @@ function baseCtx(w: DefWorld, geo: LevelGeo): Ctx {
     for (let si = 0; si < reg.sites.length; si++) {
       const f = reg.sites[si];
       if (!f) continue;
-      const st = facStats(f);
+      const st = modelLevel(b, f.kind, f.level, f.kind === 'recover' ? 0 : nm.modelRanks[f.kind]);
       const v = geo.sites[ri][si].v;
       let rangeK = fxRange;
       let rateK = fxRate;
@@ -821,14 +841,16 @@ function prepare(w: DefWorld, geo: LevelGeo, pooled: boolean): Ctx {
     const tr = traitsOf(e);
     const fam = ENEMIES[e.kind].family;
     let vis =
-      !(tr & TRAIT_BIT.camo) || w.fx.reveal > 0 || e.reveal > 0 || (nm.report && w.reported.includes(e.kind)) || (nm.aiReveal && fam === 'ai');
+      !(tr & TRAIT_BIT.camo) || w.fx.reveal > 0 || e.reveal > 0 || (e.tracked ?? 0) > 0 || (nm.report && w.reported.includes(e.kind)) || (nm.aiReveal && fam === 'ai');
     let mark = 0;
     let keep = 1;
     for (const ref of ctx.fac) {
       if (!ref.ok || dot(ref.v, p) < ref.cosR) continue;
       if (ref.f.kind === 'detect') {
         vis = true;
-        mark = Math.max(mark, (ref.st.mark ?? 0) * ref.power);
+        const modelMark = (ref.st.extraMark ?? 0) + (tr & TRAIT_BIT.camo ? ref.st.camoMark ?? 0 : 0);
+        mark = Math.max(mark, (ref.st.mark ?? 0) * ref.power + modelMark);
+        if (pooled && ref.st.trace && (tr & TRAIT_BIT.camo)) e.tracked = Math.max(e.tracked ?? 0, ref.st.trace);
       } else if (ref.f.kind === 'block' && ref.st.slow) {
         if (!(tr & TRAIT_BIT.gate) || ref.st.catchAll) keep *= 1 - ref.st.slow;
       }
@@ -964,7 +986,7 @@ function tryHold(w: DefWorld, ctx: Ctx, e: Enemy, ri: number): boolean {
       hold = ctx.nm.gateWait;
     } else hold = (ref.st.hold ?? 0) * ref.power * (def.boss ? TUNE.holdBoss : tr & TRAIT_BIT.big ? TUNE.holdBig : 1);
     if (hold <= 0) continue;
-    e.hold = hold;
+    e.hold = hold * (tr & TRAIT_BIT.gate ? ref.st.gateHold ?? 1 : 1);
     e.holdBy = key;
     e.v = 0;
     ctx.held.set(key, held + 1);
@@ -1183,7 +1205,8 @@ function actFacilities(w: DefWorld, ctx: Ctx, dt: number): void {
       const e = w.enemies[i];
       if (e.dead || !ctx.vis[i] || dot(ref.v, ctx.pos[i]) < ref.cosR) continue;
       const rem = remaining(w, e);
-      if (rem < bestRem) {
+      const priority = ref.st.heavyFirst && best >= 0 ? e.maxHp - w.enemies[best].maxHp : 0;
+      if (priority > 0 || (priority === 0 && rem < bestRem)) {
         best = i;
         bestRem = rem;
       }
@@ -1201,6 +1224,20 @@ function actFacilities(w: DefWorld, ctx: Ctx, dt: number): void {
     const { lat, lon } = llOf(at);
     emit(w, { type: 'fire', region: w.regions[ref.ri].id, site: ref.si, uid: e.uid, lat, lon, splash: st.splash ?? 0 });
     hurt(w, e, dmg, ctx.bigK[best], ctx.mark[best], f, ctx.nm);
+    if (st.chain) {
+      let secondary = -1;
+      let nearest = cosDeg(6);
+      for (let i = 0; i < ctx.n; i++) {
+        if (i === best || w.enemies[i].dead || !ctx.vis[i]) continue;
+        const proximity = dot(at, ctx.pos[i]);
+        if (proximity > nearest) { nearest = proximity; secondary = i; }
+      }
+      if (secondary >= 0) {
+        const next = w.enemies[secondary];
+        emit(w, { type: 'fire', region: w.regions[ref.ri].id, site: ref.si, uid: next.uid, ...llOf(ctx.pos[secondary]), from: { lat, lon }, splash: 0 });
+        hurt(w, next, dmg * st.chain, ctx.bigK[secondary], ctx.mark[secondary], f, ctx.nm);
+      }
+    }
     if (st.splash) {
       const cosS = cosDeg(st.splash);
       for (let i = 0; i < ctx.n; i++) {

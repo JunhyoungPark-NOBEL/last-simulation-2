@@ -156,6 +156,12 @@ const down = (x: number, min: number): number => r4(Math.max(min, 1 - Math.max(0
 export function computeBonus(s: MetaState): DefenseBonus {
   const a = collect(s);
   const b = noBonus();
+  // 저장에는 계속 인스턴스 UID를 쓰고, 전투에는 장착한 시설의 종류만 넘긴다.
+  for (const role of ['respond', 'detect', 'block'] as const) {
+    const uid = s.equip[role];
+    const item = uid ? findGear(s, uid) : undefined;
+    if (item && GEAR_DEF[item.def].slot === role) (b.models ??= {})[role] = item.def;
+  }
   for (const f of FACILITY_FAMILIES) {
     b.power[f] = up(a.power[f] + a.powerAll, CAP.power);
     // 복구 센터는 사거리가 없다
