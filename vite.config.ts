@@ -92,6 +92,6 @@ export default defineConfig({
   build: {
     outDir: '../../dist', emptyOutDir: true,
     // 그림 도움말은 설치형·파일 하나짜리 판에서도 인터넷 없이 읽을 수 있어야 한다.
-    assetsInlineLimit: file => /\/(guide|lobby)-pictures\//.test(file.replaceAll('\\', '/')) ? true : undefined,
+    assetsInlineLimit: file => /\/(guide|lobby)-pictures\/|\/audio\/entry-transfer\.mp3$/.test(file.replaceAll('\\', '/')) ? true : undefined,
   },
 });

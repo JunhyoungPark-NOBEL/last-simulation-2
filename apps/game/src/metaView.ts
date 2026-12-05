@@ -287,7 +287,7 @@ const port: MetaPort = {
         code: `NO.${String(i + 1).padStart(2, '0')} · ${b.name}`,
       })),
     ),
-  odds: (boxId) => boxOdds(boxId),
+  odds: (boxId) => cached(`odds:${boxId}`, s => boxOdds(boxId, s.boxes[boxId])),
   sparkPicks: (boxId) =>
     cached(`spark:${boxId}`, (s) =>
       sparkOptions(boxId).map((o) => ({

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { enterLobby } from '../session';
 import { ENTRY_SCAN_MS } from '../entryTiming';
-import { playEntrySound } from '../audio/entrySound';
+import { playEntrySound, prepareEntrySound } from '../audio/entrySound';
 import { Icon } from './Icons';
 import { EntryScan } from './EntryScan';
 import type { GlobeCapture } from './EntryScan';
@@ -13,7 +13,10 @@ export function Entry({ settings, prepareHome }: { settings: () => void; prepare
   const [entering, setEntering] = useState(false);
   const windowRef = useRef<HTMLDivElement>(null);
   const timer = useRef<number>();
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    prepareEntrySound();
+    return () => window.clearTimeout(timer.current);
+  }, []);
 
   function launch() {
     if (timer.current !== undefined) return;

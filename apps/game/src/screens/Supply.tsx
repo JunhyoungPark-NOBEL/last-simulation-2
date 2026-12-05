@@ -421,8 +421,10 @@ function Supply() {
  */
 export function OddsSheet({ odds, onClose, picker }: { odds: BoxOdds; onClose: () => void; picker?: ReactNode }) {
   const [openG, setOpenG] = useState<number | null>(null);
+  const [showBase, setShowBase] = useState(false);
+  const base = odds.nextFloor > 0 && showBase;
   const dialog = useDialogKeys<HTMLDivElement>(onClose);
-  const total = odds.grades.reduce((s, g) => s + g.pct, 0);
+  const total = odds.grades.reduce((s, g) => s + (base ? g.pct : g.nextPct), 0);
   const mixed = odds.grades.some((g) => new Set(g.items.map((it) => it.family)).size > 1);
   const people = odds.grades.some((g) => g.items.some((it) => it.family !== 'gear'));
   return createPortal(
@@ -436,12 +438,18 @@ export function OddsSheet({ odds, onClose, picker }: { odds: BoxOdds; onClose: (
         </div>
         <div className="sheet-body">
           {picker}
+          {odds.nextFloor > 0 && (
+            <div className="shop-odds-nav">
+              <button aria-pressed={!base} onClick={() => setShowBase(false)}>다음 1회</button>
+              <button aria-pressed={base} onClick={() => setShowBase(true)}>기본 확률</button>
+            </div>
+          )}
           <table className="odds-table">
             <thead>
               <tr>
                 <th>등급</th>
-                <th className="num">1회 확률</th>
-                <th className="num">실제 확률</th>
+                <th className="num">{base ? '기본 확률' : '다음 1회'}</th>
+                <th className="num">장기 평균</th>
               </tr>
             </thead>
             <tbody>
@@ -460,7 +468,7 @@ export function OddsSheet({ odds, onClose, picker }: { odds: BoxOdds; onClose: (
                           <Icon name="chevron" size={14} />
                         </span>
                       </td>
-                      <td className="num">{g.text}</td>
+                      <td className="num">{base ? g.text : `${oddsText(g.nextPct)}%`}</td>
                       <td className="num odds-eff">{g.effText}</td>
                     </tr>
                     {openG === g.grade &&
@@ -470,7 +478,7 @@ export function OddsSheet({ odds, onClose, picker }: { odds: BoxOdds; onClose: (
                             {it.name}
                             {mixed && <small> · {FAMILY_WORD[it.family]}</small>}
                           </td>
-                          <td className="num">{it.text}</td>
+                          <td className="num">{base ? it.text : `${oddsText(it.nextPct)}%`}</td>
                           {/* 천장은 등급만 올린다: 등급 안에서 물건이 나오는 비율은 그대로다 */}
                           <td className="num odds-eff">{g.pct > 0 ? `${oddsText((g.effPct * it.pct) / g.pct)}%` : ''}</td>
                         </tr>

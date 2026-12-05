@@ -259,6 +259,36 @@ describe('확률', () => {
   it('장비 보급: 신화는 나오지 않는다 (합성으로만)', () => {
     for (const b of BOXES) expect(b.rows.some((r) => r.grade === 5)).toBe(false);
   });
+
+  it('현재 보급 확률은 다음 추첨과 일치하며 전설·영웅이 동시에 확정되면 전설이 우선한다', () => {
+    for (const box of BOXES) {
+      const epic = box.pity.find(p => p.grade === 3)!.every;
+      const legend = box.pity.find(p => p.grade === 4)!.every;
+      for (const floor of [0, 3, 4] as const) {
+        const state = { ...box0(), epic: floor ? epic - 1 : 0, legend: floor === 4 ? legend - 1 : 0 };
+        const odds = boxOdds(box.id, state);
+        expect(odds.nextFloor).toBe(floor);
+        const grades = odds.grades.filter(g => g.grade >= floor).sort((a, b) => b.grade - a.grade);
+        expect(grades.reduce((sum, g) => sum + g.nextPct, 0)).toBeCloseTo(100, 9);
+        expect(odds.grades.filter(g => g.grade < floor).every(g => g.nextPct === 0)).toBe(true);
+        let boundary = 0;
+        for (const g of grades) {
+          const upper = boundary + g.nextPct / 100;
+          // Probe both sides of the advertised interval using the real single-draw RNG.
+          for (const r of [boundary + 1e-8, upper - 1e-8]) {
+            expect(rollBatch(box, { ...state }, 1, () => r)[0].grade).toBe(g.grade);
+          }
+          expect(g.items.reduce((sum, it) => sum + it.nextPct, 0)).toBeCloseTo(g.nextPct, 9);
+          boundary = upper;
+        }
+      }
+    }
+    const special = boxOdds('special', { ...box0(), legend: 29 }).grades.find(g => g.grade === 4)!;
+    expect(special.pct).toBe(5);
+    expect(special.nextPct).toBe(100);
+    expect(special.items.filter(it => it.family === 'gear').reduce((sum, it) => sum + it.nextPct, 0)).toBeCloseTo(60, 9);
+    expect(special.items.filter(it => it.family !== 'gear').every(it => it.nextPct === 8)).toBe(true);
+  });
 });
 
 // ───────── 천장 ─────────

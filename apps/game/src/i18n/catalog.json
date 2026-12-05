@@ -1,4 +1,9 @@
 {
+  "다음 1회": ["Next draw", "Siguiente", "下一抽", "次の1回"],
+  "기본 확률": ["Base odds", "Prob. base", "基础概率", "基本確率"],
+  "장기 평균": ["Long-run average", "Promedio a largo plazo", "长期平均", "長期平均"],
+  "10회 보급에서 ‘다음 1회’는 첫 번째 뽑기입니다. 그다음 확률은 앞서 나온 등급에 따라 달라집니다.": ["In a set of 10, “Next draw” means the first draw. The odds for later draws depend on which rarities you get.", "En una tanda de 10, «Siguiente» se refiere a la primera apertura. Las probabilidades posteriores dependen de las rarezas obtenidas.", "十连抽时，“下一抽”指第一抽。后续每抽的概率取决于之前抽到的稀有度。", "10回補給の「次の1回」は最初の1回を指します。その後の確率は、それまでに出たレア度によって変わります。"],
+  "장기 평균은 확정 보상을 포함해 여러 번 뽑았을 때의 비율입니다. 표시값은 반올림했습니다.": ["The long-run average includes guaranteed drops over many draws. Figures are rounded.", "El promedio a largo plazo incluye los resultados garantizados tras muchas aperturas. Las cifras están redondeadas.", "长期平均指多次抽取并计入保底后的比例。显示数值已四舍五入。", "長期平均は、確定枠を含めて何度も引いたときの割合です。表示値は四捨五入しています。"],
   "\"멈추면 상대가 앞선다\" → 규제가 늦어지고 이웃으로 잘 번지지 않습니다. 경쟁 진영도 같은 AI를 씁니다": ["\"When you stop, your opponent gets ahead\" → The regulations are late and the neighborhood is not spread.", "\"Cuando te detienes, tu oponente se adelanta\" → Las regulaciones llegan tarde y el vecindario no está extendido.", "\"当你停下来时,你的对手就领先了\" 规则已经迟到,邻居们没有扩散。", "「あなたが止まると、あなたの敵は前進する」 → 規制は遅くなり、近所は広がらない。"],
   "\"우리가 멈추면 상대가 앞선다.\" 규제는 이웃으로 잘 번지지 않고 협약 논의도 더뎌집니다. 그사이 경쟁 진영이 가중치를 빼 가 같은 AI를 쓰기 시작합니다.": ["\"When we stop, the opponent gets ahead.\" The regulation doesn't spread well to our neighbors, and convention discussions are slowed down.", "\"Cuando nos detenemos, el oponente se adelanta\". La regulación no se extiende bien a nuestros vecinos, y las discusiones de la convención se ralentizan.", "“当我们停下来,对手就领先了。” 条例没有很好地推广到我们的邻居们,大会的讨论也放慢了。", "「我々が止まると、反対者は前進する」規制は近所の人々によく広がらないし、条約の議論は遅くなっている。"],
   "'계속'": ["‘Continue’", "«Continuar»", "继续", "続ける"],

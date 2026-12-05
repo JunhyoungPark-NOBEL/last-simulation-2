@@ -230,7 +230,7 @@ function MarketCatalogue({ active = true, target, onJump }: { active?: boolean; 
         </>}
       </div>
     </ShopDialog>}
-    {odds && <OddsSheet odds={boxOdds(odds)} onClose={() => setOdds(null)}
+    {odds && <OddsSheet key={odds} odds={boxOdds(odds, getMeta().boxes[odds])} onClose={() => setOdds(null)}
       picker={<nav className="shop-odds-nav" aria-label="확률표 선택">{BOX_IDS.map(id =>
         <button key={id} aria-pressed={id === odds} onClick={() => setOdds(id)}>{BOX[id].name}</button>)}</nav>} />}
   </>;

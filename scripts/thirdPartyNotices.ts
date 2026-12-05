@@ -29,6 +29,7 @@ export function thirdPartyNotices(): string {
     'Game and map',
     npmNotices(web),
     'The land geometry in world-atlas is derived from Natural Earth 4.1.0, in the public domain.\nhttps://www.naturalearthdata.com/',
+    'Entrance scan sound: edited and mixed with thud2.wav and thud3.wav from Metal Impact Sounds by BMacZero (CC0 1.0 Universal).\nhttps://opengameart.org/content/metal-impact-sounds\nhttps://creativecommons.org/publicdomain/zero/1.0/',
     'Additional components of the Android app',
     npmNotices(android),
     libraries.trimEnd(),

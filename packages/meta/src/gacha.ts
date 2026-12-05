@@ -27,12 +27,14 @@ export interface OddsItem {
   /** 퍼센트 (16 = 16%) */
   pct: number;
   text: string;
+  nextPct: number;
 }
 export interface OddsGrade {
   grade: GradeIndex;
   gradeName: string;
   pct: number;
   text: string;
+  nextPct: number;
   /** 천장까지 셈한 실제 확률 (오래 열었을 때 나오는 비율) */
   effPct: number;
   effText: string;
@@ -41,6 +43,7 @@ export interface OddsGrade {
 export interface BoxOdds {
   box: BoxId;
   name: string;
+  nextFloor: GradeIndex;
   grades: OddsGrade[];
   pity: { grade: GradeIndex; gradeName: string; every: number; text: string }[];
   guarantee10: { grade: GradeIndex; gradeName: string; text: string };
@@ -52,17 +55,26 @@ export interface BoxOdds {
 const gradePpm = (box: BoxDef, g: number): number =>
   box.rows.filter((r) => r.grade === g).reduce((a, r) => a + r.pools.reduce((b, p) => b + p.ppm, 0), 0);
 
+function pityFloor(box: BoxDef, state: BoxState): 0 | 3 | 4 {
+  if (box.pity.some(p => p.grade === 4 && state.legend + 1 >= p.every)) return 4;
+  if (box.pity.some(p => p.grade === 3 && state.epic + 1 >= p.every)) return 3;
+  return 0;
+}
+
 /** 등급·물건마다의 확률 (공개용). 같은 등급 안의 물건은 무리 안에서 모두 같은 확률이다 */
-export function boxOdds(boxId: BoxId): BoxOdds {
+export function boxOdds(boxId: BoxId, state?: BoxState): BoxOdds {
   const box = BOX[boxId];
   const eff = effectiveRates(box);
+  const nextFloor = state ? pityFloor(box, state) : 0;
+  const eligiblePpm = box.rows.filter(row => row.grade >= nextFloor).reduce((sum, row) => sum + gradePpm(box, row.grade), 0);
   const grades: OddsGrade[] = box.rows.map((row) => {
+    const nextScale = row.grade >= nextFloor ? PPM / eligiblePpm : 0;
     const items: OddsItem[] = [];
     for (const pool of row.pools)
       for (const id of pool.ids) {
         const family: ItemFamily = pool.family === 'gear' ? 'gear' : charFamily(id as CharId);
         const pct = (pool.ppm / pool.ids.length / PPM) * 100;
-        items.push({ family, defId: id, name: label(family, id).name, pct, text: `${oddsText(pct)}%` });
+        items.push({ family, defId: id, name: label(family, id).name, pct, text: `${oddsText(pct)}%`, nextPct: pct * nextScale });
       }
     const pct = (gradePpm(box, row.grade) / PPM) * 100;
     const effPct = (eff[row.grade] ?? 0) * 100;
@@ -71,6 +83,7 @@ export function boxOdds(boxId: BoxId): BoxOdds {
       gradeName: gradeName(row.grade),
       pct,
       text: `${oddsText(pct)}%`,
+      nextPct: pct * nextScale,
       effPct,
       effText: `${oddsText(effPct)}%`,
       items,
@@ -80,6 +93,7 @@ export function boxOdds(boxId: BoxId): BoxOdds {
   return {
     box: boxId,
     name: box.name,
+    nextFloor,
     grades,
     pity: box.pity.map((p) => ({
       grade: p.grade,
@@ -97,8 +111,8 @@ export function boxOdds(boxId: BoxId): BoxOdds {
         ? '같은 등급에서 장비는 장비끼리, 인물은 인물끼리 같은 확률로 나옵니다. 물건별 확률은 등급을 누르면 보입니다.'
         : `같은 등급 안의 ${box.rows.every((r) => r.pools.every((p) => p.family === 'gear')) ? '장비는' : '인물은'} 모두 같은 확률로 나옵니다.`,
       '천장 횟수는 그 등급 이상이 나오면 0으로 돌아가고, 보급마다 따로 셉니다.',
-      '실제 확률은 천장을 포함해 오래 열었을 때 나오는 비율입니다.',
-      '확률은 유효 숫자 네 자리까지 적었습니다. 표의 확률을 모두 더하면 100%입니다.',
+      '10회 보급에서 ‘다음 1회’는 첫 번째 뽑기입니다. 그다음 확률은 앞서 나온 등급에 따라 달라집니다.',
+      '장기 평균은 확정 보상을 포함해 여러 번 뽑았을 때의 비율입니다. 표시값은 반올림했습니다.',
     ],
   };
 }
@@ -233,19 +247,11 @@ function rollItem(box: BoxDef, grade: GradeIndex, rand: Rand): { family: 'gear' 
  */
 export function rollBatch(box: BoxDef, st: BoxState, n: number, rand: Rand): Roll[] {
   const out: Roll[] = [];
-  const epic = box.pity.find((p) => p.grade === 3);
-  const legend = box.pity.find((p) => p.grade === 4);
   let best = -1;
   for (let k = 0; k < n; k++) {
-    let min = 0;
-    let pityKind: Roll['pityKind'] = null;
-    if (legend && st.legend + 1 >= legend.every) {
-      min = 4;
-      pityKind = 'legend';
-    } else if (epic && st.epic + 1 >= epic.every) {
-      min = 3;
-      pityKind = 'epic';
-    } else if (n >= 10 && k === n - 1 && best < box.guarantee10Grade) {
+    let min: GradeIndex = pityFloor(box, st);
+    let pityKind: Roll['pityKind'] = min === 4 ? 'legend' : min === 3 ? 'epic' : null;
+    if (min === 0 && n >= 10 && k === n - 1 && best < box.guarantee10Grade) {
       min = box.guarantee10Grade;
       pityKind = 'ten';
     }
