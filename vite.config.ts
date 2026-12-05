@@ -91,7 +91,7 @@ export default defineConfig({
   preview: { port: 4173, strictPort: true },
   build: {
     outDir: '../../dist', emptyOutDir: true,
-    // 그림 도움말은 설치형·파일 하나짜리 판에서도 인터넷 없이 읽을 수 있어야 한다.
-    assetsInlineLimit: file => /\/(guide|lobby)-pictures\//.test(file.replaceAll('\\', '/')) ? true : undefined,
+    // 입장음과 그림 도움말은 파일 하나짜리 판에서도 바로 재생·표시한다.
+    assetsInlineLimit: file => /\/(guide|lobby)-pictures\/|\/audio\/entry-scan\.wav$/.test(file.replaceAll('\\', '/')) ? true : undefined,
   },
 });
