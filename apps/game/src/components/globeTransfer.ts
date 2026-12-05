@@ -222,26 +222,34 @@ export function globeTransfer(image: HTMLCanvasElement) {
       earth.clearRect(Math.round(chip.x * resolution - n / 2), Math.round(chip.y * resolution - n / 2), n, n);
     }
     ctx.drawImage(attached, cx - r, cy - r, r * 2, r * 2);
+    for (let i = 0; i < released; i++) drawCube(ctx, texture, fragments[i], view, t, dark);
     if (sweep > 0 && sweep < 1) {
       const span = r * Math.sqrt(1 - (2 * sweep - 1) ** 2);
+      const trail = Math.min(15, Math.max(7, r * .068));
+      const core = Math.min(2.8, Math.max(1.8, r * .011));
       ctx.save();
       ctx.beginPath();
       ctx.arc(cx, cy, r, 0, Math.PI * 2);
       ctx.clip();
-      const flare = ctx.createLinearGradient(0, y, 0, y + r * .075);
-      flare.addColorStop(0, dark ? 'rgba(92,220,212,.30)' : 'rgba(27,133,142,.22)');
-      flare.addColorStop(1, 'rgba(69,190,185,0)');
+      ctx.globalAlpha = ease(clamp(Math.min(sweep, 1 - sweep) / .055));
+      // A short phosphor trail follows the reading head down the surface.
+      const flare = ctx.createLinearGradient(0, y - trail, 0, y);
+      flare.addColorStop(0, 'rgba(69,190,185,0)');
+      flare.addColorStop(.74, dark ? 'rgba(86,218,204,.17)' : 'rgba(15,117,121,.15)');
+      flare.addColorStop(1, dark ? 'rgba(98,238,217,.50)' : 'rgba(25,142,142,.42)');
       ctx.fillStyle = flare;
-      ctx.fillRect(cx - span - 2, y, 2 * span + 4, r * .075);
+      ctx.fillRect(cx - r, y - trail, 2 * r, trail);
       ctx.beginPath();
       ctx.moveTo(cx - span, y);
       ctx.lineTo(cx + span, y);
-      ctx.strokeStyle = dark ? '#a8f0e5' : '#297e83';
-      ctx.lineWidth = Math.max(1, r * .007);
+      ctx.strokeStyle = dark ? 'rgba(13,77,79,.88)' : '#24676c';
+      ctx.lineWidth = core + 1.4;
+      ctx.stroke();
+      ctx.strokeStyle = dark ? '#ccfff1' : '#baf5e9';
+      ctx.lineWidth = core;
       ctx.stroke();
       ctx.restore();
     }
-    for (let i = 0; i < released; i++) drawCube(ctx, texture, fragments[i], view, t, dark);
     return { veil: 1 - ease(clamp((t - .31) / .59)), lettering: 1 - ease(clamp(t / .30)) };
   };
 }
